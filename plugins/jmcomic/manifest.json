@@ -1,0 +1,65 @@
+{
+  "id": "jmcomic",
+  "source": "jmcomic",
+  "name": "JMComic",
+  "short_name": "JMComic",
+  "badge": "JM",
+  "badge_tone": "purple",
+  "version": "1.0.0",
+  "description": "支持收藏夹同步、按作者搜索与智能去重、输入编号直接下载，并自动还原高清图与转换动图",
+  "entry": "plugin_runner.py",
+  "hooks_module": "core_hooks.py",
+  "config_file": "config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/jmcomic.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/jmcomic",
+  "supports_single_creator_crawl": true,
+  "supports_browser_probe": false,
+  "supports_cookie_sync": false,
+  "supports_collects_sync": true,
+  "supports_online_unfavorite": true,
+  "supports_move_favorite": true,
+  "work_as_folder": true,
+  "sort_order": 5,
+  "work_noun": "漫画页",
+  "scan_mode": "nested_gallery",
+  "work_url_templates": {
+    "default": "https://18comic.vip/album/{work_id}/",
+    "numeric_id_only": true
+  },
+  "work_moves_across_creators": true,
+  "match_favorites_by_folder": true,
+  "skip_eager_dimension_probe": false,
+  "rating_hints": {
+    "default_min_rating": "r18"
+  },
+  "urls": {
+    "work_url": "https://18comic.vip/album/{work_id}/",
+    "prefer_creator_external_url": true
+  },
+  "online_unfav_ui": {
+    "title": "取消 JMComic 在线收藏",
+    "button_tip": "取消 JMComic 在线收藏",
+    "batch_item_label": "JMComic 本子",
+    "default_actions": ["favorite"],
+    "options": []
+  },
+  "target_ui": {
+    "case_insensitive": true,
+    "preview_limit": 8,
+    "thumb_height": 120
+  },
+  "modes": [
+    {
+      "id": "update",
+      "title": "增量模式",
+      "description": "同步最新收藏夹分类（改分类会自动整理目录），按目标作者去重下载新作，跳过已下完的章节，并下载「本地收藏」列表中的本子。"
+    },
+    {
+      "id": "traverse",
+      "title": "遍历模式",
+      "description": "从头到尾检查所选收藏夹、目标作者全部作品和本地收藏列表，自动补全缺页、章节与标签信息。"
+    }
+  ]
+}

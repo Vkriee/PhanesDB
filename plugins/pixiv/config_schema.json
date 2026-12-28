@@ -1,0 +1,185 @@
+{
+  "plugin_id": "pixiv",
+  "title": "Pixiv",
+  "subtitle": "下载 Pixiv 收藏、关注列表与指定画师作品",
+  "pages": [
+    {
+      "id": "targets",
+      "title": "目标列表",
+      "sections": [
+        {
+          "id": "pixiv_targets_card",
+          "type": "target_lists",
+          "lists": [
+            {
+              "key": "targets.artist_uids",
+              "placeholder": "输入画师 UID 或 Pixiv 主页链接，回车添加"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "常用设置：账号登录凭证、抓取开关、保存目录与动图格式",
+      "sections": [
+        {
+          "id": "auth",
+          "title": "账号登录",
+          "description_template": "账号状态：{auth.account_status}",
+          "env_widgets": ["cookie_sync"],
+          "fields": [
+            {
+              "key": "auth.cookies",
+              "label": "Cookies",
+              "hint": "需要包含 PHPSESSID，可从浏览器一键同步或手动粘贴",
+              "type": "secret_textarea",
+              "placeholder": "粘贴包含 PHPSESSID=... 的浏览器登录信息"
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "crawler.auto_run_update_on_startup",
+              "label": "每天第一次打开时运行增量模式",
+              "hint": "当天首次打开软件并检查完本地文件后，自动补充抓取一次最新作品（同一天内不会重复触发）",
+              "type": "boolean"
+            },
+            {
+              "key": "targets.crawl_my_bookmarks",
+              "label": "抓取我的公开收藏",
+              "hint": "自动下载当前登录账号的公开收藏作品",
+              "type": "boolean"
+            },
+            {
+              "key": "targets.crawl_private_bookmarks",
+              "label": "同时抓取我的私密收藏",
+              "hint": "下载公开收藏时，一并下载仅自己可见的私密收藏",
+              "type": "boolean"
+            },
+            {
+              "key": "targets.crawl_following",
+              "label": "抓取关注列表",
+              "hint": "启动时自动获取当前账号关注的全部画师（含悄悄关注），并分别下载归档",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与媒体",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "Pixiv 作品的保存目录，留空则使用全局媒体库目录",
+              "placeholder": "默认：PhanesDBDB/pixiv",
+              "type": "folder_path"
+            },
+            {
+              "key": "crawler.ugoira_format",
+              "label": "动图保存格式",
+              "hint": "Pixiv 动图转换后的保存格式，推荐 MP4",
+              "type": "segmented",
+              "options": [
+                { "label": "MP4", "value": "mp4" },
+                { "label": "GIF", "value": "gif" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "网络配置",
+      "description": "浏览器连接、网络代理、下载并发与抓取节奏",
+      "sections": [
+        {
+          "id": "browser_proxy",
+          "title": "浏览器与代理",
+          "fields": [
+            {
+              "key": "browser.chrome_debug_addr",
+              "global_key": "chrome.chrome_debug_addr",
+              "label": "Chrome 调试地址",
+              "hint": "留空则跟随全局设置；仅在点击同步登录信息时连接浏览器",
+              "type": "text"
+            },
+            {
+              "key": "downloader.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置；关闭则直接连接",
+              "type": "boolean"
+            },
+            {
+              "key": "downloader.proxy",
+              "global_key": "network.proxy",
+              "label": "HTTP 代理",
+              "hint": "填写后优先使用这里的代理地址；留空则跟随全局代理",
+              "type": "nullable_text",
+              "placeholder": "例如 http://127.0.0.1:7897"
+            }
+          ]
+        },
+        {
+          "id": "concurrency",
+          "title": "下载与并发",
+          "fields": [
+            {
+              "key": "downloader.concurrency",
+              "label": "全局下载并发",
+              "hint": "同时下载图片和动图的最大任务数",
+              "type": "number",
+              "min": 1,
+              "max": 32,
+              "step": 1
+            },
+            {
+              "key": "crawler.illust_batch_size",
+              "label": "单批拉取数量",
+              "hint": "每次批量获取画师作品信息的数量",
+              "unit": "条",
+              "type": "number",
+              "min": 10,
+              "max": 100,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "pacing",
+          "title": "抓取节奏",
+          "fields": [
+            {
+              "key": "crawler.api_delay",
+              "label": "请求间隔",
+              "hint": "两次获取作品信息之间至少等待的时间",
+              "unit": "s",
+              "type": "number",
+              "min": 0.1,
+              "max": 10.0,
+              "step": 0.1
+            },
+            {
+              "key": "crawler.update_stop_pages",
+              "label": "增量停止页数",
+              "hint": "增量模式下，连续几页都是已下载作品时自动停止",
+              "unit": "页",
+              "type": "number",
+              "min": 1,
+              "max": 10,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

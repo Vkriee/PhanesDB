@@ -1,0 +1,148 @@
+/* 全局下拉菜单裁切下拉展开动效（自顶向下 / 自底向上翻转） */
+.fluent-clip-drop-enter-active,
+.fluent-clip-up-enter-active {
+  transition:
+    clip-path 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.14s ease;
+  will-change: clip-path, transform, opacity;
+}
+.fluent-clip-drop-leave-active,
+.fluent-clip-up-leave-active {
+  transition:
+    clip-path 0.13s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.13s cubic-bezier(0.4, 0, 1, 1),
+    opacity 0.11s ease;
+  will-change: clip-path, transform, opacity;
+}
+.fluent-clip-drop-enter-from,
+.fluent-clip-drop-leave-to {
+  clip-path: inset(0 0 100% 0 round 7px);
+  transform: translateY(-5px);
+  opacity: 0.2;
+}
+.fluent-clip-drop-enter-to,
+.fluent-clip-drop-leave-from,
+.fluent-clip-up-enter-to,
+.fluent-clip-up-leave-from {
+  clip-path: inset(0 0 0 0 round 7px);
+  transform: translateY(0);
+  opacity: 1;
+}
+.fluent-clip-up-enter-from,
+.fluent-clip-up-leave-to {
+  clip-path: inset(100% 0 0 0 round 7px);
+  transform: translateY(5px);
+  opacity: 0.2;
+}
+
+/* 页面切换微上移淡入过渡 (180ms Fluent) */
+.pane-fade-enter-active {
+  transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pane-fade-leave-active {
+  transition: opacity 0.1s ease;
+}
+.pane-fade-enter-from {
+  opacity: 0;
+  transform: translateY(7px);
+}
+.pane-fade-leave-to {
+  opacity: 0;
+}
+
+/* Fluent 对话框遮罩（仅用于编辑目标名单或删除确认，绝不用于大图查看！） */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+.modal-card {
+  width: 660px;
+  max-width: 92vw;
+  max-height: 84vh;
+  background: var(--dialog-panel-bg);
+  border: 1px solid var(--dialog-border);
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal-title {
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* 暗色呼吸骨架屏占位 */
+@keyframes fluent-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-highlight) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: fluent-shimmer 1.45s ease-in-out infinite;
+}
+
+/* 右下角轻提示 Toast */
+.toast-pill {
+  position: fixed;
+  right: 26px;
+  bottom: 22px;
+  background: var(--dialog-card-bg);
+  border: 1px solid var(--dialog-border);
+  border-left: 3px solid var(--accent);
+  color: var(--text-primary);
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  box-shadow: var(--shadow-menu);
+  z-index: 250;
+}
+
+.toast-pill.has-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toast-action-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.toast-action-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent);
+}

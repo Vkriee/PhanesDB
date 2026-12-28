@@ -1,0 +1,52 @@
+{
+  "run_mode": "update",
+  "paths": {
+    "library_path": "",
+    "chrome_user_path": "",
+    "chrome_path": ""
+  },
+  "targets": {
+    "creators": []
+  },
+  "auth": {
+    "uid": "",
+    "sec_uid": "",
+    "account_name": "",
+    "account_status": "未登录",
+    "cookies": "",
+    "cookie_updated_at": 0
+  },
+  "browser": {
+    "chrome_debug_addr": "",
+    "chrome_max_tabs": 2,
+    "stub_browser_images": null,
+    "block_browser_videos": null,
+    "activate_tab_on_stall": false
+  },
+  "crawler": {
+    "crawl_mode": "browser",
+    "auto_run_update_on_startup": false,
+    "crawl_favorites": true,
+    "traverse_skip_favorites": false,
+    "crawl_uncategorized_favorites": true,
+    "disabled_collects_ids": [],
+    "known_collects": [],
+    "video_quality": "orig",
+    "allow_quality_downgrade": true,
+    "image_quality": "orig",
+    "tab_switch_delay": 6.0,
+    "scroll_delay": 1.8,
+    "api_delay": 1.2,
+    "artist_rest_every": 10,
+    "update_stop_batches": 2
+  },
+  "downloader": {
+    "concurrency": 8,
+    "concurrency_per_host": null,
+    "connect_timeout": null,
+    "read_timeout": null,
+    "retry_times": null,
+    "use_system_proxy": null,
+    "proxy": null
+  }
+}

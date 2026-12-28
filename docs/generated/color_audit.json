@@ -1,0 +1,3342 @@
+{
+  "scanned_file_count": 225,
+  "total_hits": 104,
+  "summary": {
+    "by_area": {
+      "ui_src": 56,
+      "tokens_css": 22,
+      "host_cs": 17,
+      "host_icon_svg": 9
+    },
+    "by_group": {
+      "surface": 43,
+      "host": 26,
+      "status": 20,
+      "accent": 13,
+      "shadow": 1,
+      "overlay": 1
+    },
+    "by_theme_branch": {
+      "default": 82,
+      "root": 14,
+      "glass-light": 8
+    },
+    "by_context": {
+      "script_ts": 56,
+      "css": 22,
+      "csharp": 17,
+      "svg": 9
+    },
+    "special_tags": {
+      "script-color": 56,
+      "host-native": 17,
+      "svg-attr": 9,
+      "theme-branch:glass-light": 8,
+      "dwm-uint": 1
+    }
+  },
+  "rgb_triplets": {
+    "def_count": 0,
+    "use_count": 2,
+    "defs": [],
+    "uses_by_name": {
+      "--accent-rgb": 1,
+      "--glass-base-rgb": 1
+    },
+    "uses_by_file": {
+      "ui/src/theme/__tests__/engine.test.ts": 2
+    },
+    "uses": [
+      {
+        "file": "ui/src/theme/__tests__/engine.test.ts",
+        "line": 119,
+        "name": "--accent-rgb"
+      },
+      {
+        "file": "ui/src/theme/__tests__/engine.test.ts",
+        "line": 120,
+        "name": "--glass-base-rgb"
+      }
+    ]
+  },
+  "top_files": [
+    {
+      "file": "ui/src/styles/tokens.css",
+      "count": 22
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "count": 20
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "count": 18
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "count": 17
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "count": 12
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "count": 9
+    },
+    {
+      "file": "ui/src/theme/engine.ts",
+      "count": 5
+    },
+    {
+      "file": "ui/src/theme/colorMath.ts",
+      "count": 1
+    }
+  ],
+  "clusters": [
+    {
+      "rep_hex": "#ffffff",
+      "rep_lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "count": 14,
+      "alphas": {
+        "1.0": 14
+      },
+      "groups": {
+        "surface": 14
+      },
+      "areas": {
+        "ui_src": 10,
+        "tokens_css": 4
+      },
+      "raw_samples": {
+        "#ffffff": 10,
+        "#fefefe": 3,
+        "#fff": 1
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:17",
+        "ui/src/styles/tokens.css:102",
+        "ui/src/styles/tokens.css:144",
+        "ui/src/styles/tokens.css:150",
+        "ui/src/theme/engine.ts:290"
+      ]
+    },
+    {
+      "rep_hex": "#000000",
+      "rep_lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "count": 10,
+      "alphas": {
+        "1.0": 9,
+        "0.35": 1
+      },
+      "groups": {
+        "surface": 8,
+        "shadow": 1,
+        "overlay": 1
+      },
+      "areas": {
+        "ui_src": 6,
+        "tokens_css": 4
+      },
+      "raw_samples": {
+        "#000000": 9,
+        "rgba(0, 0, 0, 0.35)": 1
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:18",
+        "ui/src/styles/tokens.css:100",
+        "ui/src/styles/tokens.css:101",
+        "ui/src/styles/tokens.css:114",
+        "ui/src/theme/tokenRegistry.ts:36"
+      ]
+    },
+    {
+      "rep_hex": "#242426",
+      "rep_lab": [
+        14.27,
+        0.5,
+        -1.33
+      ],
+      "count": 5,
+      "alphas": {
+        "1.0": 5
+      },
+      "groups": {
+        "host": 5
+      },
+      "areas": {
+        "host_cs": 5
+      },
+      "raw_samples": {
+        "Color.FromArgb(36, 36, 38)": 5
+      },
+      "examples": [
+        "host/PhanesDBHost.cs:356",
+        "host/PhanesDBHost.cs:357",
+        "host/PhanesDBHost.cs:358",
+        "host/PhanesDBHost.cs:359",
+        "host/PhanesDBHost.cs:443"
+      ]
+    },
+    {
+      "rep_hex": "#60cdff",
+      "rep_lab": [
+        78.09,
+        -16.74,
+        -33.81
+      ],
+      "count": 5,
+      "alphas": {
+        "1.0": 5
+      },
+      "groups": {
+        "accent": 5
+      },
+      "areas": {
+        "ui_src": 4,
+        "tokens_css": 1
+      },
+      "raw_samples": {
+        "#60cdff": 5
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:10",
+        "ui/src/theme/engine.ts:326",
+        "ui/src/theme/__tests__/engine.test.ts:50",
+        "ui/src/theme/__tests__/engine.test.ts:69",
+        "ui/src/theme/presets/index.ts:28"
+      ]
+    },
+    {
+      "rep_hex": "#f3f3f3",
+      "rep_lab": [
+        95.84,
+        -0.0,
+        0.0
+      ],
+      "count": 4,
+      "alphas": {
+        "1.0": 4
+      },
+      "groups": {
+        "host": 3,
+        "surface": 1
+      },
+      "areas": {
+        "host_cs": 3,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "Color.FromArgb(242, 242, 242)": 3,
+        "#f3f3f3": 1
+      },
+      "examples": [
+        "ui/src/theme/engine.ts:286",
+        "host/PhanesDBHost.cs:444",
+        "host/PhanesDBHost.cs:448",
+        "host/PhanesDBHost.cs:452"
+      ]
+    },
+    {
+      "rep_hex": "#0f1724",
+      "rep_lab": [
+        7.6,
+        0.89,
+        -10.14
+      ],
+      "count": 3,
+      "alphas": {
+        "1.0": 3
+      },
+      "groups": {
+        "surface": 3
+      },
+      "areas": {
+        "ui_src": 2,
+        "tokens_css": 1
+      },
+      "raw_samples": {
+        "#0f1724": 3
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:143",
+        "ui/src/theme/engine.ts:286",
+        "ui/src/theme/tokenRegistry.ts:28"
+      ]
+    },
+    {
+      "rep_hex": "#10161e",
+      "rep_lab": [
+        7.02,
+        -0.18,
+        -6.47
+      ],
+      "count": 3,
+      "alphas": {
+        "1.0": 3
+      },
+      "groups": {
+        "surface": 3
+      },
+      "areas": {
+        "ui_src": 2,
+        "tokens_css": 1
+      },
+      "raw_samples": {
+        "#10161e": 3
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:56",
+        "ui/src/theme/engine.ts:290",
+        "ui/src/theme/tokenRegistry.ts:302"
+      ]
+    },
+    {
+      "rep_hex": "#1f1f1f",
+      "rep_lab": [
+        11.76,
+        -0.0,
+        0.0
+      ],
+      "count": 3,
+      "alphas": {
+        "1.0": 3
+      },
+      "groups": {
+        "host": 3
+      },
+      "areas": {
+        "host_icon_svg": 3
+      },
+      "raw_samples": {
+        "#1f1f1f": 3
+      },
+      "examples": [
+        "host/phanesdb.svg:1",
+        "host/phanesdb.svg:4",
+        "host/phanesdb.svg:5"
+      ]
+    },
+    {
+      "rep_hex": "#3e3e42",
+      "rep_lab": [
+        26.34,
+        0.92,
+        -2.44
+      ],
+      "count": 3,
+      "alphas": {
+        "1.0": 3
+      },
+      "groups": {
+        "host": 3
+      },
+      "areas": {
+        "host_cs": 3
+      },
+      "raw_samples": {
+        "Color.FromArgb(60, 60, 64)": 2,
+        "Color.FromArgb(62, 62, 66)": 1
+      },
+      "examples": [
+        "host/PhanesDBHost.cs:353",
+        "host/PhanesDBHost.cs:360",
+        "host/PhanesDBHost.cs:361"
+      ]
+    },
+    {
+      "rep_hex": "#e8e8e8",
+      "rep_lab": [
+        92.0,
+        -0.0,
+        0.0
+      ],
+      "count": 3,
+      "alphas": {
+        "1.0": 3
+      },
+      "groups": {
+        "host": 3
+      },
+      "areas": {
+        "host_icon_svg": 3
+      },
+      "raw_samples": {
+        "#e8e8e8": 3
+      },
+      "examples": [
+        "host/phanesdb.svg:4",
+        "host/phanesdb.svg:5",
+        "host/phanesdb.svg:6"
+      ]
+    },
+    {
+      "rep_hex": "#059669",
+      "rep_lab": [
+        54.93,
+        -44.75,
+        14.47
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#059669": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:145",
+        "ui/src/theme/tokenRegistry.ts:102"
+      ]
+    },
+    {
+      "rep_hex": "#102030",
+      "rep_lab": [
+        11.66,
+        -0.8,
+        -12.65
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "surface": 2
+      },
+      "areas": {
+        "ui_src": 2
+      },
+      "raw_samples": {
+        "#102030": 2
+      },
+      "examples": [
+        "ui/src/theme/__tests__/engine.test.ts:60",
+        "ui/src/theme/__tests__/engine.test.ts:70"
+      ]
+    },
+    {
+      "rep_hex": "#123456",
+      "rep_lab": [
+        21.04,
+        1.05,
+        -24.1
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "accent": 2
+      },
+      "areas": {
+        "ui_src": 2
+      },
+      "raw_samples": {
+        "#123456": 2
+      },
+      "examples": [
+        "ui/src/theme/__tests__/engine.test.ts:62",
+        "ui/src/theme/__tests__/engine.test.ts:71"
+      ]
+    },
+    {
+      "rep_hex": "#1c1c1e",
+      "rep_lab": [
+        10.34,
+        0.52,
+        -1.38
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "surface": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#1c1c1e": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:11",
+        "ui/src/theme/presets/index.ts:37"
+      ]
+    },
+    {
+      "rep_hex": "#34d399",
+      "rep_lab": [
+        75.83,
+        -53.68,
+        17.39
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#34d399": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:26",
+        "ui/src/theme/tokenRegistry.ts:101"
+      ]
+    },
+    {
+      "rep_hex": "#7c3aed",
+      "rep_lab": [
+        43.4,
+        64.8,
+        -79.09
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "accent": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#7c3aed": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:149",
+        "ui/src/theme/tokenRegistry.ts:138"
+      ]
+    },
+    {
+      "rep_hex": "#a855f7",
+      "rep_lab": [
+        53.53,
+        62.66,
+        -67.97
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "accent": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#a855f7": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:30",
+        "ui/src/theme/tokenRegistry.ts:137"
+      ]
+    },
+    {
+      "rep_hex": "#d97706",
+      "rep_lab": [
+        59.86,
+        32.27,
+        65.93
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#d97706": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:146",
+        "ui/src/theme/tokenRegistry.ts:111"
+      ]
+    },
+    {
+      "rep_hex": "#dc2626",
+      "rep_lab": [
+        47.94,
+        66.94,
+        46.91
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#dc2626": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:147",
+        "ui/src/theme/tokenRegistry.ts:120"
+      ]
+    },
+    {
+      "rep_hex": "#e11d48",
+      "rep_lab": [
+        48.71,
+        71.3,
+        28.65
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#e11d48": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:148",
+        "ui/src/theme/tokenRegistry.ts:129"
+      ]
+    },
+    {
+      "rep_hex": "#ef4444",
+      "rep_lab": [
+        54.98,
+        64.69,
+        39.13
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#ef4444": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:28",
+        "ui/src/theme/tokenRegistry.ts:119"
+      ]
+    },
+    {
+      "rep_hex": "#f59e0b",
+      "rep_lab": [
+        72.16,
+        23.49,
+        75.22
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#f59e0b": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:27",
+        "ui/src/theme/tokenRegistry.ts:110"
+      ]
+    },
+    {
+      "rep_hex": "#ff00ff",
+      "rep_lab": [
+        60.32,
+        98.23,
+        -60.82
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "surface": 2
+      },
+      "areas": {
+        "ui_src": 2
+      },
+      "raw_samples": {
+        "#ff00ff": 2
+      },
+      "examples": [
+        "ui/src/theme/__tests__/engine.test.ts:36",
+        "ui/src/theme/__tests__/engine.test.ts:40"
+      ]
+    },
+    {
+      "rep_hex": "#ff5c7c",
+      "rep_lab": [
+        61.98,
+        64.02,
+        16.44
+      ],
+      "count": 2,
+      "alphas": {
+        "1.0": 2
+      },
+      "groups": {
+        "status": 2
+      },
+      "areas": {
+        "tokens_css": 1,
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#ff5c7c": 2
+      },
+      "examples": [
+        "ui/src/styles/tokens.css:29",
+        "ui/src/theme/tokenRegistry.ts:128"
+      ]
+    },
+    {
+      "rep_hex": "#141416",
+      "rep_lab": [
+        6.39,
+        0.47,
+        -1.28
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "surface": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#141416": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:38"
+      ]
+    },
+    {
+      "rep_hex": "#16263b",
+      "rep_lab": [
+        14.8,
+        0.83,
+        -15.54
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "surface": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#16263b": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:39"
+      ]
+    },
+    {
+      "rep_hex": "#191919",
+      "rep_lab": [
+        8.76,
+        -0.0,
+        0.0
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_cs": 1
+      },
+      "raw_samples": {
+        "Color.FromArgb(25, 25, 25)": 1
+      },
+      "examples": [
+        "host/PhanesDBHost.cs:290"
+      ]
+    },
+    {
+      "rep_hex": "#203040",
+      "rep_lab": [
+        19.19,
+        -1.44,
+        -12.14
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "surface": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#203040": 1
+      },
+      "examples": [
+        "ui/src/theme/__tests__/engine.test.ts:36"
+      ]
+    },
+    {
+      "rep_hex": "#221f1d",
+      "rep_lab": [
+        12.02,
+        0.97,
+        1.88
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "surface": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#221f1d": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:40"
+      ]
+    },
+    {
+      "rep_hex": "#2f2f2f",
+      "rep_lab": [
+        19.4,
+        -0.0,
+        0.0
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_icon_svg": 1
+      },
+      "raw_samples": {
+        "#2f2f2f": 1
+      },
+      "examples": [
+        "host/phanesdb.svg:1"
+      ]
+    },
+    {
+      "rep_hex": "#38383c",
+      "rep_lab": [
+        23.66,
+        0.94,
+        -2.48
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_cs": 1
+      },
+      "raw_samples": {
+        "Color.FromArgb(56, 56, 60)": 1
+      },
+      "examples": [
+        "host/PhanesDBHost.cs:355"
+      ]
+    },
+    {
+      "rep_hex": "#444448",
+      "rep_lab": [
+        28.98,
+        0.91,
+        -2.41
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_cs": 1
+      },
+      "raw_samples": {
+        "Color.FromArgb(68, 68, 72)": 1
+      },
+      "examples": [
+        "host/PhanesDBHost.cs:354"
+      ]
+    },
+    {
+      "rep_hex": "#4cd7c4",
+      "rep_lab": [
+        78.53,
+        -41.59,
+        -1.62
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "accent": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#4cd7c4": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:29"
+      ]
+    },
+    {
+      "rep_hex": "#555555",
+      "rep_lab": [
+        36.15,
+        -0.0,
+        0.0
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_icon_svg": 1
+      },
+      "raw_samples": {
+        "#555555": 1
+      },
+      "examples": [
+        "host/phanesdb.svg:2"
+      ]
+    },
+    {
+      "rep_hex": "#6ccb5f",
+      "rep_lab": [
+        74.01,
+        -49.06,
+        44.86
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "status": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#6ccb5f": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:30"
+      ]
+    },
+    {
+      "rep_hex": "#b388ff",
+      "rep_lab": [
+        65.29,
+        40.59,
+        -53.5
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "accent": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#b388ff": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:33"
+      ]
+    },
+    {
+      "rep_hex": "#bdbdbd",
+      "rep_lab": [
+        76.61,
+        -0.0,
+        0.0
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_icon_svg": 1
+      },
+      "raw_samples": {
+        "#bdbdbd": 1
+      },
+      "examples": [
+        "host/phanesdb.svg:3"
+      ]
+    },
+    {
+      "rep_hex": "#eef2f7",
+      "rep_lab": [
+        95.33,
+        -0.42,
+        -2.87
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "surface": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#eef2f7": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:41"
+      ]
+    },
+    {
+      "rep_hex": "#f5f2eb",
+      "rep_lab": [
+        95.54,
+        -0.21,
+        3.72
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "surface": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#f5f2eb": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:42"
+      ]
+    },
+    {
+      "rep_hex": "#ff0000",
+      "rep_lab": [
+        53.24,
+        80.09,
+        67.2
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "status": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#ff0000": 1
+      },
+      "examples": [
+        "ui/src/theme/__tests__/engine.test.ts:78"
+      ]
+    },
+    {
+      "rep_hex": "#ff80b5",
+      "rep_lab": [
+        69.5,
+        53.87,
+        -5.25
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "status": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#ff80b5": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:32"
+      ]
+    },
+    {
+      "rep_hex": "#ff8a9a",
+      "rep_lab": [
+        70.72,
+        45.8,
+        11.64
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "host": 1
+      },
+      "areas": {
+        "host_cs": 1
+      },
+      "raw_samples": {
+        "Color.FromArgb(255, 138, 154)": 1
+      },
+      "examples": [
+        "host/PhanesDBHost.cs:456"
+      ]
+    },
+    {
+      "rep_hex": "#ffa24d",
+      "rep_lab": [
+        74.6,
+        27.42,
+        56.99
+      ],
+      "count": 1,
+      "alphas": {
+        "1.0": 1
+      },
+      "groups": {
+        "status": 1
+      },
+      "areas": {
+        "ui_src": 1
+      },
+      "raw_samples": {
+        "#ffa24d": 1
+      },
+      "examples": [
+        "ui/src/theme/presets/index.ts:31"
+      ]
+    }
+  ],
+  "hits": [
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 10,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#60cdff",
+      "prop": "--seed-accent",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#60cdff",
+      "alpha": 1.0,
+      "lab": [
+        78.09,
+        -16.74,
+        -33.81
+      ],
+      "special_tags": [],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 11,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#1c1c1e",
+      "prop": "--seed-neutral",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#1c1c1e",
+      "alpha": 1.0,
+      "lab": [
+        10.34,
+        0.52,
+        -1.38
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 17,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#ffffff",
+      "prop": "--pal-ink",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 18,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#000000",
+      "prop": "--pal-canvas",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 26,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#34d399",
+      "prop": "--pal-success",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#34d399",
+      "alpha": 1.0,
+      "lab": [
+        75.83,
+        -53.68,
+        17.39
+      ],
+      "special_tags": [],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 27,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#f59e0b",
+      "prop": "--pal-warning",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#f59e0b",
+      "alpha": 1.0,
+      "lab": [
+        72.16,
+        23.49,
+        75.22
+      ],
+      "special_tags": [],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 28,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#ef4444",
+      "prop": "--pal-danger",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#ef4444",
+      "alpha": 1.0,
+      "lab": [
+        54.98,
+        64.69,
+        39.13
+      ],
+      "special_tags": [],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 29,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#ff5c7c",
+      "prop": "--pal-favorite",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#ff5c7c",
+      "alpha": 1.0,
+      "lab": [
+        61.98,
+        64.02,
+        16.44
+      ],
+      "special_tags": [],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 30,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#a855f7",
+      "prop": "--pal-purple",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#a855f7",
+      "alpha": 1.0,
+      "lab": [
+        53.53,
+        62.66,
+        -67.97
+      ],
+      "special_tags": [],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 56,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#10161e",
+      "prop": "--text-on-accent",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#10161e",
+      "alpha": 1.0,
+      "lab": [
+        7.02,
+        -0.18,
+        -6.47
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 100,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#000000",
+      "prop": "--media-scrim",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 101,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#000000",
+      "prop": "--media-scrim-strong",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 102,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#ffffff",
+      "prop": "--media-fg",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 114,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#000000",
+      "prop": "--shadow-media",
+      "selector": ":root",
+      "theme_branch": "root",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [],
+      "suggested_group": "shadow"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 143,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#0f1724",
+      "prop": "--pal-ink",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#0f1724",
+      "alpha": 1.0,
+      "lab": [
+        7.6,
+        0.89,
+        -10.14
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 144,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#ffffff",
+      "prop": "--pal-canvas",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 145,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#059669",
+      "prop": "--pal-success",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#059669",
+      "alpha": 1.0,
+      "lab": [
+        54.93,
+        -44.75,
+        14.47
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 146,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#d97706",
+      "prop": "--pal-warning",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#d97706",
+      "alpha": 1.0,
+      "lab": [
+        59.86,
+        32.27,
+        65.93
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 147,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#dc2626",
+      "prop": "--pal-danger",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#dc2626",
+      "alpha": 1.0,
+      "lab": [
+        47.94,
+        66.94,
+        46.91
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 148,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#e11d48",
+      "prop": "--pal-favorite",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#e11d48",
+      "alpha": 1.0,
+      "lab": [
+        48.71,
+        71.3,
+        28.65
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 149,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#7c3aed",
+      "prop": "--pal-purple",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#7c3aed",
+      "alpha": 1.0,
+      "lab": [
+        43.4,
+        64.8,
+        -79.09
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/styles/tokens.css",
+      "line": 150,
+      "area": "tokens_css",
+      "context_kind": "css",
+      "raw": "#ffffff",
+      "prop": "--text-on-accent",
+      "selector": ":root[data-theme-mode='light'], .theme-glass-light",
+      "theme_branch": "glass-light",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "theme-branch:glass-light"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/colorMath.ts",
+      "line": 101,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "rgba(${clampByte(c.r)}, ${clampByte(c.g)}, ${clampByte(c.b)}, ${alpha})",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "dynamic",
+      "alpha": null,
+      "lab": null,
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/engine.ts",
+      "line": 286,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#0f1724",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#0f1724",
+      "alpha": 1.0,
+      "lab": [
+        7.6,
+        0.89,
+        -10.14
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/engine.ts",
+      "line": 286,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#f3f3f3",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#f3f3f3",
+      "alpha": 1.0,
+      "lab": [
+        95.84,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/engine.ts",
+      "line": 290,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffffff",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/engine.ts",
+      "line": 290,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#10161e",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#10161e",
+      "alpha": 1.0,
+      "lab": [
+        7.02,
+        -0.18,
+        -6.47
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/engine.ts",
+      "line": 326,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#60cdff",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#60cdff",
+      "alpha": 1.0,
+      "lab": [
+        78.09,
+        -16.74,
+        -33.81
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 27,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffffff",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 28,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#0f1724",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#0f1724",
+      "alpha": 1.0,
+      "lab": [
+        7.6,
+        0.89,
+        -10.14
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 36,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#000000",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 37,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffffff",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 101,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#34d399",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#34d399",
+      "alpha": 1.0,
+      "lab": [
+        75.83,
+        -53.68,
+        17.39
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 102,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#059669",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#059669",
+      "alpha": 1.0,
+      "lab": [
+        54.93,
+        -44.75,
+        14.47
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 110,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#f59e0b",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#f59e0b",
+      "alpha": 1.0,
+      "lab": [
+        72.16,
+        23.49,
+        75.22
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 111,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#d97706",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#d97706",
+      "alpha": 1.0,
+      "lab": [
+        59.86,
+        32.27,
+        65.93
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 119,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ef4444",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ef4444",
+      "alpha": 1.0,
+      "lab": [
+        54.98,
+        64.69,
+        39.13
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 120,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#dc2626",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#dc2626",
+      "alpha": 1.0,
+      "lab": [
+        47.94,
+        66.94,
+        46.91
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 128,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ff5c7c",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ff5c7c",
+      "alpha": 1.0,
+      "lab": [
+        61.98,
+        64.02,
+        16.44
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 129,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#e11d48",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#e11d48",
+      "alpha": 1.0,
+      "lab": [
+        48.71,
+        71.3,
+        28.65
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 137,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#a855f7",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#a855f7",
+      "alpha": 1.0,
+      "lab": [
+        53.53,
+        62.66,
+        -67.97
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 138,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#7c3aed",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#7c3aed",
+      "alpha": 1.0,
+      "lab": [
+        43.4,
+        64.8,
+        -79.09
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 302,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#10161e",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#10161e",
+      "alpha": 1.0,
+      "lab": [
+        7.02,
+        -0.18,
+        -6.47
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 303,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffffff",
+      "prop": "deriveLight",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 562,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#000000",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 571,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#000000",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 580,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffffff",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/tokenRegistry.ts",
+      "line": 655,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#000000",
+      "prop": "derive",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 36,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ff00ff",
+      "prop": "accent",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ff00ff",
+      "alpha": 1.0,
+      "lab": [
+        60.32,
+        98.23,
+        -60.82
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 36,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#203040",
+      "prop": "neutral",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#203040",
+      "alpha": 1.0,
+      "lab": [
+        19.19,
+        -1.44,
+        -12.14
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 40,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ff00ff",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ff00ff",
+      "alpha": 1.0,
+      "lab": [
+        60.32,
+        98.23,
+        -60.82
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 50,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#60cdff",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#60cdff",
+      "alpha": 1.0,
+      "lab": [
+        78.09,
+        -16.74,
+        -33.81
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 54,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#fff",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 55,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "rgba(0, 0, 0, 0.35)",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#000000",
+      "alpha": 0.35,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "overlay"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 60,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#102030",
+      "prop": "neutral",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#102030",
+      "alpha": 1.0,
+      "lab": [
+        11.66,
+        -0.8,
+        -12.65
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 62,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#123456",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#123456",
+      "alpha": 1.0,
+      "lab": [
+        21.04,
+        1.05,
+        -24.1
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 63,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "rgb(not, valid, color)",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "dynamic",
+      "alpha": null,
+      "lab": null,
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 69,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#60cdff",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#60cdff",
+      "alpha": 1.0,
+      "lab": [
+        78.09,
+        -16.74,
+        -33.81
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 70,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#102030",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#102030",
+      "alpha": 1.0,
+      "lab": [
+        11.66,
+        -0.8,
+        -12.65
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 71,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#123456",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#123456",
+      "alpha": 1.0,
+      "lab": [
+        21.04,
+        1.05,
+        -24.1
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 78,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ff0000",
+      "prop": "accent",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ff0000",
+      "alpha": 1.0,
+      "lab": [
+        53.24,
+        80.09,
+        67.2
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 78,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffffff",
+      "prop": "neutral",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffffff",
+      "alpha": 1.0,
+      "lab": [
+        100.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 79,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#000000",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#000000",
+      "alpha": 1.0,
+      "lab": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 114,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#fefefe",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#fefefe",
+      "alpha": 1.0,
+      "lab": [
+        99.65,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 118,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#fefefe",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#fefefe",
+      "alpha": 1.0,
+      "lab": [
+        99.65,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/__tests__/engine.test.ts",
+      "line": 132,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#fefefe",
+      "prop": "script-literal",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#fefefe",
+      "alpha": 1.0,
+      "lab": [
+        99.65,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 28,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#60cdff",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#60cdff",
+      "alpha": 1.0,
+      "lab": [
+        78.09,
+        -16.74,
+        -33.81
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 29,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#4cd7c4",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#4cd7c4",
+      "alpha": 1.0,
+      "lab": [
+        78.53,
+        -41.59,
+        -1.62
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 30,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#6ccb5f",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#6ccb5f",
+      "alpha": 1.0,
+      "lab": [
+        74.01,
+        -49.06,
+        44.86
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 31,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ffa24d",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ffa24d",
+      "alpha": 1.0,
+      "lab": [
+        74.6,
+        27.42,
+        56.99
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 32,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#ff80b5",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#ff80b5",
+      "alpha": 1.0,
+      "lab": [
+        69.5,
+        53.87,
+        -5.25
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "status"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 33,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#b388ff",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#b388ff",
+      "alpha": 1.0,
+      "lab": [
+        65.29,
+        40.59,
+        -53.5
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "accent"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 37,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#1c1c1e",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#1c1c1e",
+      "alpha": 1.0,
+      "lab": [
+        10.34,
+        0.52,
+        -1.38
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 38,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#141416",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#141416",
+      "alpha": 1.0,
+      "lab": [
+        6.39,
+        0.47,
+        -1.28
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 39,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#16263b",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#16263b",
+      "alpha": 1.0,
+      "lab": [
+        14.8,
+        0.83,
+        -15.54
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 40,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#221f1d",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#221f1d",
+      "alpha": 1.0,
+      "lab": [
+        12.02,
+        0.97,
+        1.88
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 41,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#eef2f7",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#eef2f7",
+      "alpha": 1.0,
+      "lab": [
+        95.33,
+        -0.42,
+        -2.87
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "ui/src/theme/presets/index.ts",
+      "line": 42,
+      "area": "ui_src",
+      "context_kind": "script_ts",
+      "raw": "#f5f2eb",
+      "prop": "value",
+      "selector": "<script>",
+      "theme_branch": "default",
+      "norm_hex": "#f5f2eb",
+      "alpha": 1.0,
+      "lab": [
+        95.54,
+        -0.21,
+        3.72
+      ],
+      "special_tags": [
+        "script-color"
+      ],
+      "suggested_group": "surface"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 290,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(25, 25, 25)",
+      "prop": "FromArgb",
+      "selector": "private Color _bgColor = Color.FromArgb(25, 25, 25);",
+      "theme_branch": "default",
+      "norm_hex": "#191919",
+      "alpha": 1.0,
+      "lab": [
+        8.76,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 353,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(62, 62, 66)",
+      "prop": "FromArgb",
+      "selector": "public override Color MenuBorder { get { return Color.FromArgb(62, 62, 66); } }",
+      "theme_branch": "default",
+      "norm_hex": "#3e3e42",
+      "alpha": 1.0,
+      "lab": [
+        26.34,
+        0.92,
+        -2.44
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 354,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(68, 68, 72)",
+      "prop": "FromArgb",
+      "selector": "public override Color MenuItemBorder { get { return Color.FromArgb(68, 68, 72); } }",
+      "theme_branch": "default",
+      "norm_hex": "#444448",
+      "alpha": 1.0,
+      "lab": [
+        28.98,
+        0.91,
+        -2.41
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 355,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(56, 56, 60)",
+      "prop": "FromArgb",
+      "selector": "public override Color MenuItemSelected { get { return Color.FromArgb(56, 56, 60); } }",
+      "theme_branch": "default",
+      "norm_hex": "#38383c",
+      "alpha": 1.0,
+      "lab": [
+        23.66,
+        0.94,
+        -2.48
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 356,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(36, 36, 38)",
+      "prop": "FromArgb",
+      "selector": "public override Color ToolStripDropDownBackground { get { return Color.FromArgb(36, 36, 38); } }",
+      "theme_branch": "default",
+      "norm_hex": "#242426",
+      "alpha": 1.0,
+      "lab": [
+        14.27,
+        0.5,
+        -1.33
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 357,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(36, 36, 38)",
+      "prop": "FromArgb",
+      "selector": "public override Color ImageMarginGradientBegin { get { return Color.FromArgb(36, 36, 38); } }",
+      "theme_branch": "default",
+      "norm_hex": "#242426",
+      "alpha": 1.0,
+      "lab": [
+        14.27,
+        0.5,
+        -1.33
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 358,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(36, 36, 38)",
+      "prop": "FromArgb",
+      "selector": "public override Color ImageMarginGradientMiddle { get { return Color.FromArgb(36, 36, 38); } }",
+      "theme_branch": "default",
+      "norm_hex": "#242426",
+      "alpha": 1.0,
+      "lab": [
+        14.27,
+        0.5,
+        -1.33
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 359,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(36, 36, 38)",
+      "prop": "FromArgb",
+      "selector": "public override Color ImageMarginGradientEnd { get { return Color.FromArgb(36, 36, 38); } }",
+      "theme_branch": "default",
+      "norm_hex": "#242426",
+      "alpha": 1.0,
+      "lab": [
+        14.27,
+        0.5,
+        -1.33
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 360,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(60, 60, 64)",
+      "prop": "FromArgb",
+      "selector": "public override Color SeparatorDark { get { return Color.FromArgb(60, 60, 64); } }",
+      "theme_branch": "default",
+      "norm_hex": "#3c3c40",
+      "alpha": 1.0,
+      "lab": [
+        25.45,
+        0.93,
+        -2.46
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 361,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(60, 60, 64)",
+      "prop": "FromArgb",
+      "selector": "public override Color SeparatorLight { get { return Color.FromArgb(60, 60, 64); } }",
+      "theme_branch": "default",
+      "norm_hex": "#3c3c40",
+      "alpha": 1.0,
+      "lab": [
+        25.45,
+        0.93,
+        -2.46
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 443,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(36, 36, 38)",
+      "prop": "FromArgb",
+      "selector": "_trayMenu.BackColor = Color.FromArgb(36, 36, 38);",
+      "theme_branch": "default",
+      "norm_hex": "#242426",
+      "alpha": 1.0,
+      "lab": [
+        14.27,
+        0.5,
+        -1.33
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 444,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(242, 242, 242)",
+      "prop": "FromArgb",
+      "selector": "_trayMenu.ForeColor = Color.FromArgb(242, 242, 242);",
+      "theme_branch": "default",
+      "norm_hex": "#f2f2f2",
+      "alpha": 1.0,
+      "lab": [
+        95.49,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 448,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(242, 242, 242)",
+      "prop": "FromArgb",
+      "selector": "showItem.ForeColor = Color.FromArgb(242, 242, 242);",
+      "theme_branch": "default",
+      "norm_hex": "#f2f2f2",
+      "alpha": 1.0,
+      "lab": [
+        95.49,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 452,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(242, 242, 242)",
+      "prop": "FromArgb",
+      "selector": "newWinItem.ForeColor = Color.FromArgb(242, 242, 242);",
+      "theme_branch": "default",
+      "norm_hex": "#f2f2f2",
+      "alpha": 1.0,
+      "lab": [
+        95.49,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 456,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(255, 138, 154)",
+      "prop": "FromArgb",
+      "selector": "exitItem.ForeColor = Color.FromArgb(255, 138, 154);",
+      "theme_branch": "default",
+      "norm_hex": "#ff8a9a",
+      "alpha": 1.0,
+      "lab": [
+        70.72,
+        45.8,
+        11.64
+      ],
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 748,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "Color.FromArgb(255, r, g, b)",
+      "prop": "FromArgb",
+      "selector": "return Color.FromArgb(255, r, g, b);",
+      "theme_branch": "default",
+      "norm_hex": "dynamic",
+      "alpha": null,
+      "lab": null,
+      "special_tags": [
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/PhanesDBHost.cs",
+      "line": 805,
+      "area": "host_cs",
+      "context_kind": "csharp",
+      "raw": "0x01000000u",
+      "prop": "uint-color",
+      "selector": "ApplyAccentPolicy(NativeWin32.ACCENT_ENABLE_ACRYLICBLURBEHIND, 0x01000000u);",
+      "theme_branch": "default",
+      "norm_hex": "dynamic",
+      "alpha": null,
+      "lab": null,
+      "special_tags": [
+        "dwm-uint",
+        "host-native"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 1,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#1f1f1f",
+      "prop": "fill",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#1f1f1f",
+      "alpha": 1.0,
+      "lab": [
+        11.76,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 1,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#2f2f2f",
+      "prop": "stroke",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#2f2f2f",
+      "alpha": 1.0,
+      "lab": [
+        19.4,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 2,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#555555",
+      "prop": "stroke",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#555555",
+      "alpha": 1.0,
+      "lab": [
+        36.15,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 3,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#bdbdbd",
+      "prop": "stroke",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#bdbdbd",
+      "alpha": 1.0,
+      "lab": [
+        76.61,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 4,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#1f1f1f",
+      "prop": "fill",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#1f1f1f",
+      "alpha": 1.0,
+      "lab": [
+        11.76,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 4,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#e8e8e8",
+      "prop": "stroke",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#e8e8e8",
+      "alpha": 1.0,
+      "lab": [
+        92.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 5,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#1f1f1f",
+      "prop": "fill",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#1f1f1f",
+      "alpha": 1.0,
+      "lab": [
+        11.76,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 5,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#e8e8e8",
+      "prop": "stroke",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#e8e8e8",
+      "alpha": 1.0,
+      "lab": [
+        92.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    },
+    {
+      "file": "host/phanesdb.svg",
+      "line": 6,
+      "area": "host_icon_svg",
+      "context_kind": "svg",
+      "raw": "#e8e8e8",
+      "prop": "fill",
+      "selector": "<svg-attr>",
+      "theme_branch": "default",
+      "norm_hex": "#e8e8e8",
+      "alpha": 1.0,
+      "lab": [
+        92.0,
+        -0.0,
+        0.0
+      ],
+      "special_tags": [
+        "svg-attr"
+      ],
+      "suggested_group": "host"
+    }
+  ]
+}

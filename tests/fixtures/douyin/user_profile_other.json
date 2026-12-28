@@ -1,0 +1,54 @@
+{
+  "status_code": 0,
+  "status_msg": null,
+  "extra": {
+    "fatal_item_ids": [],
+    "logid": "20261217000000MOCKLOGIDOTHER001",
+    "now": 1797493402000
+  },
+  "log_pb": {
+    "impr_id": "20261217000000MOCKLOGIDOTHER001"
+  },
+  "user": {
+    "uid": "200000000000001",
+    "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000001",
+    "nickname": "MockCreatorAlpha",
+    "unique_id": "mock_creator_alpha",
+    "short_id": "20000001",
+    "signature": "Mock creator profile description",
+    "aweme_count": 64,
+    "favoriting_count": 0,
+    "follower_count": 128000,
+    "following_count": 12,
+    "total_favorited": 1560000,
+    "custom_verify": "",
+    "enterprise_verify_reason": "",
+    "ip_location": "IP属地：上海",
+    "is_block": false,
+    "secret": 0,
+    "avatar_thumb": {
+      "uri": "mock-avatar-creator-thumb",
+      "url_list": [
+        "https://p3-pc-sign.douyinpic.com/aweme/100x100/mock-creator-alpha.jpeg?x-expires=1800082800&x-signature=mock_sig_a1"
+      ],
+      "width": 100,
+      "height": 100
+    },
+    "avatar_medium": {
+      "uri": "mock-avatar-creator-medium",
+      "url_list": [
+        "https://p3-pc-sign.douyinpic.com/aweme/720x720/mock-creator-alpha.jpeg?x-expires=1800082800&x-signature=mock_sig_a2"
+      ],
+      "width": 720,
+      "height": 720
+    },
+    "avatar_larger": {
+      "uri": "mock-avatar-creator-larger",
+      "url_list": [
+        "https://p3-pc-sign.douyinpic.com/aweme/1080x1080/mock-creator-alpha.jpeg?x-expires=1800082800&x-signature=mock_sig_a3"
+      ],
+      "width": 1080,
+      "height": 1080
+    }
+  }
+}

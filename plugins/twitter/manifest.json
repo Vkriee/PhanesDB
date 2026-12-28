@@ -1,0 +1,66 @@
+{
+  "id": "twitter",
+  "source": "twitter",
+  "name": "Twitter / X",
+  "short_name": "Twitter",
+  "badge": "𝕏",
+  "badge_tone": "accent",
+  "version": "2.0.0",
+  "description": "下载 Twitter / X 指定画师与喜欢列表的图集和视频，完整保存推文正文、外链与标签",
+  "entry": "plugin_runner.py",
+  "config_file": "config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/twitter.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/twitter",
+  "supports_single_creator_crawl": true,
+  "supports_browser_probe": true,
+  "supports_cookie_sync": true,
+  "supports_online_unfavorite": true,
+  "sort_order": 0,
+  "work_noun": "推文",
+  "scan_mode": "standard",
+  "id_timestamp_codec": "snowflake",
+  "work_url_templates": {
+    "default": "https://x.com/{author_handle}/status/{work_id}"
+  },
+  "urls": {
+    "creator_url": "https://x.com/{handle}",
+    "work_url": "https://x.com/i/web/status/{work_id}",
+    "author_url": "https://x.com/{author}"
+  },
+  "online_unfav_ui": {
+    "title": "取消 Twitter / X 在线收藏",
+    "button_tip": "取消 Twitter 在线喜欢 / 书签",
+    "batch_item_label": "Twitter / X 推文",
+    "options": [
+      {
+        "id": "like",
+        "label": "取消在线喜欢 (Like)",
+        "default_checked": true
+      },
+      {
+        "id": "bookmark",
+        "label": "取消在线书签 (Bookmark)",
+        "default_checked": true
+      }
+    ]
+  },
+  "target_ui": {
+    "id_prefix": "@",
+    "case_insensitive": true
+  },
+  "cookie_domains": ["x.com", "twitter.com"],
+  "modes": [
+    {
+      "id": "update",
+      "title": "增量模式",
+      "description": "遇到整页作品都已下载过时自动停止翻页，同时为历史图片补全推文正文、外链和互动数据。"
+    },
+    {
+      "id": "traverse",
+      "title": "遍历模式",
+      "description": "从头到尾扫描目标画师的图片与视频页，适合首次下载、查漏补缺或补全历史推文信息。"
+    }
+  ]
+}

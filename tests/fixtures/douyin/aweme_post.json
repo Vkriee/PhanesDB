@@ -1,0 +1,204 @@
+{
+  "status_code": 0,
+  "min_cursor": 0,
+  "max_cursor": 1794627732000,
+  "has_more": 1,
+  "request_item_cursor": 0,
+  "post_serial": 0,
+  "replace_series_cover": 0,
+  "time_list": null,
+  "log_pb": {
+    "impr_id": "20261217000000MOCKPOSTPAGE0001"
+  },
+  "aweme_list": [
+    {
+      "aweme_id": "7400000000000003001",
+      "aweme_type": 0,
+      "media_type": 4,
+      "create_time": 1780000000,
+      "desc": "置顶历史作品（增量早停判定必须跳过置顶） #置顶",
+      "item_title": "",
+      "preview_title": "置顶历史作品 #置顶",
+      "is_top": 1,
+      "collect_stat": 0,
+      "author": {
+        "uid": "200000000000001",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000001",
+        "nickname": "MockCreatorAlpha"
+      },
+      "statistics": {
+        "digg_count": 52000,
+        "comment_count": 890,
+        "collect_count": 12000,
+        "share_count": 1400,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 21,
+          "end": 24,
+          "type": 1,
+          "hashtag_id": "1600000000000020",
+          "hashtag_name": "置顶",
+          "is_commerce": false
+        }
+      ],
+      "images": null,
+      "video": {
+        "width": 1080,
+        "height": 1920,
+        "duration": 11500,
+        "ratio": "1080p",
+        "format": "mp4",
+        "play_addr": {
+          "width": 1080,
+          "height": 1920,
+          "data_size": 2400000,
+          "url_list": [
+            "https://v26-web.douyinvod.com/mockpost3001/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3001_1080p/?a=6383"
+          ]
+        },
+        "bit_rate": [
+          {
+            "gear_name": "adapt_lowest_1080_1",
+            "quality_type": 2,
+            "bit_rate": 980000,
+            "is_h265": 1,
+            "FPS": 60,
+            "format": "mp4",
+            "play_addr": {
+              "width": 1080,
+              "height": 1920,
+              "data_size": 1410000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockpost3001h265/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3001_1080p60/?a=6383"
+              ]
+            }
+          },
+          {
+            "gear_name": "normal_1080_0",
+            "quality_type": 1,
+            "bit_rate": 1650000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 1080,
+              "height": 1920,
+              "data_size": 2400000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockpost3001/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3001_1080p/?a=6383"
+              ]
+            }
+          },
+          {
+            "gear_name": "low_720_0",
+            "quality_type": 211,
+            "bit_rate": 920000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 720,
+              "height": 1280,
+              "data_size": 1320000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockpost3001_720/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3001_720p/?a=6383"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "aweme_id": "7400000000000003002",
+      "aweme_type": 0,
+      "media_type": 4,
+      "create_time": 1794627732,
+      "desc": "仅含720P与540P档位的回退测试视频 @MockFriend #测试",
+      "item_title": "",
+      "preview_title": "仅含720P与540P档位的回退测试视频 #测试",
+      "is_top": 0,
+      "collect_stat": 0,
+      "author": {
+        "uid": "200000000000001",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000001",
+        "nickname": "MockCreatorAlpha"
+      },
+      "statistics": {
+        "digg_count": 320,
+        "comment_count": 12,
+        "collect_count": 45,
+        "share_count": 6,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 20,
+          "end": 31,
+          "type": 0,
+          "sec_uid": "MS4wLjABAAAA_mock_mentioned_user_0001",
+          "user_id": "200000000000099"
+        },
+        {
+          "start": 32,
+          "end": 35,
+          "type": 1,
+          "hashtag_id": "1600000000000021",
+          "hashtag_name": "测试",
+          "is_commerce": false
+        }
+      ],
+      "images": null,
+      "video": {
+        "width": 720,
+        "height": 1280,
+        "duration": 8400,
+        "ratio": "720p",
+        "format": "mp4",
+        "play_addr": {
+          "width": 720,
+          "height": 1280,
+          "data_size": 1100000,
+          "url_list": [
+            "https://v26-web.douyinvod.com/mockpost3002_720/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3002_720p/?a=6383"
+          ]
+        },
+        "bit_rate": [
+          {
+            "gear_name": "normal_720_0",
+            "quality_type": 10,
+            "bit_rate": 1050000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 720,
+              "height": 1280,
+              "data_size": 1100000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockpost3002_720/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3002_720p/?a=6383"
+              ]
+            }
+          },
+          {
+            "gear_name": "adapt_low_540_0",
+            "quality_type": 291,
+            "bit_rate": 520000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 576,
+              "height": 1024,
+              "data_size": 550000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockpost3002_540/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_3002_540p/?a=6383"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+/* @role: 搜索框鼠标跟随幻彩边框光圈样式（纯 Token 驱动，零字面量色，无 overflow:hidden） */
+
+.search-halo-host {
+  --halo-x: 50%;
+  --halo-y: 50%;
+  --halo-rx: 260px;
+  --halo-ry: 132px;
+  --halo-opacity: 0;
+  --halo-ring-pad: 1px;
+  --halo-ring-width: 1.5px;
+  --halo-ring-alpha: 0.96;
+  --halo-glow-pad: 6px;
+  --halo-glow-blur: 6px;
+  --halo-glow-alpha: 0.42;
+}
+
+.search-halo-host.is-halo-compact {
+  --halo-ring-width: 1px;
+  --halo-ring-alpha: 0.88;
+  --halo-glow-pad: 3px;
+  --halo-glow-blur: 4px;
+  --halo-glow-alpha: 0.3;
+}
+
+:root[data-theme-mode='light'] .search-halo-host,
+.theme-light .search-halo-host {
+  --halo-ring-alpha: 0.92;
+  --halo-glow-alpha: 0.28;
+}
+
+.search-halo-ring,
+.search-halo-glow {
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+  will-change: opacity;
+  -webkit-mask: linear-gradient(var(--media-fg) 0 0) content-box, linear-gradient(var(--media-fg) 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(var(--media-fg) 0 0) content-box, linear-gradient(var(--media-fg) 0 0);
+  mask-composite: exclude;
+}
+
+.search-halo-ring {
+  inset: calc(-1 * var(--halo-ring-pad));
+  padding: calc(var(--halo-ring-pad) + var(--halo-ring-width));
+  opacity: calc(var(--halo-opacity) * var(--halo-ring-alpha));
+  z-index: 2;
+}
+
+.search-halo-glow {
+  inset: calc(-1 * var(--halo-glow-pad));
+  padding: var(--halo-glow-pad);
+  filter: blur(var(--halo-glow-blur));
+  opacity: calc(var(--halo-opacity) * var(--halo-glow-alpha));
+  z-index: 1;
+}
+
+.search-halo-ring::before,
+.search-halo-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: linear-gradient(
+    96deg,
+    var(--search-halo-1) 0%,
+    var(--search-halo-2) 25%,
+    var(--search-halo-3) 50%,
+    var(--search-halo-4) 76%,
+    var(--search-halo-5) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: calc(var(--halo-rx) * 1.9) calc(var(--halo-ry) * 2.2);
+}
+
+.search-halo-ring::before {
+  background-position:
+    calc(var(--halo-x) + var(--halo-ring-pad) - var(--halo-rx) * 0.95)
+    calc(var(--halo-y) + var(--halo-ring-pad) - var(--halo-ry) * 1.1);
+  -webkit-mask-image: radial-gradient(
+    ellipse var(--halo-rx) var(--halo-ry) at calc(var(--halo-x) + var(--halo-ring-pad)) calc(var(--halo-y) + var(--halo-ring-pad)),
+    var(--media-fg) 0%,
+    color-mix(in srgb, var(--media-fg) 76%, transparent) 38%,
+    color-mix(in srgb, var(--media-fg) 24%, transparent) 68%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    ellipse var(--halo-rx) var(--halo-ry) at calc(var(--halo-x) + var(--halo-ring-pad)) calc(var(--halo-y) + var(--halo-ring-pad)),
+    var(--media-fg) 0%,
+    color-mix(in srgb, var(--media-fg) 76%, transparent) 38%,
+    color-mix(in srgb, var(--media-fg) 24%, transparent) 68%,
+    transparent 100%
+  );
+}
+
+.search-halo-glow::before {
+  background-position:
+    calc(var(--halo-x) + var(--halo-glow-pad) - var(--halo-rx) * 0.95)
+    calc(var(--halo-y) + var(--halo-glow-pad) - var(--halo-ry) * 1.1);
+  -webkit-mask-image: radial-gradient(
+    ellipse var(--halo-rx) var(--halo-ry) at calc(var(--halo-x) + var(--halo-glow-pad)) calc(var(--halo-y) + var(--halo-glow-pad)),
+    var(--media-fg) 0%,
+    color-mix(in srgb, var(--media-fg) 64%, transparent) 42%,
+    color-mix(in srgb, var(--media-fg) 18%, transparent) 72%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    ellipse var(--halo-rx) var(--halo-ry) at calc(var(--halo-x) + var(--halo-glow-pad)) calc(var(--halo-y) + var(--halo-glow-pad)),
+    var(--media-fg) 0%,
+    color-mix(in srgb, var(--media-fg) 64%, transparent) 42%,
+    color-mix(in srgb, var(--media-fg) 18%, transparent) 72%,
+    transparent 100%
+  );
+}
+
+.is-no-motion .search-halo-ring,
+.is-no-motion .search-halo-glow,
+.search-halo-host.is-no-motion .search-halo-ring,
+.search-halo-host.is-no-motion .search-halo-glow {
+  transition: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-halo-ring,
+  .search-halo-glow {
+    transition: none;
+    opacity: 0;
+  }
+}

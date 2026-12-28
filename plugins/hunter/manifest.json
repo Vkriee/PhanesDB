@@ -1,0 +1,36 @@
+{
+  "id": "hunter",
+  "source": "hunter",
+  "name": "哈基米",
+  "short_name": "哈基米",
+  "library_tree_label": "猎物",
+  "badge": "svg:paw",
+  "badge_tone": "accent",
+  "version": "1.0.0",
+  "description": "多图站自动发现优质作品，按热度筛选并支持多会话对话调整偏好",
+  "entry": "plugin_runner.py",
+  "config_file": "config.json",
+  "default_config_file": "default_config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/hunter.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/hunter",
+  "supports_subnav": true,
+  "hide_generic_controls": true,
+  "supports_single_creator_crawl": false,
+  "supports_browser_probe": true,
+  "supports_cookie_sync": true,
+  "supports_online_unfavorite": false,
+  "sort_order": 3,
+  "work_noun": "作品",
+  "scan_mode": "standard",
+  "cookie_domains": ["danbooru.donmai.us", "donmai.us"],
+  "urls": {},
+  "modes": [
+    {
+      "id": "once",
+      "title": "单轮捕猎",
+      "description": "按当前会话的标签与筛选条件寻找候选图，按热度排序后送入审核区"
+    }
+  ]
+}

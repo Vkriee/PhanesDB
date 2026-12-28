@@ -1,0 +1,37 @@
+# 1. 全局运行期数据与缓存（含设置、快照、缩略图、头像、WebView2 缓存）
+data/
+PhanesDBDB/
+
+# 2. 插件独立数据库与个人配置（含 Cookies、代理、路径等敏感信息）
+plugins/*/data/
+plugins/*/config.json
+*.db
+*.db-wal
+*.db-shm
+
+# 3. 个人修改记录、截图与本地备份配置
+.修改记录/
+bak/
+docs/plans/
+
+
+# 4. 前端依赖与构建产物（由更新脚本本地构建）
+ui/node_modules/
+ui/dist/
+
+# 5. C# 宿主编译产物、自动生成图标与热替换临时文件（保留 WebView2 DLL 与 phanesdb.svg）
+host/PhanesDBHost.exe
+host/PhanesDBHost.new.exe
+host/*_PhanesDBHost.exe
+host/PhanesHubHost.exe
+host/phanesdb.ico
+
+# 6. Python / 测试 / 系统临时文件
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+Thumbs.db
+.DS_Store
+host/webview2_data/

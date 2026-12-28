@@ -1,0 +1,579 @@
+{
+  "status_code": 0,
+  "cursor": 10,
+  "has_more": 1,
+  "uid": "100000000000001",
+  "sec_uid": "MS4wLjABAAAA_mock_self_user_sec_uid_0001",
+  "extra": {
+    "fatal_item_ids": [],
+    "logid": "20261217000000MOCKCOLLECTVID001",
+    "now": 1797493345000
+  },
+  "log_pb": {
+    "impr_id": "20261217000000MOCKCOLLECTVID001"
+  },
+  "aweme_list": [
+    {
+      "aweme_id": "7400000000000001001",
+      "aweme_type": 0,
+      "media_type": 4,
+      "create_time": 1797400000,
+      "desc": "常规4K测试视频 #摄影 #风景",
+      "item_title": "",
+      "preview_title": "常规4K测试视频 #摄影 #风景",
+      "is_top": 0,
+      "collect_stat": 1,
+      "author": {
+        "uid": "200000000000001",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000001",
+        "nickname": "MockCreatorAlpha",
+        "avatar_medium": {
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/aweme/720x720/mock-creator-alpha.jpeg?x-expires=1800082800&x-signature=mock_sig_a2"
+          ]
+        }
+      },
+      "statistics": {
+        "digg_count": 15200,
+        "comment_count": 320,
+        "collect_count": 4100,
+        "share_count": 510,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 9,
+          "end": 12,
+          "type": 1,
+          "hashtag_id": "1600000000000001",
+          "hashtag_name": "摄影",
+          "is_commerce": false
+        },
+        {
+          "start": 13,
+          "end": 16,
+          "type": 1,
+          "hashtag_id": "1600000000000002",
+          "hashtag_name": "风景",
+          "is_commerce": false
+        }
+      ],
+      "images": null,
+      "video": {
+        "width": 2160,
+        "height": 3840,
+        "duration": 15200,
+        "ratio": "1080p",
+        "format": "mp4",
+        "is_bytevc1": 1,
+        "cover": {
+          "width": 720,
+          "height": 720,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-video-cover-1001~noop.jpeg?x-expires=1800082800&x-signature=mock_sig_c1"
+          ]
+        },
+        "play_addr": {
+          "uri": "v0200fg10000mock1001",
+          "width": 1080,
+          "height": 1920,
+          "data_size": 3100000,
+          "url_list": [
+            "https://v26-web.douyinvod.com/mockhash1080/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_1080p/?a=6383&br=1400&bt=1400",
+            "https://v11-weba.douyinvod.com/mockhash1080/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_1080p/?a=6383&br=1400&bt=1400",
+            "https://www.douyin.com/aweme/v1/play/?video_id=mock_1001_1080p&line=0&ratio=1080p&watermark=0"
+          ]
+        },
+        "bit_rate": [
+          {
+            "gear_name": "adapt_lowest_4_1",
+            "quality_type": 72,
+            "bit_rate": 4200000,
+            "is_h265": 1,
+            "FPS": 60,
+            "format": "mp4",
+            "play_addr": {
+              "width": 2160,
+              "height": 3840,
+              "data_size": 8000000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockhash4k/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_4k/?a=6383&br=4200&bt=4200",
+                "https://v11-weba.douyinvod.com/mockhash4k/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_4k/?a=6383&br=4200&bt=4200"
+              ]
+            }
+          },
+          {
+            "gear_name": "adapt_lowest_1440_1",
+            "quality_type": 7,
+            "bit_rate": 2600000,
+            "is_h265": 1,
+            "FPS": 60,
+            "format": "mp4",
+            "play_addr": {
+              "width": 1440,
+              "height": 2560,
+              "data_size": 5000000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockhash2k/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_2k/?a=6383&br=2600&bt=2600"
+              ]
+            }
+          },
+          {
+            "gear_name": "normal_1080_0",
+            "quality_type": 1,
+            "bit_rate": 1650000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 1080,
+              "height": 1920,
+              "data_size": 3100000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockhash1080/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_1080p/?a=6383&br=1650&bt=1650"
+              ]
+            }
+          },
+          {
+            "gear_name": "normal_720_0",
+            "quality_type": 10,
+            "bit_rate": 1100000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 720,
+              "height": 1280,
+              "data_size": 2100000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockhash720/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_720p/?a=6383&br=1100&bt=1100"
+              ]
+            }
+          },
+          {
+            "gear_name": "normal_540_0",
+            "quality_type": 20,
+            "bit_rate": 720000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 576,
+              "height": 1024,
+              "data_size": 1350000,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockhash540/6b23bc92/video/tos/cn/tos-cn-ve-15/mock_1001_540p/?a=6383&br=720&bt=720"
+              ]
+            }
+          }
+        ]
+      },
+      "music": {
+        "id": 7400000000000091001,
+        "title": "Mock Video Sound",
+        "author": "MockCreatorAlpha",
+        "duration": 15,
+        "is_original": true,
+        "play_url": {
+          "uri": "https://sf6-cdn-tos.douyinstatic.com/obj/ies-music/7400000000000091001.mp3",
+          "url_list": [
+            "https://sf6-cdn-tos.douyinstatic.com/obj/ies-music/7400000000000091001.mp3"
+          ]
+        }
+      }
+    },
+    {
+      "aweme_id": "7400000000000001002",
+      "aweme_type": 68,
+      "media_type": 2,
+      "create_time": 1797390000,
+      "desc": "多图静态图文样本 #插画 #壁纸",
+      "item_title": "静态图文标题",
+      "preview_title": "多图静态图文样本 #插画 #壁纸",
+      "is_top": 0,
+      "collect_stat": 1,
+      "author": {
+        "uid": "200000000000002",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000002",
+        "nickname": "MockIllustrator",
+        "avatar_medium": {
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/aweme/720x720/mock-illustrator.jpeg?x-expires=1800082800&x-signature=mock_sig_b1"
+          ]
+        }
+      },
+      "statistics": {
+        "digg_count": 8600,
+        "comment_count": 145,
+        "collect_count": 3200,
+        "share_count": 210,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 9,
+          "end": 12,
+          "type": 1,
+          "hashtag_id": "1600000000000003",
+          "hashtag_name": "插画",
+          "is_commerce": false
+        },
+        {
+          "start": 13,
+          "end": 16,
+          "type": 1,
+          "hashtag_id": "1600000000000004",
+          "hashtag_name": "壁纸",
+          "is_commerce": false
+        }
+      ],
+      "images": [
+        {
+          "uri": "tos-cn-i-0813c001/mock-img-1002-0",
+          "width": 1080,
+          "height": 1440,
+          "clip_type": null,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-0~tplv-dy-aweme-images:q75.webp?lk3s=138a59ce&x-expires=1800082800&x-signature=mock_sig_i0",
+            "https://p9-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-0~tplv-dy-aweme-images:q75.webp?lk3s=138a59ce&x-expires=1800082800&x-signature=mock_sig_i0b",
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-0~tplv-dy-aweme-images:q75.jpeg?lk3s=138a59ce&x-expires=1800082800&x-signature=mock_sig_i0j"
+          ],
+          "download_url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-0~tplv-dy-water-v2:bW9ja193YXRlcm1hcms=:1080:1440.webp?x-expires=1800082800&x-signature=mock_sig_w0"
+          ],
+          "watermark_free_download_url_list": null
+        },
+        {
+          "uri": "tos-cn-i-0813c001/mock-img-1002-1",
+          "width": 1920,
+          "height": 2560,
+          "clip_type": 2,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-1~noop.webp?lk3s=138a59ce&x-expires=1800082800&x-signature=mock_sig_i1"
+          ],
+          "download_url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-1~noop.webp?lk3s=138a59ce&x-expires=1800082800&x-signature=mock_sig_i1"
+          ],
+          "watermark_free_download_url_list": null
+        }
+      ],
+      "video": {
+        "width": 0,
+        "height": 0,
+        "duration": 0,
+        "ratio": "default",
+        "bit_rate": [],
+        "play_addr": {
+          "width": 720,
+          "height": 720,
+          "url_list": [
+            "https://lf9-music-east.douyinstatic.com/obj/ies-music-hj/7400000000000091002.mp3"
+          ]
+        },
+        "cover": {
+          "width": 720,
+          "height": 720,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-img-1002-cover~noop.jpeg?x-expires=1800082800&x-signature=mock_sig_ic"
+          ]
+        }
+      },
+      "music": {
+        "id": 7400000000000091002,
+        "title": "Evening Piano Loop",
+        "author": "MockComposer",
+        "duration": 42,
+        "is_original": false,
+        "play_url": {
+          "uri": "https://lf9-music-east.douyinstatic.com/obj/ies-music-hj/7400000000000091002.mp3",
+          "url_list": [
+            "https://lf9-music-east.douyinstatic.com/obj/ies-music-hj/7400000000000091002.mp3",
+            "https://sf6-cdn-tos.douyinstatic.com/obj/ies-music-hj/7400000000000091002.mp3"
+          ]
+        }
+      }
+    },
+    {
+      "aweme_id": "7400000000000001003",
+      "aweme_type": 68,
+      "media_type": 42,
+      "create_time": 1797380000,
+      "desc": "实况图文视频混合样本 #LivePhoto #日常",
+      "item_title": "",
+      "preview_title": "实况图文视频混合样本 #LivePhoto #日常",
+      "is_top": 0,
+      "collect_stat": 1,
+      "author": {
+        "uid": "200000000000003",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000003",
+        "nickname": "MockLiveCreator",
+        "avatar_medium": {
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/aweme/720x720/mock-live-creator.jpeg?x-expires=1800082800&x-signature=mock_sig_l1"
+          ]
+        }
+      },
+      "statistics": {
+        "digg_count": 21500,
+        "comment_count": 480,
+        "collect_count": 6900,
+        "share_count": 330,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 11,
+          "end": 21,
+          "type": 1,
+          "hashtag_id": "1600000000000005",
+          "hashtag_name": "LivePhoto",
+          "is_commerce": false
+        },
+        {
+          "start": 22,
+          "end": 25,
+          "type": 1,
+          "hashtag_id": "1600000000000006",
+          "hashtag_name": "日常",
+          "is_commerce": false
+        }
+      ],
+      "images": [
+        {
+          "uri": "tos-cn-i-0813c000-ce/mock-live-1003-0",
+          "width": 1080,
+          "height": 1920,
+          "clip_type": 5,
+          "live_photo_type": 1,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c000-ce/mock-live-1003-0~tplv-dy-aweme-images:q75.webp?x-expires=1800082800&x-signature=mock_sig_lv0"
+          ],
+          "download_url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c000-ce/mock-live-1003-0~tplv-dy-water-v2:bW9jaw==:1080:1920.webp?x-expires=1800082800&x-signature=mock_sig_lvw0"
+          ],
+          "video": {
+            "width": 720,
+            "height": 1280,
+            "duration": 2834,
+            "ratio": "720p",
+            "has_watermark": false,
+            "play_addr": {
+              "uri": "v0200fg10000mocklive0",
+              "width": 720,
+              "height": 1280,
+              "data_size": 508609,
+              "url_list": [
+                "https://v11-weba.douyinvod.com/mockliveclip0/6b23a06c/video/tos/cn/tos-cn-ve-15/mock_live_clip_0/?a=6383&br=1400&bt=1400"
+              ]
+            },
+            "bit_rate": [
+              {
+                "gear_name": "normal_720_0",
+                "quality_type": 10,
+                "bit_rate": 1435000,
+                "is_h265": 0,
+                "FPS": 30,
+                "format": "mp4",
+                "play_addr": {
+                  "width": 720,
+                  "height": 1280,
+                  "data_size": 508609,
+                  "url_list": [
+                    "https://v11-weba.douyinvod.com/mockliveclip0/6b23a06c/video/tos/cn/tos-cn-ve-15/mock_live_clip_0/?a=6383&br=1400&bt=1400"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "uri": "tos-cn-p-0015c000-ce/mock-live-1003-1",
+          "width": 1080,
+          "height": 1920,
+          "clip_type": 2,
+          "url_list": [
+            "https://p9-pc-sign.douyinpic.com/tos-cn-p-0015c000-ce/mock-live-1003-1~tplv-dy-aweme-images:q75.webp?x-expires=1800082800&x-signature=mock_sig_lv1"
+          ],
+          "download_url_list": [
+            "https://p9-pc-sign.douyinpic.com/tos-cn-p-0015c000-ce/mock-live-1003-1~tplv-dy-water-v2:bW9jaw==:1080:1920.webp?x-expires=1800082800&x-signature=mock_sig_lvw1"
+          ],
+          "video": null
+        },
+        {
+          "uri": "tos-cn-p-0015c000-ce/mock-live-1003-2",
+          "width": 1080,
+          "height": 1920,
+          "clip_type": 4,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-p-0015c000-ce/mock-live-1003-2~tplv-dy-aweme-images:q75.webp?x-expires=1800082800&x-signature=mock_sig_lv2"
+          ],
+          "download_url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-p-0015c000-ce/mock-live-1003-2~tplv-dy-water-v2:bW9jaw==:1080:1920.webp?x-expires=1800082800&x-signature=mock_sig_lvw2"
+          ],
+          "video": {
+            "width": 720,
+            "height": 1280,
+            "duration": 4411,
+            "ratio": "720p",
+            "has_watermark": false,
+            "play_addr": {
+              "width": 720,
+              "height": 1280,
+              "data_size": 798308,
+              "url_list": [
+                "https://v11-weba.douyinvod.com/mockliveclip2/6b23a06e/video/tos/cn/tos-cn-ve-15/mock_live_clip_2/?a=6383&br=1440&bt=1440"
+              ]
+            },
+            "bit_rate": [
+              {
+                "gear_name": "normal_720_0",
+                "quality_type": 10,
+                "bit_rate": 1447000,
+                "is_h265": 0,
+                "FPS": 30,
+                "format": "mp4",
+                "play_addr": {
+                  "width": 720,
+                  "height": 1280,
+                  "data_size": 798308,
+                  "url_list": [
+                    "https://v11-weba.douyinvod.com/mockliveclip2/6b23a06e/video/tos/cn/tos-cn-ve-15/mock_live_clip_2/?a=6383&br=1440&bt=1440"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "video": {
+        "width": 1080,
+        "height": 1920,
+        "duration": 0,
+        "ratio": "default",
+        "bit_rate": [],
+        "play_addr": {
+          "width": 720,
+          "height": 720,
+          "url_list": [
+            "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtLive1003"
+          ]
+        },
+        "cover": {
+          "width": 720,
+          "height": 720,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-p-0015c000-ce/mock-live-1003-cover~noop.jpeg?x-expires=1800082800&x-signature=mock_sig_lvc"
+          ]
+        }
+      },
+      "music": {
+        "id": 7400000000000091003,
+        "title": "Summer Breeze BGM",
+        "author": "MockArtist",
+        "duration": 155,
+        "is_original": false,
+        "play_url": {
+          "uri": "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtLive1003",
+          "url_list": [
+            "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtLive1003",
+            "https://sf11-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtLive1003"
+          ]
+        }
+      }
+    },
+    {
+      "aweme_id": "7400000000000001004",
+      "aweme_type": 163,
+      "media_type": 43,
+      "create_time": 1797370000,
+      "desc": "这是一条纯文字卡片作品样本，服务端会渲染完整的文字背景图并附带背景音乐 #读书 #随笔",
+      "item_title": "",
+      "preview_title": "这是一条纯文字卡片作品样本 #读书 #随笔",
+      "is_top": 0,
+      "is_new_text_mode": 0,
+      "collect_stat": 1,
+      "author": {
+        "uid": "200000000000004",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000004",
+        "nickname": "MockTextAuthor",
+        "avatar_medium": {
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/aweme/720x720/mock-text-author.jpeg?x-expires=1800082800&x-signature=mock_sig_t1"
+          ]
+        }
+      },
+      "statistics": {
+        "digg_count": 4300,
+        "comment_count": 210,
+        "collect_count": 1800,
+        "share_count": 95,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 38,
+          "end": 41,
+          "type": 1,
+          "hashtag_id": "1600000000000007",
+          "hashtag_name": "读书",
+          "is_commerce": false
+        },
+        {
+          "start": 42,
+          "end": 45,
+          "type": 1,
+          "hashtag_id": "1600000000000008",
+          "hashtag_name": "随笔",
+          "is_commerce": false
+        }
+      ],
+      "images": null,
+      "image_infos": null,
+      "video": {
+        "width": 720,
+        "height": 1280,
+        "duration": 0,
+        "ratio": "default",
+        "bit_rate": [],
+        "cover": {
+          "width": 720,
+          "height": 720,
+          "uri": "tos-cn-i-0813c001/mock-text-card-1004",
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-text-card-1004~noop.jpeg?lk3s=138a59ce&x-expires=1798700400&x-signature=mock_sig_tc1",
+            "https://p9-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-text-card-1004~noop.jpeg?lk3s=138a59ce&x-expires=1798700400&x-signature=mock_sig_tc2"
+          ]
+        },
+        "origin_cover": {
+          "width": 720,
+          "height": 720,
+          "uri": "tos-cn-i-0813c001/mock-text-card-1004",
+          "url_list": [
+            "https://p9-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-text-card-1004~noop.jpeg?lk3s=138a59ce&x-expires=1798700400&x-signature=mock_sig_tco1"
+          ]
+        },
+        "play_addr": {
+          "width": 720,
+          "height": 720,
+          "uri": "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtText1004",
+          "url_list": [
+            "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtText1004"
+          ]
+        }
+      },
+      "music": {
+        "id": 7400000000000091004,
+        "title": "Quiet Ambient Track",
+        "author": "MockAmbient",
+        "duration": 192,
+        "is_original": false,
+        "play_url": {
+          "uri": "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtText1004",
+          "url_list": [
+            "https://sf6-cdn-tos.douyinstatic.com/obj/tos-cn-ve-2774/mockAudioNoExtText1004"
+          ]
+        }
+      }
+    }
+  ]
+}

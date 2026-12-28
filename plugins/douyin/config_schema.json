@@ -1,0 +1,267 @@
+{
+  "plugin_id": "douyin",
+  "title": "Douyin",
+  "subtitle": "设置抖音抓取目标、收藏夹、画质与网络参数",
+  "pages": [
+    {
+      "id": "targets",
+      "title": "目标列表",
+      "sections": [
+        {
+          "id": "targets_card",
+          "type": "target_lists",
+          "lists": [
+            {
+              "key": "targets.creators",
+              "placeholder": "粘贴抖音主页链接、分享口令或用户 ID，回车添加"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "favorites",
+      "title": "收藏夹",
+      "description": "勾选要下载的收藏夹，取消勾选后抓取时会自动跳过",
+      "sections": [
+        {
+          "id": "douyin_collects_card",
+          "type": "douyin_collects",
+          "key": "crawler.disabled_collects_ids"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "常用设置：收藏夹同步、抓取开关、画质与保存目录",
+      "sections": [
+        {
+          "id": "collects_sync",
+          "title": "收藏夹分组",
+          "description_template": "已同步 {crawler.known_collects.length} 个收藏夹分组",
+          "env_widgets": ["collects_sync"]
+        },
+        {
+          "id": "auth",
+          "title": "抓取模式与登录凭证",
+          "description_template": "账号状态：{auth.account_status}",
+          "env_widgets": ["cookie_sync"],
+          "fields": [
+            {
+              "key": "crawler.crawl_mode",
+              "label": "抓取模式",
+              "hint": "默认使用浏览器模式；接口模式直接调用抖音 Web API，触发人机验证时将暂停等待人工完成后继续",
+              "type": "segmented",
+              "options": [
+                { "label": "浏览器模式", "value": "browser" },
+                { "label": "接口模式", "value": "api" }
+              ]
+            },
+            {
+              "key": "auth.cookies",
+              "label": "Cookies（接口模式）",
+              "hint": "仅用于接口模式抓取、收藏夹同步与在线收藏操作，支持从 Chrome 一键同步或手动粘贴；浏览器模式无需填写",
+              "type": "secret_textarea",
+              "mask_in_response": true,
+              "placeholder": "粘贴包含 sessionid=... 的抖音浏览器 Cookie"
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "crawler.auto_run_update_on_startup",
+              "label": "每天第一次打开时运行增量模式",
+              "hint": "当天首次打开软件并检查完本地文件后，自动补充抓取一次最新作品（同一天内不会重复触发）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_favorites",
+              "label": "下载收藏夹作品",
+              "hint": "自动下载当前登录账号下的收藏夹分组与收藏作品",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.traverse_skip_favorites",
+              "label": "遍历模式跳过收藏夹",
+              "hint": "遍历模式下只抓取目标创作者，不扫收藏夹（不影响增量模式）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_uncategorized_favorites",
+              "label": "包含未分组的默认收藏",
+              "hint": "把没有归入自定义收藏夹的作品下载到「收藏夹/默认收藏」",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与画质",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "抖音作品的保存目录，留空则使用全局媒体库目录",
+              "placeholder": "默认：PhanesDBDB/douyin",
+              "type": "folder_path"
+            },
+            {
+              "key": "crawler.video_quality",
+              "label": "视频画质",
+              "hint": "默认下载最高可用画质（支持 4K/2K/1080P）",
+              "type": "segmented",
+              "options": [
+                { "label": "原画", "value": "orig" },
+                { "label": "1080P", "value": "1080p" },
+                { "label": "720P", "value": "720p" },
+                { "label": "540P", "value": "540p" }
+              ]
+            },
+            {
+              "key": "crawler.allow_quality_downgrade",
+              "label": "允许画质降级",
+              "hint": "关闭后，所选画质不可用时不会退而下载更低清晰度",
+              "type": "boolean"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "网络配置",
+      "description": "浏览器连接、网络代理、下载并发与抓取节奏",
+      "sections": [
+        {
+          "id": "browser_proxy",
+          "title": "浏览器与代理",
+          "env_widgets": ["browser_probe"],
+          "fields": [
+            {
+              "key": "browser.chrome_debug_addr",
+              "global_key": "chrome.chrome_debug_addr",
+              "label": "Chrome 调试地址",
+              "hint": "留空则跟随全局设置；仅在启动抓取或同步收藏夹时连接浏览器",
+              "type": "text"
+            },
+            {
+              "key": "downloader.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置；关闭则直接连接",
+              "type": "boolean"
+            },
+            {
+              "key": "downloader.proxy",
+              "global_key": "network.proxy",
+              "label": "HTTP 代理",
+              "hint": "填写后优先使用这里的代理地址；留空则跟随全局代理",
+              "type": "nullable_text",
+              "placeholder": "例如 http://127.0.0.1:7890"
+            }
+          ]
+        },
+        {
+          "id": "concurrency",
+          "title": "下载与并发",
+          "fields": [
+            {
+              "key": "downloader.concurrency",
+              "label": "全局下载并发",
+              "hint": "同时下载视频、图片和音频的最大任务数",
+              "type": "number",
+              "min": 1,
+              "max": 32,
+              "step": 1
+            },
+            {
+              "key": "downloader.concurrency_per_host",
+              "global_key": "network.concurrency_per_host",
+              "label": "单域名并发上限",
+              "hint": "同一服务器最多同时开几个下载连接，留空则跟随全局设置",
+              "type": "number",
+              "min": 1,
+              "max": 16,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "id": "pacing",
+          "title": "抓取节奏与省流",
+          "fields": [
+            {
+              "key": "browser.stub_browser_images",
+              "global_key": "chrome.stub_browser_images",
+              "label": "跳过浏览器网页图片加载",
+              "hint": "抓取列表时不加载网页图片，节省流量并加快速度",
+              "type": "boolean"
+            },
+            {
+              "key": "browser.block_browser_videos",
+              "global_key": "chrome.block_browser_videos",
+              "label": "跳过浏览器视频预加载",
+              "hint": "防止浏览器预加载视频，统一由后台直接下载无水印原画",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.tab_switch_delay",
+              "label": "跨目标跳转间隔",
+              "hint": "切换不同创作者或收藏夹时的等待时间",
+              "unit": "s",
+              "type": "number",
+              "min": 1.0,
+              "max": 60.0,
+              "step": 0.5
+            },
+            {
+              "key": "crawler.scroll_delay",
+              "label": "单页翻页间隔",
+              "hint": "列表向下翻页时的等待时间，模拟人工浏览节奏",
+              "unit": "s",
+              "type": "number",
+              "min": 0.5,
+              "max": 15.0,
+              "step": 0.1
+            },
+            {
+              "key": "crawler.api_delay",
+              "label": "接口请求间隔",
+              "hint": "接口模式下每次 API 请求的最小间隔时间，降低触发风控的概率",
+              "unit": "s",
+              "type": "number",
+              "min": 0.2,
+              "max": 15.0,
+              "step": 0.2
+            },
+            {
+              "key": "crawler.artist_rest_every",
+              "label": "创作者中场休息频率",
+              "hint": "每连续抓取几位创作者后短暂休息一下，填 0 表示不休息",
+              "unit": "位",
+              "type": "number",
+              "min": 0,
+              "max": 50,
+              "step": 1
+            },
+            {
+              "key": "crawler.update_stop_batches",
+              "label": "增量停止页数",
+              "hint": "增量模式下，连续几页都是已下载作品时自动停止",
+              "unit": "页",
+              "type": "number",
+              "min": 1,
+              "max": 10,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

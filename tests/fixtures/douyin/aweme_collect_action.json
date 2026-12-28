@@ -1,0 +1,57 @@
+{
+  "uncollect": {
+    "endpoint": "POST /aweme/v1/web/aweme/collect/",
+    "request_form": "action=0&aweme_id=7400000000000001001&aweme_type=0",
+    "response": {
+      "status_code": 0,
+      "collects_flag": 0,
+      "extra": {
+        "fatal_item_ids": [],
+        "logid": "20261217000000MOCKUNCOLLECT001",
+        "now": 1797493383000
+      },
+      "log_pb": {
+        "impr_id": "20261217000000MOCKUNCOLLECT001"
+      }
+    }
+  },
+  "recollect": {
+    "endpoint": "POST /aweme/v1/web/aweme/collect/",
+    "request_form": "action=1&aweme_id=7400000000000001001&aweme_type=0",
+    "response": {
+      "status_code": 0,
+      "extra": {
+        "fatal_item_ids": [],
+        "logid": "20261217000000MOCKRECOLLECT001",
+        "now": 1797493385000
+      },
+      "log_pb": {
+        "impr_id": "20261217000000MOCKRECOLLECT001"
+      }
+    }
+  },
+  "move_to_folder": {
+    "endpoint": "POST /aweme/v1/web/collects/video/move/",
+    "request_query": {
+      "collects_name": "灵感参考",
+      "item_ids": "7400000000000001001",
+      "item_type": "2",
+      "move_collects_list": "7400000000000000101",
+      "to_collects_id": "7400000000000000101",
+      "update_collects_sort": "true"
+    },
+    "response": {
+      "status_code": 0,
+      "status_msg": "",
+      "existed_item_ids": null,
+      "extra": {
+        "fatal_item_ids": [],
+        "logid": "20261217000000MOCKMOVEFOLDER01",
+        "now": 1797493394000
+      },
+      "log_pb": {
+        "impr_id": "20261217000000MOCKMOVEFOLDER01"
+      }
+    }
+  }
+}

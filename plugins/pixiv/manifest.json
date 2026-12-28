@@ -1,0 +1,58 @@
+{
+  "id": "pixiv",
+  "source": "pixiv",
+  "name": "Pixiv",
+  "short_name": "Pixiv",
+  "badge": "🅿",
+  "badge_tone": "info",
+  "version": "1.0.0",
+  "description": "下载 Pixiv 个人收藏、关注画师与指定画师作品，支持动图自动转 MP4",
+  "entry": "plugin_runner.py",
+  "config_file": "config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/pixiv.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/pixiv",
+  "supports_single_creator_crawl": true,
+  "supports_browser_probe": false,
+  "supports_cookie_sync": true,
+  "supports_online_unfavorite": true,
+  "sort_order": 1,
+  "work_noun": "作品",
+  "cookie_domains": ["pixiv.net", ".pixiv.net", "www.pixiv.net"],
+  "scan_mode": "flat",
+  "work_url_templates": {
+    "default": "https://www.pixiv.net/artworks/{work_id}",
+    "numeric_id_only": true
+  },
+  "urls": {
+    "creator_url": "https://www.pixiv.net/users/{creator_id}",
+    "work_url": "https://www.pixiv.net/artworks/{work_id}",
+    "author_url": "https://www.pixiv.net/users/{author}",
+    "author_id_field": "external_id",
+    "author_numeric_only": true
+  },
+  "online_unfav_ui": {
+    "title": "取消 Pixiv 在线收藏",
+    "button_tip": "取消 Pixiv 在线收藏",
+    "batch_item_label": "Pixiv 作品",
+    "default_actions": ["bookmark"],
+    "options": []
+  },
+  "target_ui": {
+    "id_prefix": "UID "
+  },
+  "skip_eager_dimension_probe": true,
+  "modes": [
+    {
+      "id": "update",
+      "title": "增量模式",
+      "description": "遇到整页收藏或画师作品都已下载过时自动停止翻页，新作品和标签信息会即时保存。"
+    },
+    {
+      "id": "traverse",
+      "title": "遍历模式",
+      "description": "完整扫描我的收藏、关注画师和全部指定画师，自动跳过已下载的旧图，补全遗漏作品。"
+    }
+  ]
+}

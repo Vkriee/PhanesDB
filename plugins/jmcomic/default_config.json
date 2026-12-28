@@ -1,0 +1,60 @@
+{
+  "run_mode": "update",
+  "paths": {
+    "library_path": ""
+  },
+  "targets": {
+    "authors": [],
+    "albums": []
+  },
+  "auth": {
+    "username": "",
+    "password": "",
+    "cookies": "",
+    "account_status": "未配置账号",
+    "account_name": ""
+  },
+  "crawler": {
+    "auto_run_update_on_startup": false,
+    "client_impl": "api",
+    "crawl_favorites": true,
+    "traverse_skip_favorites": false,
+    "crawl_author_targets": true,
+    "crawl_local_targets": true,
+    "author_dedup_enabled": true,
+    "author_dedup_rule_enabled": true,
+    "author_prefer_uncensored": true,
+    "author_preferred_language": "zh",
+    "author_dedup_priority": "language_first",
+    "author_exact_match": true,
+    "author_dedup_llm_enabled": false,
+    "author_dedup_llm_custom_prompt": "",
+    "disabled_collects_ids": [],
+    "known_collects": [],
+    "image_format": "webp",
+    "webp_quality": 95,
+    "gif_to_mp4": true,
+    "api_delay_min": 0.6,
+    "api_delay_max": 1.5,
+    "image_concurrency": 4,
+    "translate_title_to_zh": false
+  },
+  "network": {
+    "api_domains": [],
+    "html_domains": [],
+    "use_system_proxy": null,
+    "proxy": null,
+    "connect_timeout": null,
+    "read_timeout": null,
+    "retry_times": null
+  },
+  "llm": {
+    "api_base": "",
+    "api_key": "",
+    "model": "",
+    "timeout_sec": null,
+    "reasoning_effort": "",
+    "use_system_proxy": null,
+    "proxy": null
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "run_mode": "update",
+  "paths": {
+    "library_path": ""
+  },
+  "auth": {
+    "cookies": "",
+    "member_id": "",
+    "has_exhentai": false,
+    "account_status": "未登录",
+    "cookie_updated_at": 0
+  },
+  "browser": {
+    "chrome_debug_addr": ""
+  },
+  "crawler": {
+    "auto_run_update_on_startup": false,
+    "use_exhentai": false,
+    "use_gp_archive": false,
+    "image_quality": "orig",
+    "allow_quality_downgrade": true,
+    "favcats": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "html_concurrency": 1,
+    "html_delay_min": 2.0,
+    "html_delay_max": 4.0,
+    "image_concurrency": 4,
+    "max_nl_retries": 2,
+    "translate_title_to_zh": false
+  },
+  "downloader": {
+    "concurrency": 4,
+    "concurrency_per_host": null,
+    "connect_timeout": null,
+    "read_timeout": null,
+    "retry_times": null,
+    "use_system_proxy": null,
+    "proxy": null
+  }
+}

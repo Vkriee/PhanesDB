@@ -1,0 +1,234 @@
+{
+  "plugin_id": "twitter",
+  "title": "Twitter / X",
+  "subtitle": "设置 Twitter / X 抓取画师、喜欢列表、画质与网络参数",
+  "pages": [
+    {
+      "id": "targets",
+      "title": "目标列表",
+      "sections": [
+        {
+          "id": "targets_card",
+          "type": "target_lists",
+          "lists": [
+            {
+              "key": "targets.medias",
+              "placeholder": "输入画师账号或 X / Twitter 链接，回车添加",
+              "item_filter": {
+                "key": "targets.media_types",
+                "default": "all",
+                "options": [
+                  { "label": "全部", "value": "all" },
+                  { "label": "图片", "value": "image" },
+                  { "label": "视频", "value": "video" }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "常用设置：账号登录凭证、抓取开关、保存目录与图片画质",
+      "sections": [
+        {
+          "id": "auth",
+          "title": "账号登录",
+          "description_template": "账号状态：{auth.account_status}",
+          "env_widgets": ["cookie_sync"],
+          "fields": [
+            {
+              "key": "auth.cookies",
+              "label": "Cookies",
+              "hint": "用于在线取消喜欢/书签与登录校验，支持从浏览器一键同步或手动粘贴",
+              "type": "secret_textarea",
+              "placeholder": "粘贴包含 auth_token=...; ct0=... 的浏览器登录信息"
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "crawler.crawl_mode",
+              "label": "抓取模式",
+              "hint": "浏览器模式为默认方式（需连接调试浏览器）；接口模式直接使用已保存的 Cookies 请求 X 接口，无需打开浏览器",
+              "type": "segmented",
+              "options": [
+                { "label": "浏览器模式", "value": "browser" },
+                { "label": "接口模式", "value": "api" }
+              ]
+            },
+            {
+              "key": "crawler.auto_run_update_on_startup",
+              "label": "每天第一次打开时运行增量模式",
+              "hint": "当天首次打开软件并检查完本地文件后，自动补充抓取一次最新推文（同一天内不会重复触发）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_likes",
+              "label": "下载喜欢列表",
+              "hint": "自动下载当前登录账号「喜欢」列表中的作品",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.traverse_skip_likes",
+              "label": "遍历模式跳过喜欢的作品",
+              "hint": "遍历模式下只抓取目标画师列表，不扫喜欢列表（不影响增量模式）",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与媒体",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "Twitter / X 作品的保存目录，留空则使用全局媒体库目录",
+              "placeholder": "默认：PhanesDBDB/twitter",
+              "type": "folder_path"
+            },
+            {
+              "key": "crawler.image_quality",
+              "label": "图片画质",
+              "hint": "下载图片时优先选择的清晰度",
+              "type": "segmented",
+              "options": [
+                { "label": "原图", "value": "orig" },
+                { "label": "4K", "value": "4096x4096" },
+                { "label": "大图", "value": "large" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "网络配置",
+      "description": "浏览器连接、网络代理、下载并发与抓取节奏",
+      "sections": [
+        {
+          "id": "browser_proxy",
+          "title": "浏览器与代理",
+          "env_widgets": ["browser_probe"],
+          "fields": [
+            {
+              "key": "browser.chrome_debug_addr",
+              "global_key": "chrome.chrome_debug_addr",
+              "label": "Chrome 调试地址",
+              "hint": "留空则跟随全局设置；仅在启动抓取或同步登录信息时连接浏览器",
+              "type": "text"
+            },
+            {
+              "key": "downloader.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置；关闭则直接连接",
+              "type": "boolean"
+            },
+            {
+              "key": "downloader.proxy",
+              "global_key": "network.proxy",
+              "label": "HTTP 代理",
+              "hint": "填写后优先使用这里的代理地址；留空则跟随全局代理",
+              "type": "nullable_text",
+              "placeholder": "例如 http://127.0.0.1:7890"
+            }
+          ]
+        },
+        {
+          "id": "concurrency",
+          "title": "下载与并发",
+          "fields": [
+            {
+              "key": "downloader.concurrency",
+              "label": "全局下载并发",
+              "hint": "同时下载图片和视频的最大任务数",
+              "type": "number",
+              "min": 1,
+              "max": 64,
+              "step": 1
+            },
+            {
+              "key": "downloader.concurrency_per_host",
+              "global_key": "network.concurrency_per_host",
+              "label": "单域名并发上限",
+              "hint": "同一服务器最多同时开几个下载连接，留空则跟随全局设置",
+              "type": "number",
+              "min": 1,
+              "max": 32,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "id": "pacing",
+          "title": "抓取节奏与省流",
+          "fields": [
+            {
+              "key": "browser.stub_browser_images",
+              "global_key": "chrome.stub_browser_images",
+              "label": "跳过浏览器网页图片加载",
+              "hint": "抓取列表时不加载网页图片，节省流量并加快速度",
+              "type": "boolean"
+            },
+            {
+              "key": "browser.block_browser_videos",
+              "global_key": "chrome.block_browser_videos",
+              "label": "跳过浏览器视频预加载",
+              "hint": "防止浏览器预加载视频，统一由后台直接下载原画 MP4",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.tab_switch_delay",
+              "label": "跨画师跳转间隔",
+              "hint": "切换不同画师主页时的等待时间（默认 15 秒），可有效减少触发限流",
+              "unit": "s",
+              "type": "number",
+              "min": 2.0,
+              "max": 120.0,
+              "step": 0.5
+            },
+            {
+              "key": "crawler.scroll_delay",
+              "label": "单页翻页间隔",
+              "hint": "在画师主页向下翻页时的等待时间，模拟人工浏览节奏",
+              "unit": "s",
+              "type": "number",
+              "min": 0.5,
+              "max": 15.0,
+              "step": 0.1
+            },
+            {
+              "key": "crawler.artist_rest_every",
+              "label": "画师中场休息频率",
+              "hint": "每连续抓取几位画师后短暂休息一下，填 0 表示不休息",
+              "unit": "位",
+              "type": "number",
+              "min": 0,
+              "max": 50,
+              "step": 1
+            },
+            {
+              "key": "crawler.update_stop_batches",
+              "label": "增量停止页数",
+              "hint": "增量模式下，连续几页都是已下载作品时自动停止",
+              "unit": "页",
+              "type": "number",
+              "min": 1,
+              "max": 10,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

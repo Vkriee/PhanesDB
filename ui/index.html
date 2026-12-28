@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/api/app-icon" />
+    <title>PhanesDB</title>
+    <script>
+      ;(function () {
+        try {
+          var raw = localStorage.getItem('phanesdb.theme.cache.v1')
+          if (!raw) return
+          var c = JSON.parse(raw)
+          if (!c || typeof c !== 'object') return
+          var root = document.documentElement
+          var mode = c.mode === 'light' ? 'light' : 'dark'
+          root.dataset.themeMode = mode
+          if (typeof c.preset === 'string') root.dataset.themePreset = c.preset
+          root.style.colorScheme = mode
+          if (c.preset === 'contrast') root.classList.add('theme-contrast')
+          if (c.isGlass) {
+            root.classList.add('theme-glass')
+            root.classList.add('bg-translucent')
+          }
+          if (mode === 'light') root.classList.add('theme-glass-light')
+          if (typeof c.seedAccent === 'string') root.style.setProperty('--seed-accent', c.seedAccent)
+          if (typeof c.seedNeutral === 'string') root.style.setProperty('--seed-neutral', c.seedNeutral)
+          if (typeof c.appBgOpacity === 'number') root.style.setProperty('--app-bg-opacity', String(c.appBgOpacity))
+          if (typeof c.bgWindowSolid === 'string') {
+            root.style.setProperty('--bg-window-solid', c.bgWindowSolid)
+            if (!c.isGlass) root.style.background = c.bgWindowSolid
+          }
+          if (typeof c.textPrimary === 'string') {
+            root.style.setProperty('--text-primary', c.textPrimary)
+            root.style.color = c.textPrimary
+          }
+        } catch (_e) {}
+      })()
+    </script>
+  </head>
+  <body style="margin:0;overflow:hidden;">
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

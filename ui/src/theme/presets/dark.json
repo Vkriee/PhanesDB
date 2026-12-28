@@ -1,0 +1,13 @@
+{
+  "id": "dark",
+  "label": "深色",
+  "description": "纯深黑主题（#09090B / #0E0E11），配柔和玫粉强调色",
+  "isGlass": false,
+  "seed": {
+    "accent": "#f07197",
+    "neutral": "#0e0e11",
+    "mode": "dark"
+  },
+  "appBgOpacity": 1.0,
+  "overrides": {}
+}

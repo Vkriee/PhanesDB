@@ -1,0 +1,148 @@
+{
+  "status_code": 0,
+  "cursor": 1797466495687420,
+  "has_more": 1,
+  "invalid_item_count": 0,
+  "invalid_item_text": "",
+  "is_clear_invalid_item": false,
+  "uid": "100000000000001",
+  "sec_uid": "MS4wLjABAAAA_mock_self_user_sec_uid_0001",
+  "extra": {
+    "fatal_item_ids": [],
+    "logid": "20261217000000MOCKLISTCOLL0001",
+    "now": 1797493340000
+  },
+  "log_pb": {
+    "impr_id": "20261217000000MOCKLISTCOLL0001"
+  },
+  "aweme_list": [
+    {
+      "aweme_id": "7400000000000002001",
+      "aweme_type": 55,
+      "media_type": 4,
+      "create_time": 1797450000,
+      "desc": "包含DASH与MP4混合流的长视频样本 #记录",
+      "item_title": "",
+      "preview_title": "包含DASH与MP4混合流的长视频样本 #记录",
+      "is_top": 0,
+      "collect_stat": 1,
+      "author": {
+        "uid": "200000000000001",
+        "sec_uid": "MS4wLjABAAAA_mock_creator_sec_uid_000000000000000000000001",
+        "nickname": "MockCreatorAlpha"
+      },
+      "statistics": {
+        "digg_count": 9800,
+        "comment_count": 120,
+        "collect_count": 2400,
+        "share_count": 88,
+        "play_count": 0
+      },
+      "text_extra": [
+        {
+          "start": 19,
+          "end": 22,
+          "type": 1,
+          "hashtag_id": "1600000000000010",
+          "hashtag_name": "记录",
+          "is_commerce": false
+        }
+      ],
+      "images": null,
+      "video": {
+        "width": 1080,
+        "height": 1920,
+        "duration": 229714,
+        "ratio": "1080p",
+        "format": "dash",
+        "is_bytevc1": 0,
+        "cover": {
+          "width": 720,
+          "height": 720,
+          "url_list": [
+            "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-dash-cover~noop.jpeg?x-expires=1800082800&x-signature=mock_sig_dc"
+          ]
+        },
+        "play_addr": {
+          "width": 1080,
+          "height": 1920,
+          "data_size": 120782156,
+          "url_list": [
+            "https://v26-web.douyinvod.com/mockdashmp4/6b23bc97/video/tos/cn/tos-cn-ve-15/mock_2001_1080_mp4/?a=6383"
+          ]
+        },
+        "bit_rate_audio": [
+          {
+            "audio_quality": 10,
+            "audio_meta": {
+              "url_list": {
+                "main_url": "https://v26-web.douyinvod.com/mockdashaudio/6b23bc97/video/tos/cn/tos-cn-ve-15/mock_2001_audio/"
+              }
+            }
+          }
+        ],
+        "bit_rate": [
+          {
+            "gear_name": "normal_1080_0",
+            "quality_type": 1,
+            "bit_rate": 4200000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "dash",
+            "play_addr": {
+              "width": 1080,
+              "height": 1920,
+              "data_size": 115727232,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockdashonly/6b23bc97/video/tos/cn/tos-cn-ve-15/mock_2001_1080_dash/?a=6383"
+              ]
+            }
+          },
+          {
+            "gear_name": "normal_1080_0",
+            "quality_type": 1,
+            "bit_rate": 4180000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 1080,
+              "height": 1920,
+              "data_size": 120782156,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockdashmp4/6b23bc97/video/tos/cn/tos-cn-ve-15/mock_2001_1080_mp4/?a=6383"
+              ]
+            }
+          },
+          {
+            "gear_name": "normal_720_0",
+            "quality_type": 10,
+            "bit_rate": 2900000,
+            "is_h265": 0,
+            "FPS": 30,
+            "format": "mp4",
+            "play_addr": {
+              "width": 720,
+              "height": 1280,
+              "data_size": 90754376,
+              "url_list": [
+                "https://v26-web.douyinvod.com/mockdash720/6b23bc97/video/tos/cn/tos-cn-ve-15/mock_2001_720_mp4/?a=6383"
+              ]
+            }
+          }
+        ]
+      },
+      "music": {
+        "id": 7400000000000092001,
+        "title": "MockCreatorAlpha创作的原声",
+        "author": "MockCreatorAlpha",
+        "duration": 229,
+        "is_original": true,
+        "play_url": {
+          "uri": "",
+          "url_list": []
+        }
+      }
+    }
+  ]
+}

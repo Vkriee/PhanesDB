@@ -1,0 +1,5 @@
+/* 基础 Token/动效/控件与 Classic 经典工作台（Fluent 风格）兼容样式入口；主线 UI 为 Spatial 去容器化深色无边界沉浸式画廊 */
+@import './tokens.css';
+@import './glass.css';
+@import './controls.css';
+@import './motion.css';

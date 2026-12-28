@@ -1,0 +1,16 @@
+{
+  "status_code": 0,
+  "cursor": 0,
+  "has_more": 0,
+  "uid": "100000000000001",
+  "sec_uid": "MS4wLjABAAAA_mock_self_user_sec_uid_0001",
+  "extra": {
+    "fatal_item_ids": [],
+    "logid": "20261217000000MOCKCOLLECTEMPTY1",
+    "now": 1797493345000
+  },
+  "log_pb": {
+    "impr_id": "20261217000000MOCKCOLLECTEMPTY1"
+  },
+  "aweme_list": null
+}

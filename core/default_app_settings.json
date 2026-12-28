@@ -1,0 +1,149 @@
+{
+  "preferences": {
+    "theme": "dark",
+    "bg_opacity": 1.0,
+    "transparency_mode": "clear",
+    "accent_color": "#60cdff",
+    "enable_animations_and_tooltips": true,
+    "restore_last_session": true,
+    "justified_target_row_height": 247,
+    "auto_start": false,
+    "silent_start": false,
+    "thumbs_cache_max_mb": 1536,
+    "font_scale": 1.0,
+    "info_visibility": "detailed",
+    "cats_plugin_order": [],
+    "detail_strip_mode": false,
+    "hide_search_dock_model_switcher": false,
+    "teen_mode": false,
+    "content_filter_ratings": [
+      "all_ages",
+      "r15",
+      "r18",
+      "r18g",
+      "unrated"
+    ],
+    "ui_layout": "spatial",
+    "mind_map_panel_height": 840,
+    "mind_map_scrim_opacity": 0.72,
+    "folder_cluster_zoom": 1.0,
+    "spatial_rail": {
+      "rows": 3,
+      "row_gap": 10,
+      "col_gap": 10,
+      "padding_top": 16,
+      "padding_bottom": 11,
+      "padding_left": 97,
+      "padding_right": 97,
+      "mosaic_edge_padding": 36,
+      "layout_mode": "interlocked"
+    },
+    "wallpaper": {
+      "enabled": true,
+      "mode": "aurora",
+      "media_path": "",
+      "media_kind": "image",
+      "dim_opacity": 0.45,
+      "blur_px": 0,
+      "playback_rate": 1.0,
+      "muted": true,
+      "pause_when_hidden": true
+    }
+  },
+  "plugins_global": {
+    "hidden_plugins": [],
+    "paths": {
+      "library_root": ""
+    },
+    "chrome": {
+      "chrome_debug_addr": "127.0.0.1:9222",
+      "chrome_profile": "",
+      "stub_browser_images": true,
+      "block_browser_videos": true
+    },
+    "network": {
+      "concurrency_per_host": 6,
+      "connect_timeout": 10.0,
+      "read_timeout": 30.0,
+      "retry_times": 3,
+      "use_system_proxy": true,
+      "proxy": null
+    },
+    "llm": {
+      "api_base": "https://api.openai.com/v1",
+      "api_key": "",
+      "model": "gpt-4o-mini",
+      "timeout_sec": 45,
+      "reasoning_effort": "low",
+      "use_system_proxy": true,
+      "proxy": null
+    },
+    "nl_search": {
+      "api_base": "",
+      "api_key": "",
+      "model": "",
+      "timeout_sec": null,
+      "reasoning_effort": "",
+      "use_system_proxy": null,
+      "proxy": null,
+      "extra_body": ""
+    }
+  },
+  "storage": {
+    "db_path": "plugins/twitter/data/twitter.db",
+    "thumbs_db_path": "data/thumbs_cache.db",
+    "thumbs_dir": "data/thumbs",
+    "avatars_dir": "data/avatars"
+  },
+  "ai_tagging": {
+    "ai_venv_path": ".venv",
+    "models_dir": "data/ai_models",
+    "pacing_mode": "balanced",
+    "active_wd_model": "wd-eva02-large-v3",
+    "active_face_model": "buffalo_l",
+    "tag_thresholds": {
+      "general": 0.45,
+      "character": 0.85
+    },
+    "questionable_as_r18": false
+  },
+  "ui_state": {
+    "active_view": "gallery",
+    "active_plugin_id": "twitter",
+    "active_hunter_session_id": null,
+    "active_creator_id": null,
+    "active_creator_source": "twitter",
+    "active_work_id": null,
+    "active_work_source": "",
+    "work_folder_sort_by": "page_asc",
+    "sidebar_collapsed": false,
+    "sidebar_width": 256,
+    "cats_expanded": true,
+    "hunter_expanded": true,
+    "artists_expanded": true,
+    "expanded_artist_sources": [
+      "twitter"
+    ],
+    "expanded_artist_groups": [],
+    "gallery_sort_by": "works_desc",
+    "favorites_sort_by": "published_desc",
+    "favorites_media_type": "all",
+    "artist_sort_by": "published_desc",
+    "artist_media_type": "all",
+    "search_sort_by": "published_desc",
+    "search_media_type": "all",
+    "sort_by": "published_desc",
+    "filter_media_type": "all",
+    "window": {
+      "x": null,
+      "y": null,
+      "width": 1520,
+      "height": 960,
+      "maximized": false
+    }
+  },
+  "local_library": {
+    "folders": [],
+    "excluded_auto_folders": []
+  }
+}

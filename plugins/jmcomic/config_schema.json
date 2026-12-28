@@ -1,0 +1,478 @@
+{
+  "plugin_id": "jmcomic",
+  "title": "JMComic",
+  "subtitle": "设置抓取作者、收藏夹、智能去重、画质与网络参数",
+  "pages": [
+    {
+      "id": "targets",
+      "title": "目标列表",
+      "description": "按作者名搜索并下载全部作品（免登录可用），支持不同译本与无修正版本自动去重精选",
+      "sections": [
+        {
+          "id": "targets_card",
+          "type": "target_lists",
+          "lists": [
+            {
+              "key": "targets.authors",
+              "placeholder": "输入作者名（多个作者可用换行、逗号或分号分隔），回车添加",
+              "id_prefix": "",
+              "case_insensitive": true,
+              "item_label": "作者",
+              "empty_text": "暂无目标作者",
+              "show_previews": true
+            }
+          ]
+        },
+        {
+          "id": "author_dedup",
+          "title": "自动去重与版本偏好",
+          "description": "同一作者的同一作品常有多个译本或无修正/修正版本，可按规则自动保留最佳版本（也可选两者都要；已在收藏夹的本子会自动共享文件，不重复占空间）",
+          "fields": [
+            {
+              "key": "crawler.author_dedup_enabled",
+              "label": "开启自动去重",
+              "hint": "同一作品有多个版本时自动精选保留，不同卷号、话数或上下篇不会被误合并",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.author_dedup_rule_enabled",
+              "label": "启用规则初筛去重",
+              "hint": "关闭后不做基础规则筛选；若开启下方 AI 辅助去重，则会直接交由 AI 统一筛选",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.author_preferred_language",
+              "label": "首选译本语言",
+              "hint": "同一作品有多种语言时优先保留哪种（选中文时人工汉化优先于机翻）",
+              "type": "segmented",
+              "options": [
+                { "label": "中文", "value": "zh" },
+                { "label": "日文", "value": "ja" },
+                { "label": "英文", "value": "en" },
+                { "label": "韩文", "value": "ko" },
+                { "label": "不限", "value": "any" }
+              ]
+            },
+            {
+              "key": "crawler.author_prefer_uncensored",
+              "label": "优先无修正版本",
+              "hint": "开启后优先保留无修正/无码版，其次选 AI 去码版",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.author_dedup_priority",
+              "label": "语言与无修正冲突策略",
+              "hint": "当只有「有修正的首选语言版」和「其他语言的无修正版」时怎么选；选「两种都要」则都保留，若已有同语言无修正版仍只留 1 个",
+              "type": "segmented",
+              "options": [
+                { "label": "优先语言", "value": "language_first" },
+                { "label": "优先无修正", "value": "uncensored_first" },
+                { "label": "两种都要", "value": "keep_both" }
+              ]
+            },
+            {
+              "key": "crawler.author_exact_match",
+              "label": "严格匹配作者名",
+              "hint": "自动过滤搜索结果中作者名不完全一致的作品（网页缺失作者信息时会放行）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.author_dedup_llm_enabled",
+              "label": "启用 AI 辅助去重",
+              "hint": "用 AI 识别不同译名、试看版和合集覆盖关系（需先在左侧「语言模型」页配置）；若 AI 调用失败会跳过该作者本轮下载以防下错",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.author_dedup_llm_custom_prompt",
+              "label": "补充去重偏好",
+              "hint": "留空则按上方设置正常去重；填写后可按你的要求额外过滤（如跳过试看版、3D 重制等）",
+              "placeholder": "例如：跳过未完结的试看版；合集已覆盖单话时仅留合集；不下载 3D/AI 重制版",
+              "type": "textarea"
+            }
+          ]
+        },
+        {
+          "id": "author_dedup_preview",
+          "type": "action_preview",
+          "title": "去重预演测试",
+          "description": "输入或选择一位目标作者，用当前设置试跑一遍去重效果，不会真的下载或改动本地文件",
+          "action": "preview_author_dedup",
+          "save_action": "save_author_dedup_cache",
+          "save_button_label": "保存至缓存",
+          "target_list_key": "targets.authors",
+          "input_placeholder": "输入作者名，或从下方已有目标作者中选择",
+          "run_button_label": "开始预演"
+        }
+      ]
+    },
+    {
+      "id": "local_favorites",
+      "title": "本地收藏",
+      "description": "输入本子编号或网页链接直接下载到「本地收藏」（免登录可用），下完后自动从待下载列表移除",
+      "sections": [
+        {
+          "id": "local_favorites_card",
+          "type": "target_lists",
+          "lists": [
+            {
+              "key": "targets.albums",
+              "placeholder": "输入本子编号（如 422866 / JM422866）或网页链接，回车添加",
+              "id_prefix": "JM",
+              "case_insensitive": true,
+              "item_label": "本子",
+              "empty_text": "暂无待爬取的本地收藏本子",
+              "show_previews": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "favorites",
+      "title": "收藏夹",
+      "description": "勾选要同步的账号收藏夹，取消勾选后抓取时会自动跳过",
+      "sections": [
+        {
+          "id": "jmcomic_collects_card",
+          "type": "collects_selector",
+          "key": "crawler.disabled_collects_ids",
+          "thumb_height": 120,
+          "handle_prefix": "fav_",
+          "show_uncategorized_toggle": false,
+          "exclude_handles": ["local_favorites"],
+          "master_switch_key": "crawler.crawl_favorites",
+          "master_switch_label": "抓取账号收藏夹",
+          "sync_tip": "登录 JMComic 账号并获取全部收藏夹分组列表",
+          "empty_hint": "填好账号密码后，点击「获取收藏夹分组」或直接启动抓取即可同步"
+        }
+      ]
+    },
+    {
+      "id": "llm",
+      "title": "语言模型",
+      "description": "设置作者去重使用的 AI 接口与参数（留空则跟随全局 AI 设置）",
+      "sections": [
+        {
+          "id": "author_dedup_llm_model",
+          "title": "去重 AI 模型（留空跟随全局）",
+          "description": "默认跟随「全局插件设置 → 语言模型」，也可在这里单独指定其他接口或本机 Ollama",
+          "fields": [
+            {
+              "key": "llm.api_base",
+              "global_key": "llm.api_base",
+              "label": "接口地址 (API Base URL)",
+              "hint": "兼容 OpenAI 格式的接口地址，留空跟随全局设置（本机地址自动直连）",
+              "type": "text"
+            },
+            {
+              "key": "llm.api_key",
+              "global_key": "llm.api_key",
+              "label": "API Key",
+              "hint": "安全加密保存，留空跟随全局设置（本机 Ollama 可不填）",
+              "type": "secret_text",
+              "mask_in_response": true
+            },
+            {
+              "key": "llm.model",
+              "global_key": "llm.model",
+              "label": "模型名称",
+              "hint": "用于辅助判断去重的模型名称，留空跟随全局设置",
+              "type": "text"
+            },
+            {
+              "key": "llm.timeout_sec",
+              "global_key": "llm.timeout_sec",
+              "label": "请求超时",
+              "hint": "等待 AI 回复的最长时间，留空跟随全局设置",
+              "unit": "s",
+              "type": "number",
+              "min": 10,
+              "max": 180,
+              "step": 5
+            },
+            {
+              "key": "llm.reasoning_effort",
+              "global_key": "llm.reasoning_effort",
+              "label": "推理强度",
+              "hint": "控制 AI 的思考深度，选「跟随全局配置」则使用全局设置",
+              "type": "select",
+              "options": [
+                { "value": "", "label": "跟随全局配置" },
+                { "value": "off", "label": "关闭思考" },
+                { "value": "low", "label": "低强度思考（推荐）" },
+                { "value": "medium", "label": "中强度思考" },
+                { "value": "high", "label": "高强度思考" },
+                { "value": "max", "label": "最高强度思考" }
+              ]
+            },
+            {
+              "key": "llm.use_system_proxy",
+              "global_key": "llm.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置（本机地址始终直连）",
+              "type": "boolean"
+            },
+            {
+              "key": "llm.proxy",
+              "global_key": "llm.proxy",
+              "label": "AI 专用 HTTP 代理",
+              "hint": "仅用于 AI 请求，填写后优先使用；留空则跟随全局 AI 代理",
+              "placeholder": "例如 http://127.0.0.1:7890",
+              "type": "nullable_text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "账号登录、抓取开关、保存目录与图片画质设置",
+      "sections": [
+        {
+          "id": "auth",
+          "title": "账号登录",
+          "description_template": "登录状态：{auth.account_status}（已同步 {crawler.known_collects.length} 个收藏夹分组）",
+          "env_widgets": ["collects_sync"],
+          "fields": [
+            {
+              "key": "auth.username",
+              "label": "账号用户名",
+              "hint": "仅用于同步账号收藏夹和在线取消收藏；只按作者或编号下载可留空",
+              "placeholder": "输入用户名",
+              "type": "text"
+            },
+            {
+              "key": "auth.password",
+              "label": "账号密码",
+              "hint": "密码会安全保存，不会出现在日志中",
+              "placeholder": "输入密码",
+              "type": "secret_text"
+            },
+            {
+              "key": "auth.cookies",
+              "label": "网页登录凭证 Cookies（备用）",
+              "hint": "仅在使用网页端模式或免密登录时填写，留空会自动用账号密码登录",
+              "placeholder": "例如 AVS=...",
+              "type": "secret_textarea",
+              "mask_in_response": true
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "crawler.auto_run_update_on_startup",
+              "label": "每天第一次打开时运行增量模式",
+              "hint": "当天首次打开软件并检查完本地文件后，自动补充抓取一次最新作品（同一天内不会重复触发）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_favorites",
+              "label": "抓取账号收藏夹",
+              "hint": "同步并下载已勾选的账号收藏夹（改分类时会自动整理本地目录）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.traverse_skip_favorites",
+              "label": "遍历模式跳过收藏夹",
+              "hint": "遍历模式下只抓取目标作者和本地收藏，不扫账号收藏夹（不影响增量模式）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_author_targets",
+              "label": "抓取目标列表（作者检索）",
+              "hint": "按「目标列表」中的作者名搜索全部作品，并按去重规则下载",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_local_targets",
+              "label": "抓取本地收藏待爬取项",
+              "hint": "下载「本地收藏」列表中待下载的本子，下完后自动移出列表",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.translate_title_to_zh",
+              "label": "用语言模型翻译成中文",
+              "hint": "开启后新爬取时将标题译为中文，并将去前后缀的原日文名存为标签，不影响本地文件夹名称",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.translate_existing_titles_job",
+              "label": "翻译已入库本子标题",
+              "hint": "调用语言模型将尚未翻译的已入库本子批量译为中文，并将去前后缀的原日文名存为标签；不会修改本地目录或文件名",
+              "type": "action_job",
+              "job_type": "translate_existing_titles",
+              "action_label": "开始翻译",
+              "action_params": {
+                "prefer_jp_content_text": false,
+                "jp_tag_namespace": "hashtag"
+              }
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与画质",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "本子的保存目录，留空则使用全局媒体库目录",
+              "placeholder": "默认：PhanesDBDB/jmcomic",
+              "type": "folder_path"
+            },
+            {
+              "key": "crawler.image_format",
+              "label": "图片保存格式",
+              "hint": "图片还原后的保存格式，推荐 WebP，画质清晰且更省空间",
+              "type": "segmented",
+              "options": [
+                { "label": "WebP", "value": "webp" },
+                { "label": "PNG 无损", "value": "png" },
+                { "label": "JPG", "value": "jpg" }
+              ]
+            },
+            {
+              "key": "crawler.webp_quality",
+              "label": "图片压缩质量",
+              "hint": "WebP / JPG 的清晰度（60–100，默认 95；选 PNG 无损时此项不生效）",
+              "type": "number",
+              "min": 60,
+              "max": 100,
+              "step": 1
+            },
+            {
+              "key": "crawler.gif_to_mp4",
+              "label": "GIF 动图转为高清 MP4",
+              "hint": "调用本机 FFmpeg 将动图转为更流畅的 MP4（未安装 FFmpeg 时自动保留原 GIF）",
+              "type": "boolean"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "网络配置",
+      "description": "连接方式、自定义域名、网络代理、下载并发与超时设置",
+      "sections": [
+        {
+          "id": "client_and_domains",
+          "title": "连接方式与域名",
+          "fields": [
+            {
+              "key": "crawler.client_impl",
+              "label": "连接方式",
+              "hint": "推荐客户端接口，更稳定不易失效；网页端作为备用",
+              "type": "segmented",
+              "options": [
+                { "label": "客户端接口", "value": "api" },
+                { "label": "网页端", "value": "html" }
+              ]
+            },
+            {
+              "key": "network.api_domains",
+              "label": "自定义接口域名",
+              "hint": "留空会自动寻找可用域名；如需手动指定，直接填域名即可（如 www.cdnxxx.cc）",
+              "placeholder": "输入域名后回车添加，留空自动探测",
+              "type": "tag_list"
+            },
+            {
+              "key": "network.html_domains",
+              "label": "自定义网页域名",
+              "hint": "留空会自动寻找可用镜像站；仅在选用网页端时生效",
+              "placeholder": "输入域名后回车添加，留空自动探测",
+              "type": "tag_list"
+            },
+            {
+              "key": "network.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置；关闭则直接连接",
+              "type": "boolean"
+            },
+            {
+              "key": "network.proxy",
+              "global_key": "network.proxy",
+              "label": "HTTP / SOCKS 代理",
+              "hint": "填写后优先使用这里的代理地址；留空则跟随全局代理",
+              "placeholder": "例如 http://127.0.0.1:7890",
+              "type": "nullable_text"
+            }
+          ]
+        },
+        {
+          "id": "concurrency_and_timeout",
+          "title": "并发与超时",
+          "fields": [
+            {
+              "key": "crawler.image_concurrency",
+              "label": "图片下载并发",
+              "hint": "同一章节内最多同时下载几张图片",
+              "type": "number",
+              "min": 1,
+              "max": 16,
+              "step": 1
+            },
+            {
+              "key": "crawler.api_delay_min",
+              "label": "请求最小间隔",
+              "hint": "每次翻页或获取详情之间至少等待的时间",
+              "unit": "秒",
+              "type": "number",
+              "min": 0,
+              "max": 10,
+              "step": 0.1
+            },
+            {
+              "key": "crawler.api_delay_max",
+              "label": "请求最大间隔",
+              "hint": "每次翻页或获取详情之间最多等待的时间",
+              "unit": "秒",
+              "type": "number",
+              "min": 0,
+              "max": 15,
+              "step": 0.1
+            },
+            {
+              "key": "network.connect_timeout",
+              "global_key": "network.connect_timeout",
+              "label": "连接超时",
+              "hint": "连接服务器的最长等待时间，留空跟随全局设置",
+              "unit": "秒",
+              "type": "number",
+              "min": 2,
+              "max": 60,
+              "step": 1
+            },
+            {
+              "key": "network.read_timeout",
+              "global_key": "network.read_timeout",
+              "label": "下载读取超时",
+              "hint": "等待页面或图片返回数据的最长时间，留空跟随全局设置",
+              "unit": "秒",
+              "type": "number",
+              "min": 5,
+              "max": 180,
+              "step": 1
+            },
+            {
+              "key": "network.retry_times",
+              "global_key": "network.retry_times",
+              "label": "重试次数",
+              "hint": "遇到网络超时或线路故障时最多重试几次，留空跟随全局设置",
+              "type": "number",
+              "min": 0,
+              "max": 10,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

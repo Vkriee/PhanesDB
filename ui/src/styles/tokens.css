@@ -1,0 +1,241 @@
+/* PhanesDB 四层主题 Token 样式表（L0 种子 → L1 调色板 → L2 语义 → L3 组件） */
+
+:root {
+  color-scheme: dark;
+  --font-scale: 1;
+
+  /* L0 种子层（默认值对应 dark 预设，运行时由 theme/engine.ts 覆盖） */
+  --seed-accent: #f07197;
+  --seed-neutral: #0e0e11;
+  --app-bg-opacity: 1;
+
+  /* L1 调色板层（14 个派生基元） */
+  --pal-ink: #ffffff;
+  --pal-canvas: #000000;
+  --pal-neutral-deep: color-mix(in srgb, var(--seed-neutral) 65%, var(--pal-canvas));
+  --pal-neutral-base: var(--seed-neutral);
+  --pal-neutral-surface: color-mix(in srgb, var(--seed-neutral) 98%, var(--pal-ink));
+  --pal-neutral-elevated: color-mix(in srgb, var(--seed-neutral) 96%, var(--pal-ink));
+  --pal-accent-base: var(--seed-accent);
+  --pal-accent-light: color-mix(in srgb, var(--seed-accent) 72%, var(--pal-ink));
+  --pal-accent-deep: color-mix(in srgb, var(--seed-accent) 70%, var(--pal-canvas));
+  --pal-success: #34d399;
+  --pal-warning: #f59e0b;
+  --pal-danger: #ef4444;
+  --pal-favorite: #f07197;
+  --pal-purple: #a855f7;
+
+  /* L2 语义层 — surface（含纯透明与弹窗/设置面板层级） */
+  --surface-transparent: transparent;
+  --bg-window-solid: var(--pal-neutral-deep);
+  --bg-shell: var(--pal-neutral-deep);
+  --bg-pane: var(--surface-transparent);
+  --bg-app: var(--pal-neutral-base);
+  --bg-surface: var(--pal-neutral-surface);
+  --bg-surface-subtle: color-mix(in srgb, var(--pal-ink) 3%, transparent);
+  --bg-card: var(--dialog-card-bg);
+  --bg-elevated: var(--pal-neutral-elevated);
+  --bg-input: var(--dialog-seg-track-bg);
+  --bg-active: color-mix(in srgb, var(--pal-ink) 8%, transparent);
+  --bg-hover: color-mix(in srgb, var(--pal-ink) 5%, transparent);
+  --bg-modal: var(--dialog-panel-bg);
+  --bg-menu: var(--pal-neutral-base);
+  --dialog-panel-bg: var(--pal-neutral-base);
+  --dialog-sidebar-bg: var(--pal-neutral-deep);
+  --dialog-card-bg: var(--pal-neutral-surface);
+  --dialog-nav-active-bg: #16161b;
+  --dialog-seg-track-bg: var(--pal-neutral-deep);
+  --dialog-seg-active-bg: #1a1a20;
+
+  /* L2 语义层 — text */
+  --text-primary: color-mix(in srgb, var(--pal-ink) 95%, var(--pal-neutral-base));
+  --text-secondary: color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base));
+  --text-muted: color-mix(in srgb, var(--pal-ink) 49%, var(--pal-neutral-base));
+  --text-link: var(--pal-accent-light);
+  --text-on-accent: #09090b;
+
+  /* L2 语义层 — border */
+  --border-transparent: transparent;
+  --border-subtle: color-mix(in srgb, var(--pal-ink) 7%, transparent);
+  --border-strong: color-mix(in srgb, var(--pal-ink) 12%, transparent);
+  --border-menu: var(--dialog-border);
+  --border-control: color-mix(in srgb, var(--pal-ink) 18%, transparent);
+  --dialog-border: color-mix(in srgb, #ffffff 8%, transparent);
+  --dialog-divider: color-mix(in srgb, #ffffff 6%, transparent);
+
+  /* L2 语义层 — accent */
+  --accent: var(--pal-accent-base);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 36%, transparent);
+  --accent-hover: color-mix(in srgb, var(--accent) 24%, transparent);
+
+  /* L2 语义层 — status */
+  --status-success: var(--pal-success);
+  --status-success-bg: color-mix(in srgb, var(--status-success) 14%, transparent);
+  --status-success-border: color-mix(in srgb, var(--status-success) 35%, transparent);
+  --status-warning: var(--pal-warning);
+  --status-warning-bg: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  --status-warning-border: color-mix(in srgb, var(--status-warning) 35%, transparent);
+  --status-danger: var(--pal-danger);
+  --status-danger-bg: color-mix(in srgb, var(--status-danger) 14%, transparent);
+  --status-danger-border: color-mix(in srgb, var(--status-danger) 38%, transparent);
+  --status-danger-hover: color-mix(in srgb, var(--status-danger) 26%, transparent);
+  --status-info: var(--pal-accent-light);
+  --status-info-bg: color-mix(in srgb, var(--status-info) 15%, transparent);
+  --status-info-border: color-mix(in srgb, var(--status-info) 32%, transparent);
+  --status-favorite: var(--pal-favorite);
+  --status-bookmark: var(--status-warning);
+  --status-purple: var(--pal-purple);
+  --status-purple-bg: color-mix(in srgb, var(--status-purple) 15%, transparent);
+  --status-purple-border: color-mix(in srgb, var(--status-purple) 32%, transparent);
+
+  /* L2 语义层 — overlay */
+  --overlay-backdrop: color-mix(in srgb, var(--pal-canvas) 54%, transparent);
+  --detail-backdrop-scrim: color-mix(in srgb, #000000 64%, transparent);
+  --media-scrim: color-mix(in srgb, #000000 58%, transparent);
+  --media-scrim-strong: color-mix(in srgb, #000000 84%, transparent);
+  --media-fg: #ffffff;
+  --media-track: color-mix(in srgb, var(--media-fg) 28%, transparent);
+  --skeleton-base: color-mix(in srgb, var(--pal-ink) 4%, transparent);
+  --skeleton-highlight: color-mix(in srgb, var(--pal-ink) 10%, transparent);
+
+  /* L2 语义层 — shadow */
+  --shadow-sm: 0 2px 6px color-mix(in srgb, var(--pal-canvas) 24%, transparent);
+  --shadow-card: 0 8px 22px color-mix(in srgb, var(--pal-canvas) 32%, transparent);
+  --shadow-menu: 0 12px 32px color-mix(in srgb, var(--pal-canvas) 44%, transparent);
+  --shadow-modal: 0 20px 56px color-mix(in srgb, var(--pal-canvas) 62%, transparent);
+  --shadow-media: 0 1px 4px color-mix(in srgb, #000000 72%, transparent);
+  --shadow-inset-highlight: inset 0 1px 0 color-mix(in srgb, var(--pal-ink) 6%, transparent);
+
+  /* L2 语义层 — scrollbar */
+  --scrollbar-thumb: color-mix(in srgb, var(--pal-ink) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--pal-ink) 32%, transparent);
+
+  /* L3 组件层 */
+  --detail-root-bg: var(--surface-transparent);
+  --detail-stage-bg: var(--surface-transparent);
+  --detail-viewport-bg: var(--surface-transparent);
+  --detail-float-bg: var(--surface-transparent);
+  --detail-float-hover: var(--bg-hover);
+  --glass-tint-surface: var(--surface-transparent);
+  --glass-glow-color: color-mix(in srgb, var(--accent) 42%, var(--pal-canvas));
+  --switch-track-bg: #1a1a20;
+  --switch-thumb-bg: #f3f4f6;
+  --win-close-hover-bg: var(--status-danger);
+  --ruler-indicator: var(--accent);
+  --spatial-aurora-primary: color-mix(in srgb, var(--accent) 82%, var(--pal-canvas));
+  --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 74%, var(--pal-canvas));
+  --spatial-surface-float: var(--surface-transparent);
+  --spatial-dock-bg: var(--surface-transparent);
+  --spatial-library-scrim: color-mix(in srgb, var(--pal-neutral-deep) 72%, transparent);
+  --spatial-library-divider: color-mix(in srgb, var(--pal-ink) 8%, transparent);
+  --wallpaper-dim-color: #000000;
+  --wallpaper-vignette: color-mix(in srgb, #000000 56%, transparent);
+  --spatial-legibility-halo: color-mix(in srgb, var(--pal-canvas) 0%, transparent);
+  --search-halo-1: #f45c95;
+  --search-halo-2: #a855f7;
+  --search-halo-3: #38bdf8;
+  --search-halo-4: #ff7a59;
+  --search-halo-5: #facc15;
+}
+
+/* 浅色模式基元与差异锚点（light 与 system 浅色态共用） */
+:root[data-theme-mode='light'],
+.theme-light {
+  color-scheme: light;
+  --pal-ink: #111827;
+  --pal-canvas: #ffffff;
+  --pal-neutral-deep: var(--pal-canvas);
+  --pal-neutral-surface: color-mix(in srgb, var(--seed-neutral) 97%, var(--pal-ink));
+  --pal-neutral-elevated: var(--pal-canvas);
+  --pal-accent-light: color-mix(in srgb, var(--seed-accent) 72%, var(--pal-canvas));
+  --pal-success: #059669;
+  --pal-warning: #d97706;
+  --pal-danger: #dc2626;
+  --pal-favorite: #e11d48;
+  --pal-purple: #7c3aed;
+  --bg-surface-subtle: color-mix(in srgb, var(--pal-ink) 4%, transparent);
+  --bg-active: color-mix(in srgb, var(--pal-ink) 10%, transparent);
+  --bg-hover: color-mix(in srgb, var(--pal-ink) 6%, transparent);
+  --bg-menu: var(--pal-canvas);
+  --dialog-panel-bg: var(--pal-canvas);
+  --dialog-sidebar-bg: color-mix(in srgb, var(--seed-neutral) 95%, var(--pal-ink));
+  --dialog-card-bg: color-mix(in srgb, var(--seed-neutral) 97%, var(--pal-ink));
+  --dialog-nav-active-bg: color-mix(in srgb, var(--pal-ink) 8%, transparent);
+  --dialog-seg-track-bg: color-mix(in srgb, var(--pal-ink) 6%, transparent);
+  --dialog-seg-active-bg: #ffffff;
+  --text-secondary: color-mix(in srgb, var(--pal-ink) 68%, var(--pal-neutral-base));
+  --text-muted: color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base));
+  --text-link: var(--accent);
+  --text-on-accent: #ffffff;
+  --border-subtle: color-mix(in srgb, var(--pal-ink) 8%, transparent);
+  --border-strong: color-mix(in srgb, var(--pal-ink) 14%, transparent);
+  --border-control: color-mix(in srgb, var(--pal-ink) 22%, transparent);
+  --dialog-border: color-mix(in srgb, var(--pal-ink) 10%, transparent);
+  --dialog-divider: color-mix(in srgb, var(--pal-ink) 7%, transparent);
+  --status-info: var(--accent);
+  --overlay-backdrop: color-mix(in srgb, #111827 28%, transparent);
+  --detail-backdrop-scrim: color-mix(in srgb, #ffffff 82%, transparent);
+  --switch-track-bg: color-mix(in srgb, var(--pal-ink) 16%, transparent);
+  --switch-thumb-bg: #ffffff;
+  --spatial-aurora-primary: color-mix(in srgb, var(--accent) 44%, var(--pal-canvas));
+  --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 38%, var(--pal-canvas));
+  --spatial-library-scrim: color-mix(in srgb, var(--pal-canvas) 82%, transparent);
+  --spatial-library-divider: color-mix(in srgb, var(--pal-ink) 10%, transparent);
+  --wallpaper-dim-color: color-mix(in srgb, var(--pal-canvas) 82%, transparent);
+  --wallpaper-vignette: transparent;
+  --spatial-legibility-halo: color-mix(in srgb, var(--pal-canvas) 0%, transparent);
+  --search-halo-1: #db2777;
+  --search-halo-2: #7c3aed;
+  --search-halo-3: #0284c7;
+  --search-halo-4: #ea580c;
+  --search-halo-5: #ca8a04;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-shell);
+  color: var(--text-primary);
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.selectable-text {
+  user-select: text;
+}

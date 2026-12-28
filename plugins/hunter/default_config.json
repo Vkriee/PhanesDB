@@ -1,0 +1,67 @@
+{
+  "run_mode": "once",
+  "browser": {
+    "chrome_debug_addr": ""
+  },
+  "auth": {
+    "cookies": "",
+    "account_name": "",
+    "danbooru_level": "",
+    "tag_query_limit": 2,
+    "account_status": ""
+  },
+  "paths": {
+    "library_path": ""
+  },
+  "vlm": {
+    "api_base": "",
+    "api_key": "",
+    "model": "",
+    "timeout_sec": null,
+    "use_system_proxy": null,
+    "proxy": null
+  },
+  "downloader": {
+    "use_system_proxy": null,
+    "proxy": null
+  },
+  "sources": {
+    "enabled": [
+      "pixiv",
+      "danbooru"
+    ],
+    "pixiv_filter_ai": true,
+    "danbooru_username": "",
+    "danbooru_api_key": "",
+    "global_exclude_tags": [
+      "gore",
+      "scat",
+      "lowres",
+      "bad_anatomy",
+      "bad_hands",
+      "bad_proportions",
+      "sketch",
+      "rough_sketch",
+      "unfinished",
+      "oekaki",
+      "comic",
+      "4koma",
+      "speech_bubble",
+      "translation_request",
+      "photo",
+      "3d",
+      "pixel_art",
+      "ai-generated",
+      "stable_diffusion"
+    ]
+  },
+  "quality": {
+    "min_short_edge": 720,
+    "min_pixels": 600000,
+    "max_aspect_ratio": 3.2,
+    "use_default_site_score": true
+  },
+  "runtime": {
+    "write_session_tags": true
+  }
+}

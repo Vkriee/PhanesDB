@@ -1,0 +1,38 @@
+{
+  "run_mode": "update",
+  "paths": {
+    "library_path": ""
+  },
+  "targets": {
+    "artist_uids": [],
+    "crawl_my_bookmarks": true,
+    "crawl_private_bookmarks": false,
+    "crawl_following": false
+  },
+  "auth": {
+    "cookies": "",
+    "uid": "",
+    "account_name": "",
+    "account_status": "未登录",
+    "cookie_updated_at": 0
+  },
+  "browser": {
+    "chrome_debug_addr": ""
+  },
+  "crawler": {
+    "auto_run_update_on_startup": false,
+    "ugoira_format": "mp4",
+    "update_stop_pages": 2,
+    "illust_batch_size": 40,
+    "api_delay": 0.6
+  },
+  "downloader": {
+    "concurrency": 8,
+    "concurrency_per_host": null,
+    "connect_timeout": null,
+    "read_timeout": null,
+    "retry_times": null,
+    "use_system_proxy": null,
+    "proxy": null
+  }
+}

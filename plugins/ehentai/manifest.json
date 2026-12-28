@@ -1,0 +1,63 @@
+{
+  "id": "ehentai",
+  "source": "ehentai",
+  "name": "EHentai",
+  "short_name": "EHentai",
+  "badge": "EH",
+  "badge_tone": "warning",
+  "version": "1.0.0",
+  "description": "下载 EHentai 收藏夹图集，支持表站/里站切换与收藏夹变更后自动整理本地目录",
+  "entry": "plugin_runner.py",
+  "config_file": "config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/ehentai.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/ehentai",
+  "supports_single_creator_crawl": true,
+  "supports_browser_probe": false,
+  "supports_cookie_sync": true,
+  "supports_online_unfavorite": true,
+  "supports_move_favorite": true,
+  "work_as_folder": true,
+  "sort_order": 2,
+  "work_noun": "图集页",
+  "cookie_domains": ["e-hentai.org", ".e-hentai.org", "exhentai.org", ".exhentai.org"],
+  "scan_mode": "two_level_gallery",
+  "work_moves_across_creators": true,
+  "gallery_order_by_favcat": true,
+  "skip_eager_dimension_probe": false,
+  "rating_hints": {
+    "default_min_rating": "r18",
+    "category_overrides": {
+      "non-h": null
+    }
+  },
+  "urls": {
+    "creator_url": "https://e-hentai.org/favorites.php?favcat={favcat}",
+    "prefer_creator_external_url": true,
+    "author_tag_search": {
+      "namespaces": ["artist", "cosplayer"],
+      "default_host": "https://e-hentai.org/",
+      "alt_hosts": ["exhentai.org"]
+    }
+  },
+  "online_unfav_ui": {
+    "title": "取消 EHentai 在线收藏",
+    "button_tip": "取消 EHentai 在线收藏",
+    "batch_item_label": "EHentai 图集",
+    "default_actions": ["favorite"],
+    "options": []
+  },
+  "modes": [
+    {
+      "id": "update",
+      "title": "增量模式",
+      "description": "同步最新收藏夹分类（改了分类会自动移动本地文件夹），直接跳过已下完的图集，只下载新增或未完成的部分。"
+    },
+    {
+      "id": "traverse",
+      "title": "遍历模式",
+      "description": "完整检查所选收藏夹里的全部图集，自动补全缺页图片、标签和详情信息。"
+    }
+  ]
+}

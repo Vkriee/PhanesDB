@@ -1,0 +1,194 @@
+{
+  "plugin_id": "hunter",
+  "title": "哈基米",
+  "subtitle": "设置对话模型、图站账号、排除标签与筛图门槛",
+  "pages": [
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "AI 对话接口、网络代理与作品保存目录",
+      "sections": [
+        {
+          "id": "vlm_api",
+          "title": "对话模型",
+          "fields": [
+            {
+              "key": "vlm.api_base",
+              "global_key": "llm.api_base",
+              "hide_reset_global": true,
+              "label": "接口地址 (API Base URL)",
+              "hint": "兼容 OpenAI 格式的接口地址，留空则跟随全局 AI 设置",
+              "type": "text"
+            },
+            {
+              "key": "vlm.api_key",
+              "global_key": "llm.api_key",
+              "hide_reset_global": true,
+              "label": "API Key",
+              "hint": "安全加密保存，留空则跟随全局 AI 设置",
+              "type": "secret_text"
+            },
+            {
+              "key": "vlm.model",
+              "global_key": "llm.model",
+              "hide_reset_global": true,
+              "label": "对话模型",
+              "hint": "哈基米聊天使用的模型名称，留空则跟随全局 AI 设置",
+              "type": "text"
+            },
+            {
+              "key": "vlm.timeout_sec",
+              "global_key": "llm.timeout_sec",
+              "hide_reset_global": true,
+              "label": "请求超时",
+              "hint": "等待 AI 回复的最长时间，留空则跟随全局 AI 设置",
+              "unit": "s",
+              "type": "number",
+              "min": 10,
+              "max": 180,
+              "step": 5
+            },
+            {
+              "key": "vlm.use_system_proxy",
+              "global_key": "llm.use_system_proxy",
+              "label": "对话模型使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置（本机地址始终直连）",
+              "type": "boolean"
+            },
+            {
+              "key": "vlm.proxy",
+              "global_key": "llm.proxy",
+              "label": "对话模型 HTTP 代理",
+              "hint": "仅用于 AI 对话请求，填写后优先使用；留空则跟随全局 AI 代理",
+              "placeholder": "例如 http://127.0.0.1:7890",
+              "type": "nullable_text"
+            }
+          ]
+        },
+        {
+          "id": "network_proxy",
+          "title": "图源网络代理",
+          "fields": [
+            {
+              "key": "downloader.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置；关闭则直接连接",
+              "type": "boolean"
+            },
+            {
+              "key": "downloader.proxy",
+              "global_key": "network.proxy",
+              "label": "图源 HTTP 代理",
+              "hint": "用于从 Danbooru / Pixiv 找图和下载原图，填写后优先使用；留空则跟随全局代理",
+              "placeholder": "例如 http://127.0.0.1:7890",
+              "type": "nullable_text"
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与媒体",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "审核通过的作品保存目录，留空则使用全局媒体库目录",
+              "placeholder": "默认：PhanesDBDB/hunter",
+              "type": "folder_path"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sources",
+      "title": "图源与账号",
+      "description": "Danbooru 登录信息、Pixiv 过滤开关与全局屏蔽标签",
+      "sections": [
+        {
+          "id": "auth",
+          "title": "账号登录",
+          "description_template": "Danbooru 状态：{auth.account_status}",
+          "env_widgets": ["cookie_sync", "browser_probe"],
+          "fields": [
+            {
+              "key": "sources.danbooru_username",
+              "label": "Danbooru 用户名",
+              "hint": "选填，使用上方一键同步登录信息时无需手动填写",
+              "type": "nullable_text"
+            },
+            {
+              "key": "sources.danbooru_api_key",
+              "label": "Danbooru API Key",
+              "hint": "选填，留空时自动使用已同步的浏览器登录信息",
+              "type": "secret_text"
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "sources.pixiv_filter_ai",
+              "label": "过滤 Pixiv AI 作品",
+              "hint": "开启后，从 Pixiv 找图时自动排除 AI 生成的作品",
+              "type": "boolean"
+            },
+            {
+              "key": "runtime.write_session_tags",
+              "label": "收编时写入会话标签",
+              "hint": "将作品收入图库时，自动打上当前会话的正向标签",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "tags",
+          "title": "标签规则",
+          "fields": [
+            {
+              "key": "sources.global_exclude_tags",
+              "label": "全局排除标签",
+              "hint": "所有会话默认屏蔽的英文标签（如不想看到的题材）",
+              "type": "tag_list",
+              "tone": "negative",
+              "placeholder": "输入英文标签后回车添加，支持逗号分隔或多行粘贴"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quality",
+      "title": "质量门槛",
+      "description": "找图时的清晰度和热度筛选标准",
+      "sections": [
+        {
+          "id": "quality_cfg",
+          "title": "初选过滤",
+          "fields": [
+            {
+              "key": "quality.min_short_edge",
+              "label": "最小短边分辨率",
+              "hint": "图片较短边低于这个像素时自动跳过，填 0 表示不限制",
+              "unit": "px",
+              "type": "number",
+              "min": 0,
+              "max": 2160,
+              "step": 60
+            },
+            {
+              "key": "quality.use_default_site_score",
+              "label": "启用站点默认热度门槛",
+              "hint": "自动过滤低热度作品（如 Pixiv 点赞低于 100 或 Danbooru 低分图）",
+              "type": "boolean"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

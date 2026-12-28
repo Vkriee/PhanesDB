@@ -1,0 +1,82 @@
+{
+  "status_code": 0,
+  "cursor": 2,
+  "has_more": false,
+  "total_number": 2,
+  "extra": {
+    "fatal_item_ids": [],
+    "logid": "20261217000000MOCKCOLLECTSLIST1",
+    "now": 1797493344000
+  },
+  "log_pb": {
+    "impr_id": "20261217000000MOCKCOLLECTSLIST1"
+  },
+  "collects_list": [
+    {
+      "app_id": 1128,
+      "collects_id": 7400000000000000101,
+      "collects_id_str": "7400000000000000101",
+      "collects_name": "灵感参考",
+      "create_time": 1700000000,
+      "follow_status": 0,
+      "followed_count": 0,
+      "is_normal_status": false,
+      "item_type": 2,
+      "last_collect_time": 1797466495,
+      "play_count": 0,
+      "sicily_collects_cover_list": null,
+      "states": 1,
+      "status": 0,
+      "system_type": 0,
+      "total_number": 24,
+      "user_id": 100000000000001,
+      "user_id_str": "100000000000001",
+      "collects_cover": {
+        "uri": "mock-folder-cover-1",
+        "url_list": [
+          "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-folder-cover-1~noop.jpeg?x-expires=1800082800&x-signature=mock_sig_f1"
+        ],
+        "width": 720,
+        "height": 720
+      },
+      "user_info": {
+        "uid": "100000000000001",
+        "sec_uid": "MS4wLjABAAAA_mock_self_user_sec_uid_0001",
+        "nickname": "MockSelfUser"
+      }
+    },
+    {
+      "app_id": 1128,
+      "collects_id": 7400000000000000102,
+      "collects_id_str": "7400000000000000102",
+      "collects_name": "摄影构图",
+      "create_time": 1710000000,
+      "follow_status": 0,
+      "followed_count": 0,
+      "is_normal_status": false,
+      "item_type": 2,
+      "last_collect_time": 1797460000,
+      "play_count": 0,
+      "sicily_collects_cover_list": null,
+      "states": 1,
+      "status": 0,
+      "system_type": 0,
+      "total_number": 8,
+      "user_id": 100000000000001,
+      "user_id_str": "100000000000001",
+      "collects_cover": {
+        "uri": "mock-folder-cover-2",
+        "url_list": [
+          "https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/mock-folder-cover-2~noop.jpeg?x-expires=1800082800&x-signature=mock_sig_f2"
+        ],
+        "width": 720,
+        "height": 720
+      },
+      "user_info": {
+        "uid": "100000000000001",
+        "sec_uid": "MS4wLjABAAAA_mock_self_user_sec_uid_0001",
+        "nickname": "MockSelfUser"
+      }
+    }
+  ]
+}

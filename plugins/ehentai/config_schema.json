@@ -1,0 +1,207 @@
+{
+  "plugin_id": "ehentai",
+  "title": "EHentai",
+  "subtitle": "下载个人收藏夹图集，收藏夹分类变动时自动整理本地目录",
+  "pages": [
+    {
+      "id": "favcats",
+      "title": "收藏夹",
+      "sections": [
+        {
+          "id": "eh_favcats_card",
+          "type": "favcat_selector",
+          "key": "crawler.favcats"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "常用设置：账号登录凭证、里站开关、保存目录与画质",
+      "sections": [
+        {
+          "id": "auth",
+          "title": "账号登录",
+          "description_template": "账号状态：{auth.account_status}",
+          "env_widgets": ["cookie_sync"],
+          "fields": [
+            {
+              "key": "auth.cookies",
+              "label": "Cookies",
+              "hint": "需要包含 ipb_member_id 和 ipb_pass_hash；访问里站还需包含 igneous",
+              "type": "secret_textarea",
+              "placeholder": "ipb_member_id=...; ipb_pass_hash=...; igneous=..."
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "crawler.auto_run_update_on_startup",
+              "label": "每天第一次打开时运行增量模式",
+              "hint": "当天首次打开软件并检查完本地文件后，自动补充抓取一次最新图集（同一天内不会重复触发）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.use_exhentai",
+              "label": "使用里站 (exhentai.org)",
+              "hint": "开启后改为从里站下载，需要登录凭证中包含有效的 igneous",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.translate_title_to_zh",
+              "label": "用语言模型翻译成中文",
+              "hint": "开启后新爬取时将标题译为中文，并将去前后缀的原日文名存为标签，不影响本地文件夹名称",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.translate_existing_titles_job",
+              "label": "翻译已入库本子标题",
+              "hint": "调用语言模型将尚未翻译的已入库本子批量译为中文，并将去前后缀的原日文名存为标签；不会修改本地目录或文件名",
+              "type": "action_job",
+              "job_type": "translate_existing_titles",
+              "action_label": "开始翻译",
+              "action_params": {
+                "prefer_jp_content_text": true,
+                "jp_tag_namespace": "misc"
+              }
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与画质",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "EHentai 图集的保存目录，留空则使用全局媒体库目录",
+              "placeholder": "默认：PhanesDBDB/ehentai",
+              "type": "folder_path"
+            },
+            {
+              "key": "crawler.use_gp_archive",
+              "label": "使用 GP 下载压缩包",
+              "hint": "开启后消耗 GP 打包下载整个图集并自动解压；关闭则按页逐张下载",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.image_quality",
+              "label": "图片画质",
+              "hint": "GP 打包下载的清晰度：原图或压缩图",
+              "type": "segmented",
+              "options": [
+                { "label": "原图", "value": "orig" },
+                { "label": "压缩图", "value": "resample" }
+              ]
+            },
+            {
+              "key": "crawler.allow_quality_downgrade",
+              "label": "允许画质降级",
+              "hint": "GP 不足无法打包下载时，开启则自动改为逐页下载图片；关闭则跳过该图集",
+              "type": "boolean"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "网络配置",
+      "description": "浏览器连接、网络代理、下载并发与防封间隔",
+      "sections": [
+        {
+          "id": "browser_proxy",
+          "title": "浏览器与代理",
+          "fields": [
+            {
+              "key": "browser.chrome_debug_addr",
+              "global_key": "chrome.chrome_debug_addr",
+              "label": "Chrome 调试地址",
+              "hint": "留空则跟随全局设置；仅在点击同步登录信息时连接浏览器",
+              "type": "text"
+            },
+            {
+              "key": "downloader.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时，是否跟随系统代理设置；关闭则直接连接",
+              "type": "boolean"
+            },
+            {
+              "key": "downloader.proxy",
+              "global_key": "network.proxy",
+              "label": "HTTP 代理",
+              "hint": "填写后优先使用这里的代理地址；留空则跟随全局代理",
+              "type": "nullable_text",
+              "placeholder": "例如 http://127.0.0.1:7897"
+            }
+          ]
+        },
+        {
+          "id": "concurrency",
+          "title": "下载与并发",
+          "fields": [
+            {
+              "key": "crawler.image_concurrency",
+              "label": "全局下载并发",
+              "hint": "同时下载图片的最大任务数",
+              "type": "number",
+              "min": 1,
+              "max": 16,
+              "step": 1
+            },
+            {
+              "key": "crawler.html_concurrency",
+              "label": "页面同时请求数",
+              "hint": "同时打开图集页面的数量，为防账号受限建议不超过 2",
+              "type": "number",
+              "min": 1,
+              "max": 4,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "id": "pacing",
+          "title": "抓取节奏与容错",
+          "fields": [
+            {
+              "key": "crawler.html_delay_min",
+              "label": "页面最短等待间隔",
+              "hint": "每次打开新页面之间至少等待的时间",
+              "unit": "s",
+              "type": "number",
+              "min": 0.5,
+              "max": 10.0,
+              "step": 0.5
+            },
+            {
+              "key": "crawler.html_delay_max",
+              "label": "页面最长等待间隔",
+              "hint": "每次打开新页面之间最多等待的时间",
+              "unit": "s",
+              "type": "number",
+              "min": 1.0,
+              "max": 15.0,
+              "step": 0.5
+            },
+            {
+              "key": "crawler.max_nl_retries",
+              "label": "换节点重试次数",
+              "hint": "图片加载失败时，自动切换备用线路的重试次数",
+              "unit": "次",
+              "type": "number",
+              "min": 0,
+              "max": 6,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

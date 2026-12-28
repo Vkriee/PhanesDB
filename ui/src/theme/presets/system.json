@@ -1,0 +1,13 @@
+{
+  "id": "system",
+  "label": "跟随系统",
+  "description": "自动跟随操作系统深色 / 浅色外观并实时切换",
+  "isGlass": false,
+  "seed": {
+    "accent": "#f07197",
+    "neutral": "#0e0e11",
+    "mode": "dark"
+  },
+  "appBgOpacity": 1.0,
+  "overrides": {}
+}

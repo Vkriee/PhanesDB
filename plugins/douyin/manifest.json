@@ -1,0 +1,74 @@
+{
+  "id": "douyin",
+  "source": "douyin",
+  "name": "Douyin",
+  "short_name": "Douyin",
+  "badge": "DY",
+  "badge_tone": "danger",
+  "version": "1.0.0",
+  "description": "支持抖音无水印原画与伴随音频下载，可按收藏夹分组与指定创作者增量同步",
+  "entry": "plugin_runner.py",
+  "config_file": "config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/douyin.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/douyin",
+  "supports_single_creator_crawl": true,
+  "supports_browser_probe": true,
+  "supports_cookie_sync": true,
+  "cookie_domains": ["douyin.com", "www.douyin.com"],
+  "supports_collects_sync": true,
+  "supports_online_unfavorite": true,
+  "supports_move_favorite": true,
+  "unfavorite_cascades_favorite_folders": true,
+  "sort_order": 4,
+  "work_noun": "作品",
+  "scan_mode": "standard",
+  "work_url_templates": {
+    "default": "https://www.douyin.com/video/{work_id}",
+    "video": "https://www.douyin.com/video/{work_id}",
+    "note": "https://www.douyin.com/note/{work_id}",
+    "numeric_id_only": true
+  },
+  "supports_sidecar_audio": true,
+  "match_favorites_by_folder": true,
+  "favorites_subdir_name": "收藏夹",
+  "urls": {
+    "creator_url": "https://www.douyin.com/user/{handle}",
+    "favorites_url": "https://www.douyin.com/user/self?showTab=favorite_collection",
+    "work_url": "https://www.douyin.com/video/{work_id}",
+    "work_url_by_kind": {
+      "images": "https://www.douyin.com/note/{work_id}",
+      "live_images": "https://www.douyin.com/note/{work_id}",
+      "text": "https://www.douyin.com/note/{work_id}",
+      "video": "https://www.douyin.com/video/{work_id}"
+    },
+    "author_url": "https://www.douyin.com/user/{author}",
+    "author_reject_numeric": true
+  },
+  "online_unfav_ui": {
+    "title": "取消抖音在线收藏",
+    "button_tip": "取消抖音在线收藏",
+    "batch_item_label": "抖音作品",
+    "queued_hint": "未运行抖音爬虫时将自动加入待办，下次抓取时优先取消。",
+    "default_actions": ["bookmark"],
+    "options": []
+  },
+  "target_ui": {
+    "compact_long_id": true,
+    "preview_limit": 10,
+    "thumb_height": 120
+  },
+  "modes": [
+    {
+      "id": "update",
+      "title": "增量模式",
+      "description": "遇到连续已下载的作品会自动停止翻页，同时补全正文、标签、互动数据和背景音频。"
+    },
+    {
+      "id": "traverse",
+      "title": "遍历模式",
+      "description": "从头到尾扫描已勾选的收藏夹和目标创作者主页，适合首次下载或查漏补缺。"
+    }
+  ]
+}

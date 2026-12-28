@@ -1,0 +1,13 @@
+{
+  "id": "light",
+  "label": "浅色",
+  "description": "纯净通透的纯白浅色主题，高对比度可读",
+  "isGlass": false,
+  "seed": {
+    "accent": "#db2777",
+    "neutral": "#ffffff",
+    "mode": "light"
+  },
+  "appBgOpacity": 1.0,
+  "overrides": {}
+}
