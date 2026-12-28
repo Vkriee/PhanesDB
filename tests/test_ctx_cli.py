@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -228,6 +230,285 @@ class TestCtxFaultInjectionAndBoundaries(unittest.TestCase):
         self.assertEqual(sanitized["cookie"], "***REDACTED***")
         self.assertEqual(sanitized["nested"]["api_key"], "***REDACTED***")
         self.assertTrue(sanitized["is_likes_folder"])
+
+
+class TestCtxFileIndex(unittest.TestCase):
+    """验证 tools/ctx.py file 子命令在真实仓库与故障/边界场景下的行为。"""
+
+    def setUp(self) -> None:
+        self.root = Path(PROJECT_ROOT)
+
+    def test_real_repo_query_scope_red_and_cli(self) -> None:
+        out, code = ctx.format_file_index_output(self.root, "回收站")
+        self.assertEqual(code, 0)
+        self.assertIn("ui/src/api/trashFolders.ts |", out)
+        self.assertIn("[file]", out)
+
+        out_re, code_re = ctx.format_file_index_output(
+            self.root,
+            "trash|回收站",
+            scope="core,ui",
+            use_regex=True,
+        )
+        self.assertEqual(code_re, 0)
+        row_lines = [l for l in out_re.splitlines() if not l.startswith("[file]")]
+        self.assertTrue(row_lines)
+        for line in row_lines:
+            self.assertTrue(line.startswith(("core/", "ui/")), f"unexpected scope line: {line}")
+
+        out_red, code_red = ctx.format_file_index_output(self.root, red_only=True)
+        self.assertEqual(code_red, 0)
+        red_rows = [l for l in out_red.splitlines() if not l.startswith("[file]")]
+        self.assertTrue(red_rows)
+        self.assertTrue(any(l.startswith("tools/ctx.py |") for l in red_rows))
+        for line in red_rows:
+            self.assertIn("🔴", line.split(" | ", 2)[1])
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = ctx.main(["file", "--red", "--limit", "5"])
+        self.assertEqual(rc, 0)
+        self.assertIn("shown=5", buf.getvalue())
+
+    def test_fault_injection_limits_and_escaped_pipe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1) 缺失 file_index.md
+            out_miss, code_miss = ctx.format_file_index_output(root, "foo")
+            self.assertEqual(code_miss, 1)
+            self.assertIn("gen_code_map.py", out_miss)
+
+            # 2) 非法正则 / 非法 scope / 空过滤条件
+            out_re, code_re = ctx.format_file_index_output(root, "[unclosed", use_regex=True)
+            self.assertEqual(code_re, 2)
+            self.assertIn("ERROR", out_re)
+
+            out_sc, code_sc = ctx.format_file_index_output(root, "foo", scope="bogus")
+            self.assertEqual(code_sc, 2)
+            self.assertIn("ERROR", out_sc)
+
+            out_empty, code_empty = ctx.format_file_index_output(root, "")
+            self.assertEqual(code_empty, 2)
+            self.assertIn("ERROR", out_empty)
+
+            # 3) 写入合成索引验证转义竖线与截断计数
+            idx_file = root / "docs" / "generated" / "file_index.md"
+            idx_file.parent.mkdir(parents=True)
+            idx_file.write_text(
+                "\n".join(
+                    [
+                        "# Repository File & Line Index",
+                        "| File | Lines | Role |",
+                        "| :--- | :---: | :--- |",
+                        r"| `core/alpha.py` | 100 | 左半段 \| 右半段关键字 |",
+                        "| `core/beta.py` | 550 🟡 | 警告模块 |",
+                        "| `core/gamma.py` | 800 🔴 | 巨石模块 |",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            out_pipe, code_pipe = ctx.format_file_index_output(root, "右半段关键字")
+            self.assertEqual(code_pipe, 0)
+            self.assertIn("core/alpha.py | 100 | 左半段 | 右半段关键字", out_pipe)
+
+            out_lim, code_lim = ctx.format_file_index_output(root, "", scope="core", limit=2)
+            self.assertEqual(code_lim, 0)
+            self.assertIn("total=3 shown=2 (truncated=1)", out_lim)
+
+
+class TestCtxOutline(unittest.TestCase):
+    """验证 tools/ctx.py outline 子命令对 Python/Vue/TS/C#/Markdown 及故障边界的处理。"""
+
+    def setUp(self) -> None:
+        self.root = Path(PROJECT_ROOT)
+
+    def test_real_repo_python_vue_ts_csharp_and_cli(self) -> None:
+        # 1) Python
+        out_py, code_py = ctx.format_outline_output(self.root, "tools/ctx.py") if hasattr(ctx, "format_outline_output") else __import__("tools.ctx_outline", fromlist=["format_outline_output"]).format_outline_output(self.root, "tools/ctx.py")
+        self.assertEqual(code_py, 0)
+        self.assertIn("def build_parser", out_py)
+        self.assertIn("def main", out_py)
+        self.assertIn("lang=python", out_py)
+
+        # 2) Vue SFC
+        from tools.ctx_outline import format_outline_output
+
+        out_vue, code_vue = format_outline_output(self.root, "ui/src/components/TrashView.vue")
+        self.assertEqual(code_vue, 0)
+        self.assertIn("block <template>", out_vue)
+        self.assertIn("block <script", out_vue)
+        self.assertIn("block <style", out_vue)
+        self.assertIn("lang=vue", out_vue)
+
+        # 3) TypeScript
+        out_ts, code_ts = format_outline_output(self.root, "ui/src/api.ts")
+        self.assertEqual(code_ts, 0)
+        self.assertIn("lang=ts/js", out_ts)
+        self.assertRegex(out_ts, r"L\d+-L\d+ \| (fn|interface|type) ")
+
+        # 4) C#
+        out_cs, code_cs = format_outline_output(self.root, "host/PhanesDBHost.cs")
+        self.assertEqual(code_cs, 0)
+        self.assertIn("lang=csharp", out_cs)
+        self.assertRegex(out_cs, r"L\d+-L\d+ \| class ")
+
+        # 5) CLI 入口
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = ctx.main(["outline", "tools/ctx_file_index.py"])
+        self.assertEqual(rc, 0)
+        self.assertIn("format_file_index_output", buf.getvalue())
+
+    def test_fault_injection_braces_filter_and_limit(self) -> None:
+        from tools.ctx_outline import format_outline_output
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1) 缺失文件 -> 1
+            out_miss, code_miss = format_outline_output(root, "nope.py")
+            self.assertEqual(code_miss, 1)
+            self.assertIn("ERROR", out_miss)
+
+            # 2) 二进制文件 -> 2
+            img = root / "pic.png"
+            img.write_bytes(b"\x89PNG\r\n\x1a\n")
+            out_bin, code_bin = format_outline_output(root, "pic.png")
+            self.assertEqual(code_bin, 2)
+            self.assertIn("binary", out_bin)
+
+            # 3) 非法正则 -> 2
+            py_ok = root / "sample.py"
+            py_ok.write_text("def a():\n    return 1\n\ndef b():\n    return 2\n\ndef c():\n    return 3\n", encoding="utf-8")
+            out_re, code_re = format_outline_output(root, "sample.py", filter_query="[bad", use_regex=True)
+            self.assertEqual(code_re, 2)
+            self.assertIn("invalid regex", out_re)
+
+            # 4) --limit 截断与 --filter
+            out_lim, code_lim = format_outline_output(root, "sample.py", limit=2)
+            self.assertEqual(code_lim, 0)
+            self.assertIn("total=3 shown=2 (truncated=1)", out_lim)
+
+            out_flt, code_flt = format_outline_output(root, "sample.py", filter_query="b")
+            self.assertEqual(code_flt, 0)
+            self.assertIn("def b", out_flt)
+            self.assertNotIn("def a", out_flt)
+
+            # 5) Python 语法错误降级 -> 0
+            py_bad = root / "broken.py"
+            py_bad.write_text("class Broken:\n    def oops(:\n        pass\n", encoding="utf-8")
+            out_bad, code_bad = format_outline_output(root, "broken.py")
+            self.assertEqual(code_bad, 0)
+            self.assertIn("python(fallback)", out_bad)
+            self.assertIn("class Broken", out_bad)
+            self.assertIn("method oops", out_bad)
+
+            # 6) TS 字符串含花括号不影响起止行计算
+            ts_file = root / "braces.ts"
+            ts_file.write_text(
+                "\n".join(
+                    [
+                        "export function first() {",
+                        '  const s = "}}}}} {";',
+                        "  return s;",
+                        "}",
+                        "export function second() {",
+                        "  return 42;",
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            out_ts, code_ts = format_outline_output(root, "braces.ts")
+            self.assertEqual(code_ts, 0)
+            self.assertIn("L1-L4 | fn first()", out_ts)
+            self.assertIn("L5-L7 | fn second()", out_ts)
+
+            # 7) C# 逐字字符串 @"..." 含引号与花括号不影响起止行计算
+            cs_file = root / "Demo.cs"
+            cs_file.write_text(
+                "\n".join(
+                    [
+                        "public class Demo {",
+                        "    public string First() {",
+                        '        var s = @"}}} "" {";',
+                        "        return s;",
+                        "    }",
+                        "    public int Second() {",
+                        "        return 1;",
+                        "    }",
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            out_cs, code_cs = format_outline_output(root, "Demo.cs")
+            self.assertEqual(code_cs, 0)
+            self.assertIn("L1-L9 | class Demo", out_cs)
+            self.assertIn("L2-L5 |   method First()", out_cs)
+            self.assertIn("L6-L8 |   method Second()", out_cs)
+
+
+class TestCtxUnifiedFlags(unittest.TestCase):
+    """验证各子命令统一兼容 --scope / --file / --regex / -i 等常用参数。"""
+
+    def test_cross_subcommand_flag_compatibility(self) -> None:
+        # 1) ui-text 接受 --scope ui 与 --file，非法 scope 返回 2
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = ctx.main(["ui-text", "取消收藏|回收站", "--regex", "--scope", "ui"])
+        self.assertEqual(rc, 0)
+        self.assertIn("[ui-text]", buf.getvalue())
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc_file = ctx.main(["ui-text", "回收站", "--scope", "ui", "--file", "TrashView"])
+        self.assertEqual(rc_file, 0)
+        out_file = buf.getvalue()
+        hit_lines = [ln for ln in out_file.splitlines() if not ln.startswith("[ui-text]")]
+        self.assertTrue(hit_lines)
+        for ln in hit_lines:
+            self.assertIn("TrashView", ln.split(":", 1)[0])
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc_bad_scope = ctx.main(["ui-text", "回收站", "--scope", "bogus"])
+        self.assertEqual(rc_bad_scope, 2)
+
+        # 2) symbol 接受 --regex / -i / --file，非法正则返回 2
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc_sym = ctx.main(
+                ["symbol", "format_ui_text_output|format_symbol_output", "--regex", "-i", "--scope", "tools", "--file", "ctx.py"]
+            )
+        self.assertEqual(rc_sym, 0)
+        self.assertIn("format_ui_text_output", buf.getvalue())
+        self.assertIn("format_symbol_output", buf.getvalue())
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc_sym_bad = ctx.main(["symbol", "[unclosed", "--regex"])
+        self.assertEqual(rc_sym_bad, 2)
+
+        # 3) file / outline 接受 -i；component 接受 --scope ui（拒绝无关 scope）
+        for cmd in (
+            ["file", "回收站", "--scope", "ui", "-i", "--limit", "5"],
+            ["outline", "tools/ctx_file_index.py", "-f", "dispatch", "-i"],
+            ["component", "JustifiedGrid", "--scope", "ui", "--limit", "5"],
+        ):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_ok = ctx.main(cmd)
+            self.assertEqual(rc_ok, 0, f"failed cmd: {cmd} -> {buf.getvalue()}")
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc_comp_bad = ctx.main(["component", "JustifiedGrid", "--scope", "core"])
+        self.assertEqual(rc_comp_bad, 2)
 
 
 if __name__ == "__main__":

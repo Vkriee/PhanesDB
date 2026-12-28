@@ -3,14 +3,14 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { api, avatarUrl, formatNumber } from '../../api'
 import { ICONS } from '../../icons'
-import { useSpatialDensity } from '../../composables/spatial/spatialDensity'
 import type { ToastAction } from '../../composables/useAppShellState'
 import { findTargetTaskState, summarizeCrawlResults } from '../../composables/useSingleTargetCrawl'
-import type { AiFolderStats, AiTaggingOptions, ArtistMediaFilter, CreatorItem, PluginItem } from '../../types'
-import { getPluginBadgeLabel, getPluginBadgeTone, getPluginManifest } from '../../utils/pluginRegistry'
+import type { ArtistMediaFilter, CreatorItem, PluginItem } from '../../types'
+import { getPluginManifest } from '../../utils/pluginRegistry'
 import { resolveCreatorProfileUrl } from '../../utils/workUrls'
 import FluentSelect from '../FluentSelect.vue'
-import AiTagConfigPopover from '../artist/AiTagConfigPopover.vue'
+import type { FolderRoleLinkResult } from '../../api/folderLinks'
+import FolderRoleBadgeBar from '../artist/FolderRoleBadgeBar.vue'
 
 const props = defineProps<{
   creator: CreatorItem
@@ -24,10 +24,6 @@ const props = defineProps<{
   isAllSelected: boolean
   seriesRunning?: boolean
   seriesProgress?: string
-  aiTagRunning?: boolean
-  aiTagProgress?: string
-  aiFolderStats?: AiFolderStats | null
-  aiStatsLoading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -41,10 +37,6 @@ const emit = defineEmits<{
   (e: 'cancelAutoLink'): void
   (e: 'batchMergeSeries'): void
   (e: 'batchAddToSeries'): void
-  (e: 'startAiTag', payload: { options: AiTaggingOptions; scope: 'selected' | 'folder' }): void
-  (e: 'cancelAiTag'): void
-  (e: 'requestAiStats'): void
-  (e: 'openAiSettings'): void
   (e: 'update:sortBy', val: string): void
   (e: 'update:mediaType', val: ArtistMediaFilter): void
   (e: 'update:targetRowHeight', val: number): void
@@ -52,7 +44,6 @@ const emit = defineEmits<{
   (e: 'notify', msg: string, action?: ToastAction): void
 }>()
 
-const { densityLabel, densityTitle, cycleDensity } = useSpatialDensity()
 const artistSortOptions = [
   { label: '最新作品', value: 'published_desc' },
   { label: '最早作品', value: 'published_asc' },
@@ -63,9 +54,12 @@ const artistSortOptions = [
 
 const avatarFailed = ref(false)
 const seriesMenuOpen = ref(false)
-const aiTagPopoverOpen = ref(false)
-const aiTagWrapRef = ref<HTMLElement | null>(null)
 const syncSubmitting = ref(false)
+const syncMode = ref<'update' | 'traverse'>('update')
+const syncModeOptions = [
+  { label: '增量模式', value: 'update' },
+  { label: '遍历模式', value: 'traverse' },
+]
 
 const manifestObj = computed(() => getPluginManifest(props.creator.source))
 const hasSidecarAudio = computed(() =>
@@ -79,8 +73,6 @@ const isLikesMoveMode = computed(() =>
   Boolean((props.creator.can_move_favorite ?? props.creator.is_likes_folder) && props.creator.supports_move_favorite),
 )
 const profileUrl = computed(() => resolveCreatorProfileUrl(props.creator))
-const badgeLabel = computed(() => getPluginBadgeLabel(props.creator.source))
-const badgeTone = computed(() => getPluginBadgeTone(props.creator.source))
 const fallbackChar = computed(() => (props.creator.display_name || props.creator.handle || '?').trim().charAt(0).toUpperCase())
 
 const mediaFilterOptions = computed(() =>
@@ -105,13 +97,6 @@ const syncTaskState = computed(() => {
   return findTargetTaskState(props.plugin, [c.handle, c.external_id, favToken], { creatorId: c.id })
 })
 
-const localFolderPath = computed(() => {
-  const c = props.creator
-  if (c.full_folder_path) return c.full_folder_path
-  if (c.library_root && c.folder_rel_path) return `${c.library_root}\\${c.folder_rel_path}`
-  return c.folder_rel_path || ''
-})
-
 function onSeriesOutside() {
   seriesMenuOpen.value = false
 }
@@ -119,7 +104,6 @@ function onSeriesOutside() {
 function toggleSeriesMenu() {
   seriesMenuOpen.value = !seriesMenuOpen.value
   if (seriesMenuOpen.value) {
-    closeAiTagPopover()
     window.setTimeout(() => window.addEventListener('click', onSeriesOutside, { once: true }), 0)
   }
 }
@@ -127,35 +111,6 @@ function toggleSeriesMenu() {
 function triggerAutoLink(mode: 'incremental' | 'full') {
   seriesMenuOpen.value = false
   emit('autoLinkSeries', mode)
-}
-
-function closeAiTagPopover() {
-  aiTagPopoverOpen.value = false
-  window.removeEventListener('click', onAiTagOutside)
-}
-
-function onAiTagOutside(ev: MouseEvent) {
-  const target = ev.target as HTMLElement | null
-  if (target && (aiTagWrapRef.value?.contains(target) || target.closest('.fselect-menu'))) return
-  closeAiTagPopover()
-}
-
-function toggleAiTagPopover() {
-  if (aiTagPopoverOpen.value) {
-    closeAiTagPopover()
-    return
-  }
-  aiTagPopoverOpen.value = true
-  seriesMenuOpen.value = false
-  emit('requestAiStats')
-  window.setTimeout(() => {
-    if (aiTagPopoverOpen.value) window.addEventListener('click', onAiTagOutside)
-  }, 0)
-}
-
-function onStartAiTag(payload: { options: AiTaggingOptions; scope: 'selected' | 'folder' }) {
-  closeAiTagPopover()
-  emit('startAiTag', payload)
 }
 
 async function triggerSingleSync(mode: 'update' | 'traverse' = 'update') {
@@ -202,17 +157,23 @@ async function cancelQueuedSync() {
   }
 }
 
-function openLocalFolder() {
-  if (localFolderPath.value) api.systemOpen('folder', localFolderPath.value)
-}
-
 function openExternalHome() {
   if (profileUrl.value) api.systemOpen('url', profileUrl.value)
 }
 
+function onFolderLinked(res: FolderRoleLinkResult) {
+  if (props.creator.id === res.creator_id && props.creator.source === res.source) {
+    Object.assign(props.creator, {
+      folder_role: res.folder_role,
+      folder_role_label: res.folder_role_label,
+      in_target_list: res.in_target_list,
+      can_link_to_config: res.can_link_to_config,
+    })
+  }
+}
+
 onBeforeUnmount(() => {
   window.removeEventListener('click', onSeriesOutside)
-  window.removeEventListener('click', onAiTagOutside)
 })
 </script>
 
@@ -243,7 +204,15 @@ onBeforeUnmount(() => {
           :data-tip="profileUrl ? '访问原主页' : undefined"
           @click="openExternalHome"
         >{{ creator.display_name || creator.handle }}</span>
-        <span class="sft-badge" :class="`tone-${badgeTone}`">{{ badgeLabel }}</span>
+        <FolderRoleBadgeBar
+          :creator-id="creator.id"
+          :source="creator.source"
+          :folder-role="creator.folder_role"
+          :folder-role-label="creator.folder_role_label"
+          :can-link-to-config="creator.can_link_to_config"
+          @linked="onFolderLinked"
+          @notify="(msg) => emit('notify', msg)"
+        />
         <span class="sft-stats">{{ formatNumber(creator.work_count) }} 作品 · {{ formatNumber(creator.media_count) }} 媒体</span>
       </div>
     </div>
@@ -284,8 +253,6 @@ onBeforeUnmount(() => {
         <FluentSelect :model-value="effectiveSortBy" :options="artistSortOptions" :icon="ICONS.tbSort" icon-only tip="排序方式" @update:model-value="emit('update:sortBy', $event)" />
         <FluentSelect :model-value="mediaType" :options="mediaFilterOptions" :icon="ICONS.tbFilter" icon-only tip="媒体筛选" @update:model-value="emit('update:mediaType', $event)" />
 
-        <button type="button" class="sft-icon-btn" :data-tip="densityTitle" :aria-label="`切换视图密度（当前：${densityLabel}）`" @click="cycleDensity" v-html="ICONS.tbGrid"></button>
-
         <template v-if="canSingleSync">
           <button v-if="syncTaskState.state === 'running'" type="button" class="sft-pill active" data-tip="正在后台同步最新作品">
             <span class="sft-ico spin" v-html="ICONS.refresh"></span>
@@ -295,29 +262,15 @@ onBeforeUnmount(() => {
             <span class="sft-ico" v-html="ICONS.clear"></span>
             <span>排队 #{{ syncTaskState.position }}</span>
           </button>
-          <button v-else type="button" class="sft-icon-btn" :disabled="syncSubmitting" data-tip="同步该目标最新作品" @click="triggerSingleSync('update')">
-            <span class="sft-ico" :class="{ spin: syncSubmitting }" v-html="ICONS.syncUpdate"></span>
-          </button>
+          <template v-else>
+            <span class="sft-split">
+              <button type="button" class="sft-icon-btn" :disabled="syncSubmitting" data-tip="同步该目标最新作品" @click="triggerSingleSync(syncMode)">
+                <span class="sft-ico" :class="{ spin: syncSubmitting }" v-html="ICONS.syncUpdate"></span>
+              </button>
+              <FluentSelect v-model="syncMode" :options="syncModeOptions" icon-only tip="同步模式" />
+            </span>
+          </template>
         </template>
-
-        <div ref="aiTagWrapRef" class="sft-pop-anchor">
-          <button v-if="aiTagRunning" type="button" class="sft-pill active" data-tip="点击取消 AI 打标" @click="emit('cancelAiTag')">
-            <span class="sft-ico" v-html="ICONS.sparkle"></span>
-            <span>{{ aiTagProgress || '打标中' }} · 取消</span>
-          </button>
-          <button v-else type="button" class="sft-icon-btn" :class="{ active: aiTagPopoverOpen }" data-tip="AI 自动打标" @click.stop="toggleAiTagPopover" v-html="ICONS.sparkle"></button>
-          <AiTagConfigPopover
-            v-if="aiTagPopoverOpen && !aiTagRunning"
-            class="sft-ai-pop"
-            :stats="aiFolderStats ?? null"
-            :stats-loading="aiStatsLoading"
-            :select-mode="selectMode"
-            :selected-count="selectedCount"
-            @start="onStartAiTag"
-            @open-settings="emit('openAiSettings')"
-            @close="closeAiTagPopover"
-          />
-        </div>
 
         <div v-if="canSeriesLink" class="sft-pop-anchor">
           <button v-if="seriesRunning" type="button" class="sft-pill active" data-tip="点击取消多话关联" @click="emit('cancelAutoLink')">
@@ -335,7 +288,6 @@ onBeforeUnmount(() => {
         </div>
 
         <button type="button" class="sft-icon-btn" :class="{ active: selectMode }" :data-tip="selectMode ? '退出多选' : '批量选择'" @click="emit('toggleSelectMode')" v-html="ICONS.tbSelect"></button>
-        <button v-if="localFolderPath" type="button" class="sft-icon-btn" :data-tip="localFolderPath" @click="openLocalFolder" v-html="ICONS.folderExplorer"></button>
       </div>
     </div>
   </header>
@@ -363,18 +315,12 @@ onBeforeUnmount(() => {
 .sft-name { font-size: 13.5px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
 .sft-name.clickable { cursor: pointer; }
 .sft-name.clickable:hover { color: var(--accent); }
-.sft-badge {
-  font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; flex-shrink: 0;
-  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
-}
-.sft-badge.tone-info { background: var(--status-info-bg); color: var(--status-info); border-color: var(--status-info-border); }
-.sft-badge.tone-warning { background: var(--status-warning-bg); color: var(--status-warning); border-color: var(--status-warning-border); }
-.sft-badge.tone-danger { background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); }
-.sft-badge.tone-purple { background: var(--status-purple-bg); color: var(--status-purple); border-color: var(--status-purple-border); }
 .sft-stats { font-size: 11.5px; color: var(--text-muted); flex-shrink: 0; }
 
 .sft-right { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; justify-content: flex-end; min-width: 0; flex-wrap: nowrap; }
 .sft-batch-group, .sft-controls { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.sft-split { display: inline-flex; align-items: center; gap: 0; flex-shrink: 0; }
+.sft-split :deep(.fselect-trigger.icon-only) { padding: 0 4px; }
 .sft-sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 2px; flex-shrink: 0; }
 
 .sft-icon-btn {
@@ -384,6 +330,7 @@ onBeforeUnmount(() => {
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 .sft-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.sft-icon-btn.danger:hover { background: var(--status-danger-bg); color: var(--status-danger); }
 .sft-icon-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
 .sft-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .sft-icon-btn :deep(svg), .sft-ico :deep(svg) { width: 15px; height: 15px; }
@@ -403,7 +350,6 @@ onBeforeUnmount(() => {
 .sft-pill:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .sft-pop-anchor { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-.sft-ai-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; }
 .sft-menu {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; min-width: 120px; padding: 4px;
   border-radius: 10px; background: var(--bg-menu); border: 1px solid var(--border-menu);

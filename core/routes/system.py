@@ -15,6 +15,7 @@ from ..app_config import (
     update_app_settings,
 )
 from ..autostart import reconcile_autostart_setting, set_autostart_enabled
+from ..db.helpers import normalize_gallery_sort_by
 from ..db.rating_filter import (
     TEEN_MODE_ALLOWED_RATINGS,
     normalize_content_filter_ratings,
@@ -22,7 +23,21 @@ from ..db.rating_filter import (
 )
 from ..updater import launch_apply_update_helper
 from ..llm.models_catalog import fetch_llm_models_catalog
+from tools.migrations.runner import (
+    clear_all_migration_backups,
+    delete_migration_backup,
+    list_migration_backups,
+)
 from .context import RequestContext
+
+
+def _build_backups_payload(root: str) -> dict:
+    backups = list_migration_backups(root)
+    return {
+        "backups": backups,
+        "total_count": len(backups),
+        "total_bytes": sum(int(item.get("size_bytes") or 0) for item in backups),
+    }
 
 
 async def handle_system_routes(ctx: RequestContext) -> bool:
@@ -108,7 +123,16 @@ async def handle_system_routes(ctx: RequestContext) -> bool:
                 prev_prefs.get("teen_mode", False),
                 prev_prefs.get("content_filter_ratings"),
             )
+            prev_gal_sort = normalize_gallery_sort_by(
+                ((srv.settings or {}).get("ui_state") or {}).get("gallery_sort_by")
+            )
             srv.settings = await asyncio.to_thread(update_app_settings, patch)
+            if isinstance(patch, dict) and "ui_state" in patch:
+                new_gal_sort = normalize_gallery_sort_by(
+                    ((srv.settings or {}).get("ui_state") or {}).get("gallery_sort_by")
+                )
+                if new_gal_sort != prev_gal_sort and hasattr(srv, "schedule_bootstrap_snapshot_refresh"):
+                    srv.schedule_bootstrap_snapshot_refresh(delay_sec=1.5)
             if isinstance(patch, dict) and "preferences" in patch:
                 new_prefs = srv.settings.get("preferences", {})
                 new_allowed = resolve_effective_allowed_ratings(
@@ -207,12 +231,48 @@ async def handle_system_routes(ctx: RequestContext) -> bool:
         await ctx.send_json({"ok": True, "settings": mask_app_settings_for_display(srv.settings)})
         return True
 
-    if path == "/api/cache/clear" and method == "POST":
-        res = await asyncio.to_thread(srv.thumbs.clear_thumbs_cache)
-        stats = await asyncio.to_thread(srv.thumbs.get_cache_stats)
-        srv._cached_cache_stats = stats
-        srv.broadcast_sync({"type": "cache_cleared", "data": {"cache_stats": stats}})
-        await ctx.send_json({**res, "cache_stats": stats})
+    if path == "/api/backups" and method == "GET":
+        data = await asyncio.to_thread(_build_backups_payload, PROJECT_ROOT)
+        await ctx.send_json({"ok": True, **data})
+        return True
+
+    if path == "/api/backups/delete" and method == "POST":
+        payload = ctx.json_body()
+        raw_id = payload.get("backup_id")
+        backup_id = raw_id.strip() if isinstance(raw_id, str) else ""
+        if not backup_id:
+            await ctx.send_json({"ok": False, "error": "缺少有效的 backup_id"}, status=400)
+            return True
+        try:
+            del_res = await asyncio.to_thread(delete_migration_backup, PROJECT_ROOT, backup_id)
+        except ValueError as ex:
+            await ctx.send_json({"ok": False, "error": str(ex)}, status=400)
+            return True
+        if del_res.get("not_found"):
+            await ctx.send_json({"ok": False, "error": del_res.get("error") or "未找到对应的备份"}, status=404)
+            return True
+        data = await asyncio.to_thread(_build_backups_payload, PROJECT_ROOT)
+        await ctx.send_json(
+            {
+                "ok": True,
+                "deleted_dirs": int(del_res.get("deleted_dirs") or 0),
+                "freed_bytes": int(del_res.get("freed_bytes") or 0),
+                **data,
+            }
+        )
+        return True
+
+    if path == "/api/backups/clear" and method == "POST":
+        clr_res = await asyncio.to_thread(clear_all_migration_backups, PROJECT_ROOT)
+        data = await asyncio.to_thread(_build_backups_payload, PROJECT_ROOT)
+        await ctx.send_json(
+            {
+                "ok": True,
+                "deleted_dirs": int(clr_res.get("deleted_dirs") or 0),
+                "freed_bytes": int(clr_res.get("freed_bytes") or 0),
+                **data,
+            }
+        )
         return True
 
     if path == "/api/update/status" and method == "GET":

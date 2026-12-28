@@ -44,7 +44,7 @@ export async function apiGet<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, signal ? { signal } : undefined)
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(err.error || `HTTP ${res.status}`)
+    throw Object.assign(new Error(err.error || `HTTP ${res.status}`), { status: res.status })
   }
   return res.json()
 }
@@ -503,8 +503,6 @@ export const api = {
   saveTheme: (cfg: ThemeConfig) => apiPut<ThemeConfig>('/api/theme', cfg),
   resetTheme: () => apiPost<{ ok: boolean; theme: ThemeConfig }>('/api/theme/reset'),
   scanLibrary: () => apiPost<{ ok: boolean }>('/api/library/scan'),
-  clearCache: () =>
-    apiPost<{ removed_files: number; freed_mb: number; cache_stats: CacheStats }>('/api/cache/clear'),
   updateStatus: () => apiGet<UpdateStatus>('/api/update/status'),
   checkUpdate: () => apiPost<UpdateStatus>('/api/update/check'),
   applyUpdate: () => apiPost<{ ok: boolean; branch?: string; error?: string }>('/api/update/apply'),

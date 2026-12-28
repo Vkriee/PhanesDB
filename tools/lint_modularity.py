@@ -42,7 +42,7 @@ ROUTE_PRIVATE_ACCESS_BASELINE: dict[str, int] = {
     "core/routes/ai_tagger.py": 5,
     "core/routes/hunter/context.py": 2,
     "core/routes/library.py": 12,
-    "core/routes/system.py": 10,
+    "core/routes/system.py": 9,
 }
 
 RED_MONOLITH_BASELINE: dict[str, int] = {

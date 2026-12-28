@@ -269,8 +269,32 @@ class _CoverProberMixin:
             full_p = self._join_library_path(r["rel_path"])
             if not os.path.isfile(full_p):
                 continue
-            pr = probe_media_file(full_p, r["media_type"], int(r["file_size"] or 0) or None)
-            media_updates.append((pr.media_type, pr.width, pr.height, pr.duration_ms, pr.bitrate, int(r["id"])))
+            try:
+                pr = probe_media_file(full_p, r["media_type"], int(r["file_size"] or 0) or None)
+            except Exception:
+                continue
+            orig_w = int(r["width"] or 0)
+            orig_h = int(r["height"] or 0)
+            orig_dur = int(r["duration_ms"] or 0)
+            is_default_video_dims = (
+                pr.media_type == "video" and pr.width == 1280 and pr.height == 720
+            )
+            new_w = orig_w if (is_default_video_dims and orig_w > 0) else pr.width
+            new_h = orig_h if (is_default_video_dims and orig_h > 0) else pr.height
+            new_dur = pr.duration_ms if pr.duration_ms > 0 else orig_dur
+            fsize = int(r["file_size"] or 0)
+            new_bitrate = pr.bitrate if pr.bitrate > 0 else (
+                int((fsize * 8 * 1000) / new_dur) if (new_dur > 0 and fsize > 0) else 0
+            )
+            if (
+                pr.media_type == r["media_type"]
+                and new_w == orig_w
+                and new_h == orig_h
+                and new_dur == orig_dur
+                and new_bitrate == 0
+            ):
+                continue
+            media_updates.append((pr.media_type, new_w, new_h, new_dur, new_bitrate, int(r["id"])))
             touched_wids.add(int(r["work_id"]))
 
         if not media_updates:

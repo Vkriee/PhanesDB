@@ -256,6 +256,7 @@ async def handle_plugin_routes(ctx: RequestContext) -> bool:
             "db_path": plugin.db_path,
             "library_path": await asyncio.to_thread(plugin.get_library_path),
             "project_root": plugin.project_root,
+            "save_config": getattr(plugin, "save_config", None),
         }
 
         llm_timeout = _get_nested(effective_cfg, "llm.timeout_sec", 60)
@@ -302,7 +303,32 @@ async def handle_plugin_routes(ctx: RequestContext) -> bool:
             )
             return True
 
-        await ctx.send_json({"ok": True, "status": "ok", "data": result})
+        response_payload: dict[str, Any] = {"ok": True, "status": "ok", "data": result}
+        if isinstance(result, dict):
+            if result.get("ok") is False and result.get("error"):
+                result = {
+                    **result,
+                    "error": _redact_action_error(str(result.get("error")), effective_cfg, schema),
+                }
+                response_payload["data"] = result
+            config_patch = result.get("config_patch")
+            save_fn = getattr(plugin, "save_config", None)
+            if (
+                result.get("ok") is not False
+                and isinstance(config_patch, dict)
+                and config_patch
+                and callable(save_fn)
+            ):
+                await asyncio.to_thread(save_fn, config_patch)
+                serialized = srv.plugin_manager.serialize_plugin(plugin, probe_env=False)
+                srv.broadcast_sync({"type": "plugin_updated", "data": serialized})
+                response_payload["config_saved"] = True
+                response_payload["plugin"] = serialized
+                response_payload["config"] = (
+                    serialized.get("config") if isinstance(serialized, dict) else {}
+                )
+
+        await ctx.send_json(response_payload)
         return True
 
     m_p_favs = _RE_PLUGIN_FAV_FOLDERS.match(path)

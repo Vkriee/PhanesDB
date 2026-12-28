@@ -81,7 +81,6 @@ def _populate_media_attachments(like: Media, medias: list[Any]) -> set[str]:
             media_short_urls.add(m_short)
         m_w, m_h = _extract_media_dimensions(media)
         m_alt = str(media.get("ext_alt_text") or "")
-        m_raw_type = str(media.get("type") or "photo")
 
         if "video_info" in media and isinstance(media["video_info"], dict):
             vinfo = media["video_info"]
@@ -91,7 +90,8 @@ def _populate_media_attachments(like: Media, medias: list[Any]) -> set[str]:
                 like.video_metas.append(
                     {
                         "original_url": video_url,
-                        "media_type": "gif" if m_raw_type == "animated_gif" else "video",
+                        # Twitter animated_gif 实际落盘为 .mp4 视频流，统一标记为 video
+                        "media_type": "video",
                         "width": m_w,
                         "height": m_h,
                         "duration_ms": int(vinfo.get("duration_millis") or 0),

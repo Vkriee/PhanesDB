@@ -10,17 +10,17 @@ Contracts: **5** | Sections: **54**
 | `docs/contracts/README.md:L10-L19` | `##` | 一、契约文件清单 |
 | `docs/contracts/README.md:L21-L30` | `##` | 二、模块职责与归属矩阵 |
 | `docs/contracts/README.md:L32-L38` | `##` | 三、跨模块全局不变量（Invariants） |
-| `docs/contracts/frontend-backend-api.md:L9-L224` | `##` | 一、REST HTTP API 契约 |
+| `docs/contracts/frontend-backend-api.md:L9-L232` | `##` | 一、REST HTTP API 契约 |
 | `docs/contracts/frontend-backend-api.md:L13-L24` | `###` | 1. 系统、健康检查与多窗口控制 |
 | `docs/contracts/frontend-backend-api.md:L26-L81` | `###` | 2. 首屏启动、总览、图库与检索 |
-| `docs/contracts/frontend-backend-api.md:L83-L101` | `###` | 3. 作品详情、收藏、删除与画师详情 |
-| `docs/contracts/frontend-backend-api.md:L103-L113` | `###` | 4. 媒体、缩略图与头像流式接口 |
-| `docs/contracts/frontend-backend-api.md:L115-L155` | `###` | 5. 库扫描、全局设置、缓存与插件控制 |
-| `docs/contracts/frontend-backend-api.md:L157-L173` | `###` | 6. 哈基米（多会话与 Rive 舞台）API (`core/routes/hunter/`) |
-| `docs/contracts/frontend-backend-api.md:L175-L193` | `###` | 7. 跨图集多话系列 API (`core/routes/series.py`) |
-| `docs/contracts/frontend-backend-api.md:L195-L224` | `###` | 8. 本地 AI 自动打标与模型管理 API (`core/routes/ai_tagger.py`) |
-| `docs/contracts/frontend-backend-api.md:L226-L243` | `##` | 二、搜索表达式契约 (`parse_search_query` / `core/db/search_expr.py`) |
-| `docs/contracts/frontend-backend-api.md:L245-L290` | `##` | 三、WebSocket 实时同步协议 (`ws://127.0.0.1:<ws_port>`) |
+| `docs/contracts/frontend-backend-api.md:L83-L106` | `###` | 3. 作品详情、收藏、删除与画师详情 |
+| `docs/contracts/frontend-backend-api.md:L108-L118` | `###` | 4. 媒体、缩略图与头像流式接口 |
+| `docs/contracts/frontend-backend-api.md:L120-L162` | `###` | 5. 库扫描、全局设置、缓存与插件控制 |
+| `docs/contracts/frontend-backend-api.md:L164-L180` | `###` | 6. 哈基米（多会话与 Rive 舞台）API (`core/routes/hunter/`) |
+| `docs/contracts/frontend-backend-api.md:L182-L200` | `###` | 7. 跨图集多话系列 API (`core/routes/series.py`) |
+| `docs/contracts/frontend-backend-api.md:L202-L232` | `###` | 8. 本地 AI 自动打标与模型管理 API (`core/routes/ai_tagger.py`) |
+| `docs/contracts/frontend-backend-api.md:L234-L251` | `##` | 二、搜索表达式契约 (`parse_search_query` / `core/db/search_expr.py`) |
+| `docs/contracts/frontend-backend-api.md:L253-L297` | `##` | 三、WebSocket 实时同步协议 (`ws://127.0.0.1:<ws_port>`) |
 | `docs/contracts/host-multiwindow-ipc.md:L7-L19` | `##` | 一、`app_host.py` 启动参数契约 |
 | `docs/contracts/host-multiwindow-ipc.md:L21-L32` | `##` | 二、Windows 开机自启动契约 (`core/autostart.py`) |
 | `docs/contracts/host-multiwindow-ipc.md:L34-L60` | `##` | 三、`PhanesDBHost.exe` CLI 参数与编译契约 |
@@ -46,18 +46,18 @@ Contracts: **5** | Sections: **54**
 | `docs/contracts/plugin-protocol.md:L166-L184` | `##` | 六、父进程可选协议 Hook 契约（`core_hooks.py`） |
 | `docs/contracts/plugin-protocol.md:L186-L193` | `##` | 七、公共 SDK 与安全红线 |
 | `docs/contracts/plugin-protocol.md:L195-L202` | `##` | 八、插件 UI 主题注入与零字面量色契约 |
-| `docs/contracts/storage-config-media.md:L7-L98` | `##` | 一、分库隔离 SQLite 数据库契约 |
+| `docs/contracts/storage-config-media.md:L7-L103` | `##` | 一、分库隔离 SQLite 数据库契约 |
 | `docs/contracts/storage-config-media.md:L9-L27` | `###` | 1. 物理分库与连接 PRAGMA |
-| `docs/contracts/storage-config-media.md:L29-L98` | `###` | 2. 核心表结构 (`SCHEMA_SQL` + 迁移索引) |
-| `docs/contracts/storage-config-media.md:L100-L196` | `##` | 二、JSON 配置文件契约 |
-| `docs/contracts/storage-config-media.md:L102-L123` | `###` | 1. `data/app_settings.json`（GUI 全局配置与状态，默认模板 `core/default_app_settings.json`） |
-| `docs/contracts/storage-config-media.md:L125-L137` | `###` | 2. `data/config/theme.json`（全局主题 Token 配置，`core/theme_config.py`） |
-| `docs/contracts/storage-config-media.md:L139-L148` | `###` | 3. `data/bootstrap_snapshot.json`（冷启动首屏快照） |
-| `docs/contracts/storage-config-media.md:L150-L167` | `###` | 4. `data/nl_vocab_snapshot.json`（AI 搜图词库持久化快照） |
-| `docs/contracts/storage-config-media.md:L169-L179` | `###` | 5. `data/tag_translations.json`（持久化多语言标签词典） |
-| `docs/contracts/storage-config-media.md:L181-L196` | `###` | 6. 插件专属 `plugins/<id>/config.json` 与归一化规则 |
-| `docs/contracts/storage-config-media.md:L198-L228` | `##` | 三、本地媒体目录、文件名与缓存命名契约 |
-| `docs/contracts/storage-config-media.md:L200-L206` | `###` | 1. 通用文件系统规则 |
-| `docs/contracts/storage-config-media.md:L208-L217` | `###` | 2. 各站点目录与文件命名规则 |
-| `docs/contracts/storage-config-media.md:L219-L224` | `###` | 3. 缩略图与头像单文件缓存 (`core/thumbs/`) |
-| `docs/contracts/storage-config-media.md:L226-L228` | `###` | 4. 插件默认配置模板、初次部署初始化与迁移备份生命周期 |
+| `docs/contracts/storage-config-media.md:L29-L103` | `###` | 2. 核心表结构 (`SCHEMA_SQL` + 迁移索引) |
+| `docs/contracts/storage-config-media.md:L105-L201` | `##` | 二、JSON 配置文件契约 |
+| `docs/contracts/storage-config-media.md:L107-L128` | `###` | 1. `data/app_settings.json`（GUI 全局配置与状态，默认模板 `core/default_app_settings.json`） |
+| `docs/contracts/storage-config-media.md:L130-L142` | `###` | 2. `data/config/theme.json`（全局主题 Token 配置，`core/theme_config.py`） |
+| `docs/contracts/storage-config-media.md:L144-L153` | `###` | 3. `data/bootstrap_snapshot.json`（冷启动首屏快照） |
+| `docs/contracts/storage-config-media.md:L155-L172` | `###` | 4. `data/nl_vocab_snapshot.json`（AI 搜图词库持久化快照） |
+| `docs/contracts/storage-config-media.md:L174-L184` | `###` | 5. `data/tag_translations.json`（持久化多语言标签词典） |
+| `docs/contracts/storage-config-media.md:L186-L201` | `###` | 6. 插件专属 `plugins/<id>/config.json` 与归一化规则 |
+| `docs/contracts/storage-config-media.md:L203-L233` | `##` | 三、本地媒体目录、文件名与缓存命名契约 |
+| `docs/contracts/storage-config-media.md:L205-L211` | `###` | 1. 通用文件系统规则 |
+| `docs/contracts/storage-config-media.md:L213-L222` | `###` | 2. 各站点目录与文件命名规则 |
+| `docs/contracts/storage-config-media.md:L224-L229` | `###` | 3. 缩略图与头像单文件缓存 (`core/thumbs/`) |
+| `docs/contracts/storage-config-media.md:L231-L233` | `###` | 4. 插件默认配置模板、初次部署初始化与迁移备份生命周期 |

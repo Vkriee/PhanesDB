@@ -7,7 +7,7 @@ import os
 import time
 from typing import Any
 
-from ..media_probe import probe_media_file
+from ..media_probe import classify_media_ext, probe_media_file
 from ..tag_dict import default_tag_dict
 from .ai_detail_enrich import attach_work_ai_detail
 from .move_fs import _cleanup_empty_work_dirs
@@ -16,6 +16,11 @@ from .queries_audio import (
     is_path_within_root,
     remove_work_disk_files,
     resolve_audio_from_row,
+    resolve_trashed_folder_audio_path,
+)
+from .trash_folder_queries import (
+    get_trashed_folder_record_for_work,
+    remap_path_if_exists,
 )
 from .trash_ops import get_trash_info_for_work
 from .rating_filter import is_rating_allowed
@@ -79,6 +84,22 @@ class _WorkDetailMixin:
         d["has_audio"] = has_companion_audio(d["extra_metadata"])
         d["trashed_at"] = int(d.get("trashed_at") or 0)
         d["trash_info"] = get_trash_info_for_work(conn, work_row_id) if d["trashed_at"] > 0 else None
+        trash_folder_rec = (
+            get_trashed_folder_record_for_work(conn, work_row_id)
+            if d["trashed_at"] > 0 and d["trash_info"] is None
+            else None
+        )
+        d["trash_folder_info"] = (
+            {
+                "folder_id": trash_folder_rec["folder_id"],
+                "display_name": trash_folder_rec["display_name"],
+                "trashed_at": trash_folder_rec["trashed_at"],
+                "expires_at": trash_folder_rec["expires_at"],
+                "remaining_days": trash_folder_rec["remaining_days"],
+            }
+            if trash_folder_rec is not None
+            else None
+        )
 
         # 读取全部标签（优先关联表，回退 tags_json）
         t_rows = conn.execute(
@@ -119,26 +140,59 @@ class _WorkDetailMixin:
         ).fetchall()
         medias: list[dict[str, Any]] = []
         media_updates: list[tuple[str, int, int, int, int, int]] = []
+        upgraded_to_video = False
         for mr in m_rows:
             md = dict(mr)
             full_p = self._join_library_path(md["rel_path"])
+            if (
+                trash_folder_rec is not None
+                and trash_folder_rec["trashed_rel_path"]
+                and not os.path.isfile(full_p)
+            ):
+                mapped_full = remap_path_if_exists(
+                    md["rel_path"],
+                    trash_folder_rec["folder_rel_path"],
+                    trash_folder_rec["trashed_rel_path"],
+                    library_root=d["creator_library_root"],
+                    check_fn=os.path.isfile,
+                )
+                if mapped_full:
+                    full_p = mapped_full
             md["full_path"] = full_p
             # 若该媒体尚未探测真实宽高或视频时长，在打开大图详情页时即时探测并写回数据库，彻底杜绝 0 × 0 与 0:00
             if (
                 int(md["width"] or 0) <= 0
                 or int(md["height"] or 0) <= 0
                 or (md["media_type"] == "video" and int(md["duration_ms"] or 0) <= 0)
+                or (md["media_type"] != "video" and classify_media_ext(full_p) == "video")
             ) and os.path.isfile(full_p):
-                pr = probe_media_file(full_p, md["media_type"], int(md["file_size"] or 0) or None)
-                md["media_type"] = pr.media_type
-                md["width"] = pr.width
-                md["height"] = pr.height
-                md["duration_ms"] = pr.duration_ms
-                md["bitrate"] = pr.bitrate
-                media_updates.append((pr.media_type, pr.width, pr.height, pr.duration_ms, pr.bitrate, int(md["id"])))
+                old_type = str(md["media_type"] or "")
+                old_w = int(md["width"] or 0)
+                old_h = int(md["height"] or 0)
+                old_dur = int(md["duration_ms"] or 0)
+                old_br = int(md["bitrate"] or 0)
+                pr = probe_media_file(full_p, old_type, int(md["file_size"] or 0) or None)
+                eff_type = (
+                    "video"
+                    if (pr.media_type == "video" or old_type == "video")
+                    else (pr.media_type or old_type or "image")
+                )
+                eff_w = old_w if (old_w > 0 and old_w != 1000) else pr.width
+                eff_h = old_h if (old_h > 0 and old_h != 1000) else pr.height
+                eff_dur = old_dur if old_dur > 0 else pr.duration_ms
+                eff_br = old_br if old_br > 0 else pr.bitrate
+                if old_type != "video" and eff_type == "video":
+                    upgraded_to_video = True
+                md["media_type"] = eff_type
+                md["width"] = eff_w
+                md["height"] = eff_h
+                md["duration_ms"] = eff_dur
+                md["bitrate"] = eff_br
+                media_updates.append((eff_type, eff_w, eff_h, eff_dur, eff_br, int(md["id"])))
             medias.append(md)
 
         if media_updates:
+            did_update = False
             with self._write_lock:
                 wconn = self._get_conn()
                 wconn.execute("BEGIN IMMEDIATE;")
@@ -146,15 +200,31 @@ class _WorkDetailMixin:
                     wconn.executemany(
                         """
                         UPDATE media_files
-                        SET media_type = ?, width = ?, height = ?, duration_ms = ?, bitrate = ?
+                        SET media_type = CASE WHEN media_type = 'video' THEN 'video' ELSE ? END,
+                            width = CASE WHEN width <= 0 OR width = 1000 THEN ? ELSE width END,
+                            height = CASE WHEN height <= 0 OR height = 1000 THEN ? ELSE height END,
+                            duration_ms = CASE WHEN duration_ms <= 0 THEN ? ELSE duration_ms END,
+                            bitrate = CASE WHEN bitrate <= 0 THEN ? ELSE bitrate END
                         WHERE id = ?
                         """,
                         media_updates,
                     )
                     self._refresh_work_cover_and_counts(wconn, work_row_id)
+                    if upgraded_to_video and d.get("creator_id") is not None:
+                        self._refresh_creator_stats(wconn, int(d["creator_id"]))
+                    refreshed = wconn.execute(
+                        "SELECT cover_type, has_video, cover_width, cover_height, cover_duration_ms FROM works WHERE id = ?",
+                        (work_row_id,),
+                    ).fetchone()
                     wconn.commit()
+                    did_update = True
+                    if refreshed is not None:
+                        for col in ("cover_type", "has_video", "cover_width", "cover_height", "cover_duration_ms"):
+                            d[col] = refreshed[col]
                 except Exception:
                     wconn.rollback()
+            if did_update:
+                self._invalidate_media_path_cache(work_row_id)
 
         d["media_files"] = medias
         attach_work_ai_detail(self, conn, work_row_id, d, ai_thresholds=ai_thresholds)
@@ -167,7 +237,22 @@ class _WorkDetailMixin:
                 str(d.get("creator_folder_rel_path") or ""),
             )
             if work_folder_rel:
-                d["full_folder_path"] = self._join_library_path(work_folder_rel)
+                full_fp = self._join_library_path(work_folder_rel)
+                if (
+                    trash_folder_rec is not None
+                    and trash_folder_rec["trashed_rel_path"]
+                    and not os.path.isdir(full_fp)
+                ):
+                    mapped_dir = remap_path_if_exists(
+                        work_folder_rel,
+                        trash_folder_rec["folder_rel_path"],
+                        trash_folder_rec["trashed_rel_path"],
+                        library_root=d["creator_library_root"],
+                        check_fn=os.path.isdir,
+                    )
+                    if mapped_dir:
+                        full_fp = mapped_dir
+                d["full_folder_path"] = full_fp
         from .series_ops import get_work_series_info
         d["series"] = get_work_series_info(self, work_row_id)
         return d
@@ -205,7 +290,7 @@ class _WorkDetailMixin:
         row = conn.execute(
             f"""
             SELECT mf.id, mf.work_id, mf.rel_path, mf.media_type,
-                   mf.width, mf.height, mf.duration_ms, mf.file_size, mf.file_mtime{rf_col}
+                   mf.width, mf.height, mf.duration_ms, mf.bitrate, mf.file_size, mf.file_mtime{rf_col}
             FROM media_files mf
             {rf_join}
             WHERE mf.work_id = ? AND mf.media_index = ?
@@ -216,7 +301,7 @@ class _WorkDetailMixin:
             row = conn.execute(
                 f"""
                 SELECT mf.id, mf.work_id, mf.rel_path, mf.media_type,
-                       mf.width, mf.height, mf.duration_ms, mf.file_size, mf.file_mtime{rf_col}
+                       mf.width, mf.height, mf.duration_ms, mf.bitrate, mf.file_size, mf.file_mtime{rf_col}
                 FROM media_files mf
                 {rf_join}
                 WHERE mf.work_id = ?
@@ -229,29 +314,62 @@ class _WorkDetailMixin:
         if allowed_snap is not None and not is_rating_allowed(row["_rf_rating_level"], allowed_snap):
             return None
         full_path = self._join_library_path(row["rel_path"])
-        w_val = int(row["width"] or 0)
-        h_val = int(row["height"] or 0)
-        m_type = row["media_type"]
+        old_w = int(row["width"] or 0)
+        old_h = int(row["height"] or 0)
+        old_type = str(row["media_type"] or "")
+        old_dur = int(row["duration_ms"] or 0)
+        old_br = int(row["bitrate"] or 0)
+        w_val = old_w
+        h_val = old_h
+        m_type = old_type
         f_size = int(row["file_size"] or 0)
         f_mtime = int(row["file_mtime"] or 0)
-        if (w_val <= 0 or h_val <= 0 or (m_type == "video" and int(row["duration_ms"] or 0) <= 0)) and os.path.isfile(full_path):
-            pr = probe_media_file(full_path, m_type, f_size or None)
-            w_val, h_val, m_type = pr.width, pr.height, pr.media_type
+        db_ok = True
+        if (
+            w_val <= 0
+            or h_val <= 0
+            or (m_type == "video" and old_dur <= 0)
+            or (m_type != "video" and classify_media_ext(full_path) == "video")
+        ) and os.path.isfile(full_path):
+            pr = probe_media_file(full_path, old_type, f_size or None)
+            eff_type = (
+                "video"
+                if (pr.media_type == "video" or old_type == "video")
+                else (pr.media_type or old_type or "image")
+            )
+            eff_w = old_w if (old_w > 0 and old_w != 1000) else pr.width
+            eff_h = old_h if (old_h > 0 and old_h != 1000) else pr.height
+            eff_dur = old_dur if old_dur > 0 else pr.duration_ms
+            eff_br = old_br if old_br > 0 else pr.bitrate
+            upgraded_to_video = old_type != "video" and eff_type == "video"
+            w_val, h_val, m_type = eff_w, eff_h, eff_type
             with self._write_lock:
                 wconn = self._get_conn()
                 try:
                     wconn.execute(
                         """
                         UPDATE media_files
-                        SET media_type = ?, width = ?, height = ?, duration_ms = ?, bitrate = ?
+                        SET media_type = CASE WHEN media_type = 'video' THEN 'video' ELSE ? END,
+                            width = CASE WHEN width <= 0 OR width = 1000 THEN ? ELSE width END,
+                            height = CASE WHEN height <= 0 OR height = 1000 THEN ? ELSE height END,
+                            duration_ms = CASE WHEN duration_ms <= 0 THEN ? ELSE duration_ms END,
+                            bitrate = CASE WHEN bitrate <= 0 THEN ? ELSE bitrate END
                         WHERE id = ?
                         """,
-                        (pr.media_type, pr.width, pr.height, pr.duration_ms, pr.bitrate, int(row["id"])),
+                        (eff_type, eff_w, eff_h, eff_dur, eff_br, int(row["id"])),
                     )
                     self._refresh_work_cover_and_counts(wconn, int(row["work_id"]))
+                    if upgraded_to_video:
+                        w_row = wconn.execute(
+                            "SELECT creator_id FROM works WHERE id = ?",
+                            (int(row["work_id"]),),
+                        ).fetchone()
+                        if w_row is not None and w_row["creator_id"] is not None:
+                            self._refresh_creator_stats(wconn, int(w_row["creator_id"]))
                     wconn.commit()
                 except Exception:
                     wconn.rollback()
+                    db_ok = False
         result = {
             "id": int(row["id"]),
             "full_path": full_path,
@@ -261,7 +379,7 @@ class _WorkDetailMixin:
             "file_size": f_size,
             "file_mtime": f_mtime,
         }
-        if cache is not None and lock is not None:
+        if db_ok and cache is not None and lock is not None:
             with lock:
                 if getattr(self, "_allowed_ratings", None) == allowed_snap:
                     cache[cache_key] = result
@@ -293,11 +411,34 @@ class _WorkDetailMixin:
             return None
         if allowed_snap is not None and not is_rating_allowed(row["_rf_rating_level"], allowed_snap):
             return None
-        return resolve_audio_from_row(
+        lib_root = self.get_library_root()
+        audio_info = resolve_audio_from_row(
             row,
-            library_root=self.get_library_root(),
+            library_root=lib_root,
             join_fn=self._join_library_path,
         )
+        if audio_info is not None and not os.path.isfile(audio_info["full_path"]):
+            tf_row = conn.execute(
+                """
+                SELECT tf.folder_rel_path, tf.trashed_rel_path
+                FROM works w
+                JOIN creators c ON c.id = w.creator_id
+                JOIN trash_folders tf ON tf.creator_id = c.id
+                WHERE w.id = ? AND c.trashed_at > 0 AND tf.trashed_rel_path != ''
+                LIMIT 1
+                """,
+                (work_row_id,),
+            ).fetchone()
+            if tf_row is not None:
+                remapped = resolve_trashed_folder_audio_path(
+                    audio_info,
+                    folder_rel_path=str(tf_row["folder_rel_path"] or ""),
+                    trashed_rel_path=str(tf_row["trashed_rel_path"] or ""),
+                    library_root=lib_root,
+                )
+                if remapped is not None:
+                    return remapped
+        return audio_info
 
     def _remove_work_disk_files(self, detail: dict[str, Any]) -> tuple[int, set[str]]:
         return remove_work_disk_files(

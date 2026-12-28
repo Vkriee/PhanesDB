@@ -138,6 +138,71 @@ export function formatPluginOrbStatusText(
   return '空闲'
 }
 
+export interface RunningCrawlerPill {
+  id: string
+  name: string
+  meta: string
+  tone: PluginBadgeTone
+  tooltip: string
+  ariaLabel: string
+  queueCount: number
+  ratio: number | null
+}
+
+export function selectRunningCrawlerPills(
+  plugins: readonly PluginItem[],
+  anyHunterRunning = false,
+): RunningCrawlerPill[] {
+  if (!Array.isArray(plugins) || plugins.length === 0) {
+    return []
+  }
+  const pills: RunningCrawlerPill[] = []
+  for (const plugin of plugins) {
+    if (!isPluginOrbRunning(plugin, anyHunterRunning)) continue
+    const name = plugin.manifest?.short_name?.trim() || plugin.manifest?.name?.trim() || plugin.id
+    const tone = resolvePluginBadgeTone(plugin)
+    const isHunterDelegated = plugin.id === 'hunter' && Boolean(plugin.manifest?.hide_generic_controls)
+    const ratio = isHunterDelegated ? null : computePluginProgressRatio(plugin)
+    const queueCount = isHunterDelegated ? 0 : getPluginOrbQueueCount(plugin)
+    const users = Number(plugin.status?.users)
+    const completed = Number(plugin.status?.completed_users)
+    const meta =
+      ratio !== null && Number.isFinite(users) && Number.isFinite(completed) && users > 0
+        ? `${Math.min(Math.round(users), Math.max(0, Math.round(completed)))}/${Math.round(users)}`
+        : '运行中'
+    const statusText = isHunterDelegated
+      ? '运行中'
+      : formatPluginOrbStatusText(plugin, true, queueCount)
+
+    const tipParts: string[] = [name, statusText]
+    if (!isHunterDelegated) {
+      const activeTaskLabel = plugin.status?.active_task?.display_label?.trim()
+      const activeTarget = plugin.status?.active_target?.trim()
+      if (activeTaskLabel && !statusText.includes(activeTaskLabel)) {
+        tipParts.push(`当前：${activeTaskLabel}`)
+      } else if (!activeTaskLabel && activeTarget && !statusText.includes(activeTarget)) {
+        tipParts.push(`当前：${activeTarget}`)
+      }
+      if (queueCount > 0) {
+        tipParts.push(`排队 ${queueCount}`)
+      }
+    }
+
+    const queueSuffix = queueCount > 0 ? `，排队 ${queueCount}` : ''
+    pills.push({
+      id: plugin.id,
+      name,
+      meta,
+      tone,
+      tooltip: `${tipParts.join(' · ')}（点击打开控台）`,
+      ariaLabel: `打开${name}控台（${statusText}${queueSuffix}）`,
+      queueCount,
+      ratio,
+    })
+  }
+  return pills
+}
+
 function resolveMetrics(overrides?: Partial<OrbFloatMetrics>): OrbFloatMetrics {
   return {
     ...DEFAULT_ORB_FLOAT_METRICS,

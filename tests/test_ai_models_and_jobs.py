@@ -404,15 +404,16 @@ class TestAiJobManagerB3(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.05)
         self.assertEqual(called_on, [bound_loop])
 
-    async def test_job_manager_refreshes_pacing_mode_when_queued_job_starts(self) -> None:
-        cfg = {"ai_tagging": {"pacing_mode": "balanced"}}
-        seen_pacing: list[str | None] = []
+    async def test_job_manager_forces_balanced_even_when_global_pacing_changes(self) -> None:
+        cfg = {"ai_tagging": {"pacing_mode": "max"}}
+        seen_pacing: list[tuple[str | None, bool | None]] = []
         first_started = asyncio.Event()
         release_first = asyncio.Event()
 
         async def _runner(*, options: TaggingJobOptions, ai_settings: dict | None = None, **kwargs) -> PipelineResult:
             _ = kwargs
-            seen_pacing.append((ai_settings or {}).get("pacing_mode"))
+            s = ai_settings or {}
+            seen_pacing.append((s.get("pacing_mode"), s.get("allow_live_pacing_switch")))
             if options.creator_id == 1:
                 first_started.set()
                 await release_first.wait()
@@ -432,7 +433,7 @@ class TestAiJobManagerB3(unittest.IsolatedAsyncioTestCase):
         release_first.set()
         await jm.wait_job(j1.job_id, timeout=2.0)
         await jm.wait_job(j2.job_id, timeout=2.0)
-        self.assertEqual(seen_pacing, ["balanced", "eco"])
+        self.assertEqual(seen_pacing, [("balanced", False), ("balanced", False)])
 
     async def test_models_switch_fp16_enabled_persistence_ws_and_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -15,7 +15,25 @@ _WORK_FILENAME_RE = re.compile(r"^(.+?)-(\d+)\.([A-Za-z0-9]+)$")
 # 匹配伴随音频文件名 "{work_id}-audio.{mp3|m4a}"
 _AUDIO_FILENAME_RE = re.compile(r"^(.+?)-audio\.(mp3|m4a)$", re.IGNORECASE)
 
-CURRENT_SCHEMA_VERSION = 13
+CURRENT_SCHEMA_VERSION = 16
+GALLERY_SORT_VALUES: tuple[str, ...] = (
+    "published_desc",
+    "crawled_desc",
+    "works_desc",
+    "name_asc",
+)
+
+
+def normalize_gallery_sort_by(value: str | None) -> str:
+    """规范化图库画师排序键；兼容旧值 updated_desc -> crawled_desc，未知值回退 works_desc。"""
+    raw = str(value or "").strip().lower()
+    if raw == "updated_desc":
+        return "crawled_desc"
+    if raw in GALLERY_SORT_VALUES:
+        return raw
+    return "works_desc"
+
+
 _AUTHOR_TAG_NAMESPACES = ("artist", "cosplayer", "group")
 _SHORT_RUN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 

@@ -60,6 +60,39 @@ export function startPluginJob(
   )
 }
 
+export interface PluginActionResponse<T = Record<string, any>> {
+  ok: boolean
+  status?: string
+  data?: T
+  error?: string
+  config_saved?: boolean
+  config?: Record<string, any>
+  plugin?: PluginItem | null
+}
+
+/**
+ * 调用插件通用动作接口（支持可选 payload / config_override，若后端持久化配置会一并返回脱敏后的 plugin/config）。
+ */
+export function runPluginAction<T = Record<string, any>>(
+  pluginId: string,
+  action: string,
+  payload: Record<string, any> = {},
+  options?: {
+    config_override?: Record<string, any>
+    signal?: AbortSignal
+  },
+): Promise<PluginActionResponse<T>> {
+  const body: Record<string, any> = { payload }
+  if (options?.config_override) {
+    body.config_override = options.config_override
+  }
+  return apiPost<PluginActionResponse<T>>(
+    `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`,
+    body,
+    options?.signal,
+  )
+}
+
 /**
  * 协作取消当前运行中的插件通用后台长任务。
  */

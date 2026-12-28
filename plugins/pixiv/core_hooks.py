@@ -495,3 +495,195 @@ def resolve_single_crawl_target(
         "display_label": display_name,
         "target_kind": "creator",
     }
+
+
+def _extract_pixiv_folder_uid(creator_info: dict[str, Any]) -> str:
+    for key in ("external_id", "handle"):
+        uids = normalize_pixiv_uid_list([str(creator_info.get(key) or "").strip()])
+        if uids:
+            return uids[0]
+    return ""
+
+
+def inspect_folder_config_link(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    uid = _extract_pixiv_folder_uid(creator_info)
+    targets = (config or {}).get("targets") if isinstance(config, dict) else {}
+    cur_uids = normalize_pixiv_uid_list((targets or {}).get("artist_uids") or [])
+    if uid and uid in cur_uids:
+        return {"in_target_list": True, "summary": f"画师监控列表 (UID {uid})", "kind": "artist"}
+    return {"in_target_list": False, "summary": "", "kind": "none"}
+
+
+def unlink_folder_from_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    uid = _extract_pixiv_folder_uid(creator_info)
+    targets = (config or {}).get("targets") if isinstance(config, dict) else {}
+    cur_uids = normalize_pixiv_uid_list((targets or {}).get("artist_uids") or [])
+    if not uid or uid not in cur_uids:
+        return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+    new_uids = [u for u in cur_uids if u != uid]
+    return {
+        "changed": True,
+        "config_patch": {"targets": {"artist_uids": new_uids}},
+        "restore_payload": {"kind": "artist", "uid": uid},
+        "summary": f"已从画师监控列表移除 UID {uid}",
+    }
+
+
+def relink_folder_to_config(restore_payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    rp = restore_payload if isinstance(restore_payload, dict) else {}
+    uids = normalize_pixiv_uid_list([str(rp.get("uid") or rp.get("external_id") or "").strip()])
+    if not uids:
+        return {"changed": False, "config_patch": {}, "summary": ""}
+    uid = uids[0]
+    targets = (config or {}).get("targets") if isinstance(config, dict) else {}
+    cur_uids = normalize_pixiv_uid_list((targets or {}).get("artist_uids") or [])
+    if uid in cur_uids:
+        return {"changed": False, "config_patch": {}, "summary": ""}
+    cur_uids.append(uid)
+    return {
+        "changed": True,
+        "config_patch": {"targets": {"artist_uids": cur_uids}},
+        "summary": f"已重新加入画师监控列表 UID {uid}",
+    }
+
+
+def link_folder_to_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """将现存 Pixiv 画师文件夹幂等加入画师监控列表。"""
+    cfg = config if isinstance(config, dict) else {}
+    uid = _extract_pixiv_folder_uid(creator_info)
+    if not uid:
+        return {
+            "ok": False,
+            "changed": False,
+            "already_linked": False,
+            "config_patch": {},
+            "summary": "",
+            "reason": "缺少有效的 Pixiv 画师 UID，无法加入监控列表",
+        }
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    cur_uids = normalize_pixiv_uid_list(targets.get("artist_uids") or [])
+    if uid in cur_uids:
+        return {
+            "ok": True,
+            "changed": False,
+            "already_linked": True,
+            "config_patch": {},
+            "summary": f"已在画师监控列表 (UID {uid})",
+        }
+    relinked = relink_folder_to_config({"kind": "artist", "uid": uid}, cfg)
+    return {
+        "ok": True,
+        "changed": bool(relinked.get("changed")),
+        "already_linked": not bool(relinked.get("changed")),
+        "config_patch": relinked.get("config_patch") or {},
+        "summary": f"已加入画师监控列表 UID {uid}",
+    }
+
+
+async def _sync_following_action(
+    config: dict[str, Any],
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> dict[str, Any]:
+    """拉取当前 Pixiv 账号关注画师（公开+悄悄关注）并与目标列表去重合并。"""
+    from core.plugin_sdk import resolve_plugin_proxy_settings
+    from plugins.pixiv.spider import fetch_following_uids_with_client
+
+    cfg = config if isinstance(config, dict) else {}
+    auth = cfg.get("auth") if isinstance(cfg.get("auth"), dict) else {}
+    cookie_str = str(auth.get("cookies") or "").strip()
+    ck_info = inspect_pixiv_cookies(cookie_str)
+    if not cookie_str or not ck_info.get("has_phpsessid"):
+        return {
+            "ok": False,
+            "error": "请先配置/更新 Pixiv 登录 Cookies（需要包含 PHPSESSID）",
+        }
+    my_uid = str(ck_info.get("uid") or auth.get("uid") or "").strip()
+    if not my_uid:
+        return {
+            "ok": False,
+            "error": "无法从 Pixiv Cookies 中解析账号 UID，请先更新登录 Cookies",
+        }
+
+    proxy, use_system_proxy = resolve_plugin_proxy_settings(cfg)
+    raw_delay = (cfg.get("crawler") or {}).get("api_delay", 0.6)
+    try:
+        api_delay = max(0.05, float(raw_delay))
+    except (TypeError, ValueError):
+        api_delay = 0.6
+
+    meta: dict[str, Any] = {}
+    owns_client = client is None
+    eff_client = client
+    try:
+        if eff_client is None:
+            eff_client = httpx.AsyncClient(
+                **_build_client_kwargs(proxy=proxy, use_system_proxy=use_system_proxy, timeout=20.0)
+            )
+        following_uids = await fetch_following_uids_with_client(
+            my_uid,
+            cookies_str=cookie_str,
+            client=eff_client,
+            api_delay=api_delay,
+            meta_out=meta,
+        )
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"拉取 Pixiv 关注列表失败：{type(exc).__name__}",
+        }
+    finally:
+        if owns_client and eff_client is not None:
+            await eff_client.aclose()
+
+    if meta.get("auth_failed"):
+        return {
+            "ok": False,
+            "error": "Pixiv 登录态已失效，请先配置/更新登录 Cookies",
+        }
+    if not meta.get("had_success") and meta.get("last_error"):
+        return {
+            "ok": False,
+            "error": f"拉取 Pixiv 关注列表失败：{meta['last_error']}",
+        }
+
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    existing = normalize_pixiv_uid_list(targets.get("artist_uids") or [])
+    existing_set = set(existing)
+    merged = list(existing)
+    added_count = 0
+    for fuid in normalize_pixiv_uid_list(following_uids):
+        if fuid == my_uid or fuid in existing_set:
+            continue
+        existing_set.add(fuid)
+        merged.append(fuid)
+        added_count += 1
+
+    if added_count > 0:
+        return {
+            "ok": True,
+            "added_count": added_count,
+            "total_count": len(merged),
+            "summary": f"已同步 {added_count} 个新关注画师至目标列表（共 {len(merged)} 位）",
+            "config_patch": {"targets": {"artist_uids": merged}},
+        }
+    return {
+        "ok": True,
+        "added_count": 0,
+        "total_count": len(merged),
+        "summary": f"关注列表已同步，无新增画师（共 {len(merged)} 位）",
+    }
+
+
+async def run_action(
+    action: str,
+    payload: dict[str, Any] | None = None,
+    config: dict[str, Any] | None = None,
+    ctx: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Pixiv 通用动作分发入口（供 `/api/plugins/pixiv/actions/{action}` 调用）。"""
+    del payload, ctx
+    act = str(action or "").strip()
+    if act == "sync_following":
+        return await _sync_following_action(config if isinstance(config, dict) else {})
+    raise KeyError(f"Pixiv 插件不支持动作: {act}")

@@ -19,6 +19,7 @@ import {
   type SpatialLruQueueBinding,
   type SpatialScrollDirection,
 } from './useSpatialLruQueue.ts'
+import { appendThumbRetryParam, MAX_DELTA_PREFETCH_COUNT } from './useSpatialThumbRetry.ts'
 
 export interface UseRailFastScrollBridgeOptions {
   scrollLeft: Ref<number>
@@ -33,6 +34,8 @@ export interface UseRailFastScrollBridgeOptions {
   lruQueue: SpatialLruQueueBinding
   fastScrollConfig?: Partial<FastScrollConfig>
   isThumbFailed?: (cacheKey: string) => boolean
+  getThumbRetryToken?: (cacheKey: string) => number
+  onThumbRetryCooldown?: (cacheKey: string) => boolean
   onThumbLoadFailed?: (cacheKey: string) => void
   onThumbLoadSuccess?: (cacheKey: string) => void
   onNeedMoreForIndex?: (targetIndex: number) => void
@@ -55,6 +58,8 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     lruQueue,
     fastScrollConfig,
     isThumbFailed,
+    getThumbRetryToken,
+    onThumbRetryCooldown,
     onThumbLoadFailed,
     onThumbLoadSuccess,
     onNeedMoreForIndex,
@@ -69,13 +74,26 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
   const tracker = createFastScrollTracker(fastScrollConfig)
 
   let settleTimer: ReturnType<typeof setTimeout> | null = null
+  let fastExitTimer: ReturnType<typeof setTimeout> | null = null
   let activeScrollSource: SpatialScrollSource = 'scroll'
+
+  function nowMs(): number {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now()
+  }
+
+  function clearFastExitTimer(): void {
+    if (fastExitTimer !== null) {
+      clearTimeout(fastExitTimer)
+      fastExitTimer = null
+    }
+  }
 
   function clearSettleTimer(): void {
     if (settleTimer !== null) {
       clearTimeout(settleTimer)
       settleTimer = null
     }
+    clearFastExitTimer()
   }
 
   function effectiveDirection(): SpatialScrollDirection {
@@ -88,12 +106,38 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     return { key: url ? buildSpatialLruKey(card.item, url) : card.key, url }
   }
 
+  function getCurrentViewportKeySet(): ReadonlySet<string> {
+    const part = partitionDirectionalCards({
+      layout: layout.value,
+      scrollLeft: scrollLeft.value,
+      viewportWidth: viewportWidth.value,
+      direction: effectiveDirection(),
+      isFastScrolling: true,
+      config: fastScrollConfig,
+    })
+    const keys = new Set<string>()
+    for (let i = 0; i < part.viewportCards.length; i++) {
+      keys.add(resolveCardKeyAndUrl(part.viewportCards[i]).key)
+    }
+    return keys
+  }
+
+  function cancelScopeForFastScroll(): void {
+    if (tracker.getSnapshot().timelineScrubbing) {
+      lruQueue.cancelCurrentScope()
+      return
+    }
+    // 非标尺快滚仅中止离开当前视口的路过请求，避免反复打断当前画面已开始拉取的缩略图
+    lruQueue.cancelCurrentScope(getCurrentViewportKeySet())
+  }
+
   function setFastScrolling(active: boolean): void {
     const flag = Boolean(active)
     isFastScrolling.value = flag
+    if (!flag) clearFastExitTimer()
     if (lruQueue.scopeId) {
-      // 共享池模式下仅中止本作用域在途/排队任务，避免污染其他舞台的 fastScrolling 标志
-      if (flag) lruQueue.cancelCurrentScope()
+      // 共享池模式下仅中止本作用域过期在途/排队任务，避免污染其他舞台的 fastScrolling 标志
+      if (flag) cancelScopeForFastScroll()
       else if (!paused?.value) syncViewportQueue()
       return
     }
@@ -108,14 +152,15 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     directionRank: number,
   ): boolean {
     if (!url || lruQueue.has(key) || lruQueue.isInFlight(key)) return false
-    if (isThumbFailed?.(key)) return false
+    if (isThumbFailed?.(key) && !onThumbRetryCooldown?.(key)) return false
+    const fetchUrl = getThumbRetryToken ? appendThumbRetryParam(url, getThumbRetryToken(key)) : url
     void lruQueue
       .enqueue({
         key,
         scopeId: lruQueue.scopeId,
         priority,
         directionRank,
-        run: (signal) => lruQueue.fetchThumb(url, signal, priority),
+        run: (signal) => lruQueue.fetchThumb(fetchUrl, signal, priority),
       })
       .then((res) => {
         if (res.status === 'failed' || res.status === 'timeout') {
@@ -159,6 +204,25 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     }
   }
 
+  /** 有界低优先级预热新入库/刚落盘卡片，绝不抢占前台视口最高优先级 */
+  function prefetchNewCards(
+    cards: ReadonlyArray<SpatialRailCard>,
+    maxCount = MAX_DELTA_PREFETCH_COUNT,
+  ): number {
+    if (!resolveThumbUrl || paused?.value || cards.length === 0) return 0
+    if (isFastScrolling.value || tracker.getSnapshot().timelineScrubbing) return 0
+    const limit = Math.max(0, Math.min(32, Math.floor(maxCount)))
+    let enqueued = 0
+    for (let i = 0; i < cards.length && enqueued < limit; i++) {
+      const { key, url } = resolveCardKeyAndUrl(cards[i])
+      if (enqueueCardThumb(key, url, SPATIAL_PRIORITY.BACKGROUND, i)) {
+        enqueued += 1
+      }
+    }
+    if (enqueued > 0) lruQueue.drain()
+    return enqueued
+  }
+
   function buildCacheKeyLists(
     viewportCards: ReadonlyArray<SpatialRailCard>,
     bufferCards: ReadonlyArray<RankedBufferCard>,
@@ -189,11 +253,15 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     const { vpKeys, bufKeys } = buildCacheKeyLists(part.viewportCards, part.bufferCards)
     if (scrubbingOrFast) {
       lruQueue.updateViewport(vpKeys, [], dir)
-      if (lruQueue.scopeId) lruQueue.cancelCurrentScope()
+      if (lruQueue.scopeId) {
+        if (tracker.getSnapshot().timelineScrubbing) lruQueue.cancelCurrentScope()
+        else lruQueue.cancelCurrentScope(new Set(vpKeys))
+      }
       return
     }
-    lruQueue.updateViewport(vpKeys, bufKeys, dir)
+    // 先将当前视口任务入队再触发 updateViewport，确保腾出的并发槽不会先被排队中的 NEAR 抢走
     enqueueViewportCards(part.viewportCards, scrollLeft.value, viewportWidth.value)
+    lruQueue.updateViewport(vpKeys, bufKeys, dir)
     enqueueDirectionalBufferCards(part.bufferCards)
   }
 
@@ -235,9 +303,11 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
       config: fastScrollConfig,
     })
     const { vpKeys, bufKeys } = buildCacheKeyLists(part.viewportCards, part.bufferCards)
-    const cancelled = lruQueue.flushLanding(vpKeys, bufKeys, landing.direction)
     if (!paused?.value) {
       enqueueViewportCards(part.viewportCards, landing.scrollLeft, viewportWidth.value)
+    }
+    const cancelled = lruQueue.flushLanding(vpKeys, bufKeys, landing.direction)
+    if (!paused?.value) {
       enqueueDirectionalBufferCards(part.bufferCards)
       lruQueue.drain()
     }
@@ -336,7 +406,6 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
 
     const mergedViewportCards = extraCards.length > 0 ? [...part.viewportCards, ...extraCards] : part.viewportCards
     const { vpKeys, bufKeys } = buildCacheKeyLists(mergedViewportCards, part.bufferCards)
-    lruQueue.updateViewport(vpKeys, bufKeys, dir)
 
     const centerX = currentLeft + viewportWidth.value * 0.5
     const ranked = mergedViewportCards
@@ -353,13 +422,42 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
       }
     }
 
+    lruQueue.updateViewport(vpKeys, bufKeys, dir)
     enqueueDirectionalBufferCards(part.bufferCards)
     lruQueue.drain()
     return healedCount
   }
 
+  function scheduleFastExitCheck(): void {
+    clearFastExitTimer()
+    const snap = tracker.getSnapshot()
+    if (!snap.fastScrolling || snap.timelineScrubbing) return
+    fastExitTimer = setTimeout(() => {
+      fastExitTimer = null
+      const res = tracker.tryExitFastScrolling(nowMs())
+      if (res.exitedFast) {
+        setFastScrolling(false)
+      } else if (res.snapshot.fastScrolling && !res.snapshot.timelineScrubbing) {
+        scheduleFastExitCheck()
+      }
+    }, tracker.config.fastExitHoldMs)
+  }
+
+  function handleTrackerUpdate(res: ReturnType<typeof tracker.recordScroll>): void {
+    scrollDirection.value = res.snapshot.direction
+    lastScrollDirection.value = res.snapshot.lastDirection
+    if (res.enteredFast) {
+      setFastScrolling(true)
+      scheduleFastExitCheck()
+    } else if (res.exitedFast) {
+      setFastScrolling(false)
+    } else if (res.snapshot.fastScrolling && !res.snapshot.timelineScrubbing) {
+      scheduleFastExitCheck()
+    }
+  }
+
   function scheduleSettleLanding(): void {
-    clearSettleTimer()
+    if (settleTimer !== null) clearTimeout(settleTimer)
     settleTimer = setTimeout(() => {
       settleTimer = null
       const snap = tracker.getSnapshot()
@@ -368,14 +466,12 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     }, tracker.config.settleDelayMs)
   }
 
-  function recordScrollEvent(nextLeft: number, nowMs: number) {
-    const res = tracker.recordScroll(nextLeft, nowMs, {
+  function recordScrollEvent(nextLeft: number, nowMsVal: number) {
+    const res = tracker.recordScroll(nextLeft, nowMsVal, {
       viewportWidth: viewportWidth.value,
       source: activeScrollSource,
     })
-    scrollDirection.value = res.snapshot.direction
-    lastScrollDirection.value = res.snapshot.lastDirection
-    if (res.enteredFast) setFastScrolling(true)
+    handleTrackerUpdate(res)
     if (!res.snapshot.timelineScrubbing) scheduleSettleLanding()
     checkNeedMore(res.snapshot.lastDirection, false)
     return res
@@ -438,9 +534,7 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
       viewportWidth: viewportWidth.value,
       source: 'drag',
     })
-    scrollDirection.value = res.snapshot.direction
-    lastScrollDirection.value = res.snapshot.lastDirection
-    if (res.enteredFast) setFastScrolling(true)
+    handleTrackerUpdate(res)
   }
 
   function notifyDragEnd(_vel: number, willCoast: boolean, endLeft: number): void {
@@ -489,6 +583,7 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     handlePause,
     handleResume,
     healViewportCards,
+    prefetchNewCards,
     setFastScrolling,
     setTimelineScrubbing,
     recordScrollEvent,

@@ -57,7 +57,12 @@ class TestGenCodeMapRealRepo(unittest.TestCase):
 
     def test_ui_wiring_handles_arrow_fn_and_paired_slots(self) -> None:
         md = gen_code_map.generate_ui_wiring(Path(PROJECT_ROOT))
-        self.assertIn("Tracked components: **5** | Mounts: **11**", md)
+        m_header = re.search(r"Tracked components: \*\*5\*\* \| Mounts: \*\*(\d+)\*\*", md)
+        self.assertIsNotNone(m_header, f"unexpected ui_wiring header:\n{md[:240]}")
+        mount_count = int(m_header.group(1))
+        table_rows = [line for line in md.splitlines() if line.startswith("| `")]
+        self.assertGreaterEqual(mount_count, 11)
+        self.assertEqual(mount_count, len(table_rows))
 
         # WorkFolderHeader 包含 `@select-creator="(cid, src) => ..."`，不得在 `=>` 处截断后续事件
         wfh_line = next(line for line in md.splitlines() if line.startswith("| `WorkFolderHeader` |"))
@@ -65,13 +70,16 @@ class TestGenCodeMapRealRepo(unittest.TestCase):
         self.assertIn("`@search-tag`", wfh_line)
         self.assertIn("`@update:target-row-height`", wfh_line)
 
-        # TrashView 的 JustifiedGrid 为双标签且带具名插槽
-        trash_line = next(
-            line for line in md.splitlines() if "ui/src/components/TrashView.vue:" in line
+        # TrashView 的 JustifiedGrid 含双标签且带具名插槽的挂载行
+        trash_lines = [line for line in md.splitlines() if "ui/src/components/TrashView.vue:" in line]
+        self.assertTrue(trash_lines)
+        self.assertTrue(
+            any(
+                "`paired`" in line and "`#cell-top-left`" in line and "`disable-context-menu`" in line
+                for line in trash_lines
+            ),
+            f"paired TrashView JustifiedGrid row not found in: {trash_lines}",
         )
-        self.assertIn("`paired`", trash_line)
-        self.assertIn("`#cell-top-left`", trash_line)
-        self.assertIn("`disable-context-menu`", trash_line)
 
     def test_file_index_covers_real_repo_without_missing_roles_or_runtime_dirs(self) -> None:
         md = gen_code_map.generate_file_index(Path(PROJECT_ROOT))
@@ -88,9 +96,15 @@ class TestGenCodeMapRealRepo(unittest.TestCase):
         ):
             self.assertIn(expected_file, md)
 
-        # 运行期与构建产物目录不得进入源码索引
+        # 运行期与构建产物目录不得进入源码索引（仅检查 File 列，避免误伤职责摘要中的路径示例）
+        indexed_paths = [
+            line.split("`", 2)[1]
+            for line in md.splitlines()
+            if line.startswith("| `")
+        ]
         for forbidden in ("webview2_data/", "ui/dist/", "__pycache__/", "plugins/douyin/data/"):
-            self.assertNotIn(forbidden, md)
+            hits = [p for p in indexed_paths if forbidden in p]
+            self.assertEqual(hits, [], f"forbidden runtime path indexed: {hits}")
 
         # 冗余尾缀路径 (app_host.py) 已被清洗
         app_host_line = next(line for line in md.splitlines() if line.startswith("| `app_host.py` |"))
@@ -305,6 +319,59 @@ class TestGenCodeMapFaultInjection(unittest.TestCase):
             (root / "tools" / "file_roles_legacy.json").write_text("{broken json", encoding="utf-8")
             md_degraded = gen_code_map.generate_file_index(root)
             self.assertIn("| `ui/src/legacy_only.ts` | 1 | - |", md_degraded)
+
+    def test_file_index_long_role_and_newline_stripping(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "core").mkdir(parents=True)
+            (root / "ui" / "src").mkdir(parents=True)
+
+            # 1) 60 字单行摘要（>30 且 ≤120）应完整保留无截断
+            role_60 = "负责异步下载队列调度与重试退避控制并向前端推送实时进度状态以确保大库并发场景下稳定不阻塞"
+            self.assertGreater(len(role_60), 30)
+            self.assertLessEqual(len(role_60), 120)
+            (root / "core" / "long_ok.py").write_text(
+                f'"""{role_60}。"""\npass\n',
+                encoding="utf-8",
+            )
+
+            # 2) 超 120 字摘要应干净截断为省略号
+            role_over = "超长模块说明" * 25
+            (root / "core" / "too_long.py").write_text(
+                f'"""{role_over}。"""\npass\n',
+                encoding="utf-8",
+            )
+
+            # 3) 多行折行首段 + 空行后续段落（含 \r\n 与 \u2028）：仅合并首段且去除全部换行符
+            (root / "core" / "wrapped.py").write_text(
+                '"""第一行中文职责说明\r\n第二行补充说明\u2028末尾关键字\n\n用法：\n- 不应出现的正文\n"""\npass\n',
+                encoding="utf-8",
+                newline="",
+            )
+
+            # 4) Vue 多行 <!-- @role: ... --> 注释也应提取并压成单行
+            (root / "ui" / "src" / "MultiRole.vue").write_text(
+                "<!-- @role: 沉浸式画廊卡片\n与批量选择操作栏组件 -->\n<template><div /></template>\n",
+                encoding="utf-8",
+            )
+
+            md = gen_code_map.generate_file_index(root)
+            rows = [line for line in md.splitlines() if line.startswith("| `")]
+            self.assertEqual(len(rows), 4)
+            self.assertIn(f"| `core/long_ok.py` | 2 | {role_60} |", md)
+
+            too_long_row = next(r for r in rows if r.startswith("| `core/too_long.py` |"))
+            self.assertTrue(too_long_row.endswith("… |"))
+
+            wrapped_row = next(r for r in rows if r.startswith("| `core/wrapped.py` |"))
+            self.assertIn("第一行中文职责说明第二行补充说明", wrapped_row)
+            self.assertIn("末尾关键字", wrapped_row)
+            self.assertNotIn("不应出现的正文", wrapped_row)
+            for ch in ("\r", "\n", "\u2028", "\u2029"):
+                self.assertNotIn(ch, wrapped_row)
+
+            vue_row = next(r for r in rows if r.startswith("| `ui/src/MultiRole.vue` |"))
+            self.assertIn("沉浸式画廊卡片与批量选择操作栏组件", vue_row)
 
     def test_contracts_toc_ignores_fenced_headings_and_handles_missing_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -99,6 +99,8 @@ class _CreatorIngestMixin:
                 cid = int(cur.lastrowid)
             else:
                 cid = int(row["id"])
+                if int(row["trashed_at"] or 0) > 0:
+                    return cid
                 old_folder = (row["folder_rel_path"] or "").replace("\\", "/").strip("/")
                 new_folder = folder_rel_path or old_folder
                 # 若本地画师文件夹因改名或 EHentai 收藏夹迁移发生重命名，同步迁移数据库内所有相对路径！

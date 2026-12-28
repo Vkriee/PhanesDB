@@ -43,9 +43,9 @@ const DetailView = defineAsyncComponent(() => import('./components/DetailView.vu
 const GalleryView = defineAsyncComponent(() => import('./components/GalleryView.vue'))
 const TrashView = defineAsyncComponent(() => import('./components/TrashView.vue'))
 const WorkFolderView = defineAsyncComponent(() => import('./components/WorkFolderView.vue'))
+const AiFailedWorksView = defineAsyncComponent(() => import('./components/AiFailedWorksView.vue'))
 const WorksStreamView = defineAsyncComponent(() => import('./components/WorksStreamView.vue'))
-const CatsWorkspaceView = defineAsyncComponent(() => import('./components/CatsWorkspaceView.vue'))
-const CatsGlobalConfigView = defineAsyncComponent(() => import('./components/CatsGlobalConfigView.vue'))
+const CatsWorkspaceView = defineAsyncComponent(() => import('./components/CatsWorkspaceView.vue')); const CatsGlobalConfigView = defineAsyncComponent(() => import('./components/CatsGlobalConfigView.vue'))
 const HunterSessionView = defineAsyncComponent(() => import('./components/HunterSessionView.vue'))
 const SettingsView = defineAsyncComponent(() => import('./components/SettingsView.vue'))
 
@@ -164,14 +164,13 @@ const actions = useWorkActions({
   settings,
   plugins,
   summary,
-  cacheStats,
   scanning,
   detailContext,
   galleryCache,
   updateStatus,
   navHistory: navHist.navHistory,
   navCursor: navHist.navCursor,
-  pushNavSnapshot: navHist.pushNavSnapshot,
+  pushNavSnapshot: navHist.pushNavSnapshot, replaceCurrentNavSnapshot: navHist.replaceCurrentNavSnapshot,
   onOpenWorkFolder: (wid, src, cid) => navApi.onOpenWorkFolder(wid, src, cid),
   onOpenWorkSeries: (sid, wid, src, cid) => navApi.onOpenWorkSeries(sid, wid, src, cid),
   onLeaveWorkFolder: () => navApi.onLeaveWorkFolder(),
@@ -330,7 +329,11 @@ watch(
 
 function refreshSettingsOnDemand() {
   api.overviewCacheStats().then((ov) => { if (ov?.cache_stats) cacheStats.value = ov.cache_stats }).catch(() => {})
-  api.getSettings().then((latest) => { if (latest?.preferences) Object.assign(settings.value.preferences, latest.preferences) }).catch(() => {})
+  api.getSettings().then((latest) => {
+    if (!latest?.preferences) return
+    const localLayout = ready.value ? settings.value.preferences.ui_layout : undefined
+    settings.value.preferences = { ...settings.value.preferences, ...latest.preferences, ...(localLayout ? { ui_layout: localLayout } : {}) }
+  }).catch(() => {})
 }
 
 watch([ready, isSpatialLayout], ([isReady, spatial]) => {
@@ -338,7 +341,7 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
   postHostMessage(spatial ? 'lock_maximized:1' : 'lock_maximized:0')
   if (spatial) {
     aiSearch.aiMode.value = true
-    if (!['favorites', 'search', 'artist', 'work_folder'].includes(ui.value.active_view)) {
+    if (!['favorites', 'search', 'artist', 'work_folder', 'ai_failed'].includes(ui.value.active_view)) {
       ui.value.active_view = 'favorites'
       navHist.replaceCurrentNavSnapshot()
     }
@@ -366,7 +369,7 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
       :stream-scroll-key="shell.streamScrollKey(activeSearchTab)" :scroll-positions="shell.scrollPositions.value" :favorite-sync="actions.favoriteSync.value"
       :hunter-sessions="hunter.hunterSessions.value" :active-hunter-session-id="ui.active_hunter_session_id ?? null"
       :latest-hunt-chat-delta="hunter.latestHuntChatDelta.value" :latest-hunt-candidate="hunter.latestHuntCandidate.value" :auto-focus-hunter-session-id="hunter.autoFocusHunterSessionId.value"
-      @go-back="navHist.navigateHistoryBack" @go-forward="navHist.navigateHistoryForward" @select-favorites="navApi.onSelectFavorites" @select-creator="navApi.onSelectCreator"
+      @go-back="navHist.navigateHistoryBack" @go-forward="navHist.navigateHistoryForward" @select-favorites="navApi.onSelectFavorites" @select-creator="navApi.onSelectCreator" @open-failed-works-folder="navApi.onOpenAiFailedFolder"
       @select-chapter="navApi.onSelectWorkChapter" @back-from-work-folder="navApi.onBackFromWorkFolder" @leave-work-folder="navApi.onLeaveWorkFolder" @new-window="navApi.onOpenNewWindow"
       @submit-search="onTopbarSubmitSearch" @search-author="onTopbarSearchAuthor" @clear-search="onTopbarClearSearch" @toggle-ai-mode="aiSearch.toggleAiMode" @update-search-tab="navApi.onUpdateSearchTab"
       @remove-ai-group="aiSearch.removeAiGroup" @search-tag="onDirectSearchTag" @update:stream-sort-by="shell.onUpdateStreamSortBy" @update:stream-media-type="shell.onUpdateStreamMediaType" @open-work-in-list="actions.onOpenWorkInList"
@@ -374,13 +377,13 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
       @update:artist-sort-by="ui.artist_sort_by = $event; shell.schedulePersistUiState()" @update:artist-media-type="ui.artist_media_type = $event; shell.schedulePersistUiState()"
       @update:work-folder-sort-by="ui.work_folder_sort_by = $event; shell.schedulePersistUiState()" @update:target-row-height="shell.onUpdateRowHeight"
       @update:detail-zoom="detailZoom = $event" @toggle-strip="onToggleDetailStrip" @switch-chapter="onDetailSwitchChapter"
-      @close-detail="actions.onCloseDetail" @change-detail-index="actions.onChangeDetailIndex" @change-detail-media-index="actions.onChangeDetailMediaIndex"
+      @close-detail="actions.onCloseDetail" @suspend-detail-silent="actions.suspendDetailSilent" @restore-detail-silent="actions.restoreDetailSilent" @change-detail-index="actions.onChangeDetailIndex" @change-detail-media-index="actions.onChangeDetailMediaIndex"
       @restore-trash-items="actions.onRestoreTrashItems" @request-purge-trash-items="actions.onRequestPurgeTrashItems" @request-empty-trash="actions.onRequestEmptyTrash"
       @plugin-updated="navApi.onPluginUpdated" @refresh-plugins="navApi.refreshPluginsList" @reorder-plugins="shell.onReorderCatsPlugins" @update:cdp-hub-status="cdpHubStatus = $event"
       @select-hunter-session="hunter.onSelectHunterSession" @create-hunter-session="hunter.onCreateHunterSession" @delete-hunter-session="hunter.onDeleteHunterSession"
       @hunter-session-updated="hunter.onHuntSessionUpdated($event)" @hunter-input-focused="hunter.autoFocusHunterSessionId.value = null" @load-hunter-sessions="hunter.loadHunterSessions"
-      @update-pref="shell.onUpdatePref" @update-wallpaper="shell.onUpdateWallpaper" @update-plugins-global="shell.onUpdatePluginsGlobal" @refresh-settings-data="refreshSettingsOnDemand"
-      @trigger-scan="actions.onTriggerScan" @clear-cache="actions.onClearCache" @check-update="actions.onCheckUpdate" @apply-update="actions.onRequestApplyUpdate"
+      @update-pref="shell.onUpdatePref" @update-gallery-prefs="shell.onUpdateGalleryPrefs" @update-wallpaper="shell.onUpdateWallpaper" @update-plugins-global="shell.onUpdatePluginsGlobal" @refresh-settings-data="refreshSettingsOnDemand"
+      @trigger-scan="actions.onTriggerScan" @check-update="actions.onCheckUpdate" @apply-update="actions.onRequestApplyUpdate"
       @reset-settings="onResetAllSettings" @notify="(msg, action) => shell.showToast(msg, action)"
     />
     <!-- 兼容分支：Classic 经典工作台（Fluent 风格，非当前主线 UI） -->
@@ -564,11 +567,9 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
               @select-chapter="navApi.onSelectWorkChapter"
               @go-back="navApi.onBackFromWorkFolder"
               @not-found="navApi.onLeaveWorkFolder"
-              @select-creator="navApi.onSelectCreator"
-              @open-work-in-list="actions.onOpenWorkInList"
-              @search-tag="onDirectSearchTag"
-              @scroll-position-change="(top, key) => shell.saveScrollPos(key || shell.workFolderScrollKey(activeWorkSeriesId), top)"
+              @select-creator="navApi.onSelectCreator" @open-work-in-list="actions.onOpenWorkInList" @search-tag="onDirectSearchTag" @scroll-position-change="(top, key) => shell.saveScrollPos(key || shell.workFolderScrollKey(activeWorkSeriesId), top)"
             />
+            <AiFailedWorksView v-else-if="ui.active_view === 'ai_failed'" key="view-ai-failed" :target-row-height="prefs.justified_target_row_height" :enable-tooltips="prefs.enable_animations_and_tooltips" :refresh-tick="refreshTick" :initial-scroll-top="shell.scrollPositions.value['ai_failed'] || 0" :paused="Boolean(detailContext)" :favorite-sync="actions.favoriteSync.value" @go-back="navApi.onBackFromWorkFolder" @open-work-in-list="actions.onOpenWorkInList" @scroll-position-change="(top, key) => shell.saveScrollPos(key || 'ai_failed', top)" />
 
             <CatsGlobalConfigView
               v-else-if="ui.active_view === 'cats_global'"
@@ -627,9 +628,10 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
               :applying-update="actions.applyingUpdate.value"
               @update-pref="shell.onUpdatePref"
               @trigger-scan="actions.onTriggerScan"
-              @clear-cache="actions.onClearCache"
               @check-update="actions.onCheckUpdate"
               @apply-update="actions.onRequestApplyUpdate"
+              @select-creator="navApi.onSelectCreator"
+              @open-failed-works-folder="navApi.onOpenAiFailedFolder"
               @reset-settings="onResetAllSettings"
               @notify="shell.showToast"
             />

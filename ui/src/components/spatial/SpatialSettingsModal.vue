@@ -62,9 +62,9 @@ const emit = defineEmits<{
   (e: 'pluginUpdated', plugin: PluginItem): void
   (e: 'refreshPlugins'): void
   (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'openFailedWorksFolder'): void
   (e: 'openControlModal', pluginId: string): void
   (e: 'triggerScan'): void
-  (e: 'clearCache'): void
   (e: 'checkUpdate'): void
   (e: 'applyUpdate'): void
   (e: 'resetSettings'): void
@@ -302,6 +302,7 @@ watch(
             <SettingsWallpaperPane
               v-else-if="activeSection === 'wallpaper'"
               :wallpaper="resolvedWallpaper"
+              :is-light-theme="themeApi.computedTheme.value.effectiveMode === 'light'"
               @update-wallpaper="(patch) => emit('updateWallpaper', patch)"
               @notify="(msg) => emit('notify', msg)"
             />
@@ -335,6 +336,7 @@ watch(
 
             <AiTaggingSettingsCard
               v-else-if="activeSection === 'ai_tagging'"
+              @open-failed-works-folder="emit('openFailedWorksFolder')"
               @notify="(msg) => emit('notify', msg)"
             />
 
@@ -389,7 +391,6 @@ watch(
                 :scanning="scanning"
                 hide-update
                 @trigger-scan="emit('triggerScan')"
-                @clear-cache="emit('clearCache')"
                 @request-reset="showResetConfirm = true"
               />
             </div>
@@ -522,7 +523,7 @@ watch(
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: 16px; padding: 20px 24px 16px; flex-shrink: 0;
 }
-:global(:root[data-info-mode="compact"]) .ssm-header { align-items: center; padding: 18px 24px 14px; }
+:root[data-info-mode="compact"] .ssm-header { align-items: center; padding: 18px 24px 14px; }
 .ssm-header-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ssm-title { font-size: calc(22px * var(--font-scale)); font-weight: 700; color: var(--text-primary); line-height: 1.25; }
 .ssm-subtitle { font-size: calc(12.5px * var(--font-scale)); color: var(--text-muted); line-height: 1.4; }

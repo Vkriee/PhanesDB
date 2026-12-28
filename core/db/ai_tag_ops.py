@@ -94,24 +94,28 @@ def _upsert_media_state_row(conn: sqlite3.Connection, item: dict[str, Any], ex: 
     wd_updating = "wd_done" in item and item["wd_done"] is not None and bool(item["wd_done"])
     if wd_updating:
         wd_prec = "fp16" if str(item.get("wd_precision") or "").strip().lower() == "fp16" else "fp32"
+        wd_err, wd_err_at = "", 0
     else:
         wd_prec = str(ex["wd_precision"] or "") if ex is not None else ""
+        wd_err = str(ex["wd_error"] or "") if (ex is not None and "wd_error" in ex.keys()) else ""
+        wd_err_at = int(ex["wd_error_at"] or 0) if (ex is not None and "wd_error_at" in ex.keys()) else 0
 
     conn.execute(
         "INSERT INTO media_ai_state "
         "(media_id, work_id, wd_done, wd_model, wd_precision, wd14_rating_json, "
-        "face_done, face_model, rating_level, rating_scores_json, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "face_done, face_model, rating_level, rating_scores_json, wd_error, wd_error_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(media_id) DO UPDATE SET "
         "work_id=excluded.work_id, wd_done=excluded.wd_done, wd_model=excluded.wd_model, "
         "wd_precision=excluded.wd_precision, wd14_rating_json=excluded.wd14_rating_json, "
         "face_done=excluded.face_done, face_model=excluded.face_model, "
-        "rating_level=excluded.rating_level, rating_scores_json=excluded.rating_scores_json, updated_at=excluded.updated_at",
+        "rating_level=excluded.rating_level, rating_scores_json=excluded.rating_scores_json, "
+        "wd_error=excluded.wd_error, wd_error_at=excluded.wd_error_at, updated_at=excluded.updated_at",
         (
             int(item["media_id"]), int(item["work_id"]), _int_f("wd_done"), _str_f("wd_model"), wd_prec,
             _json_f("wd14_rating_json", "wd14_rating"),
             _int_f("face_done"), _str_f("face_model"), _str_f("rating_level").lower(),
-            _json_f("rating_scores_json", "rating_scores"), ts,
+            _json_f("rating_scores_json", "rating_scores"), wd_err, wd_err_at, ts,
         ),
     )
 

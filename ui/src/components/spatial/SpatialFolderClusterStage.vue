@@ -1,6 +1,6 @@
 <!-- @role: 沉浸空间“图库”主舞台（文件夹聚簇有机留白布局、视口虚拟化与点击进夹） -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { formatNumber, thumbUrl } from '../../api'
 import { addLocalFolder, pickLocalFolder } from '../../api/localFolders'
 import { captureElementRect, type FolderExpandRect } from '../../composables/spatial/folderExpandTransition'
@@ -11,10 +11,13 @@ import {
   normalizeFolderClusterZoom,
   type PlacedFolderCluster,
 } from '../../composables/spatial/folderClusterLayoutCore'
+import { CLUSTER_GALLERY_SORT_OPTIONS, GALLERY_PREFS_BRIDGE_KEY } from '../../composables/spatial/folderClusterGalleryHelpers'
 import { useFolderClusterGallery, type ClusterGallerySortBy } from '../../composables/spatial/useFolderClusterGallery'
 import { useVerticalDragScroll } from '../../composables/spatial/useVerticalDragScroll'
 import { buildFolderClusterRulerMarkers } from '../../composables/spatial/verticalRulerCore'
 import { ESCAPE_PRIORITY, useEscapeHandler } from '../../composables/useEscapeStack'
+import { openFolderContextMenu } from '../../composables/useFolderDelete'
+import { useThumbImgRetry } from '../../composables/useThumbImgRetry'
 import { useWorkActionBus } from '../../composables/workActionBus'
 import { ICONS } from '../../icons'
 import type { CreatorItem, PluginItem } from '../../types'
@@ -38,24 +41,33 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
+const CLUSTER_BODY_PAD_RIGHT_PX = 78
+
 const stageEl = ref<HTMLElement | null>(null)
 const scrollEl = ref<HTMLElement | null>(null)
-const containerWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
+const containerWidth = ref(
+  typeof window !== 'undefined' ? Math.max(320, window.innerWidth - CLUSTER_BODY_PAD_RIGHT_PX) : 1280,
+)
 const viewportHeight = ref(typeof window !== 'undefined' ? Math.max(480, window.innerHeight - 180) : 760)
-const failedThumbs = ref<Set<string>>(new Set())
+const thumbRetry = useThumbImgRetry()
 const liveZoom = ref(normalizeFolderClusterZoom(props.zoom))
 
 let resizeObserver: ResizeObserver | null = null
 let scrollRaf: number | null = null
+let restoreVerifyRaf: number | null = null
+let restoreVerifyGen = 0
 let pendingRestoreScrollTop: number | null = null
 let pendingZoomScrollTop: number | null = null
 let zoomScrollGen = 0
 let lastEmittedZoom = liveZoom.value
 
+const galleryPrefsBridge = inject(GALLERY_PREFS_BRIDGE_KEY, null)
 const {
   selectedSource, sortBy, items, total, loading, loadingMore, errorMessage,
-  hasMore, scrollTop, siteTabs, totalAcrossSites, layout, visibleClusters,
-  ensureInitialLoaded, loadMoreIfNeeded, setSource, setSortBy, reload,
+  hasMore, scrollTop, isRestoringScroll, thumbBustVersion, getClusterThumbVersion, siteTabs, totalAcrossSites, layout, visibleClusters,
+  ensureInitialLoaded, loadMoreIfNeeded, beginScrollRestore, finishScrollRestore,
+  cancelScrollRestore, hasExhaustedRestorePages, requestRestoreMorePages,
+  setSource, setSortBy, reload,
 } = useFolderClusterGallery({
   plugins: toRef(props, 'plugins'),
   creatorsTree: toRef(props, 'creatorsTree'),
@@ -64,13 +76,8 @@ const {
   viewportHeight,
   zoom: liveZoom,
   paused: toRef(props, 'paused'),
+  initialSource: galleryPrefsBridge?.source, initialSortBy: galleryPrefsBridge?.sortBy, onPersistPrefs: galleryPrefsBridge?.updatePrefs,
 })
-
-const SORT_OPTIONS: ReadonlyArray<{ id: ClusterGallerySortBy; label: string }> = [
-  { id: 'works_desc', label: '作品数' },
-  { id: 'updated_desc', label: '最近更新' },
-  { id: 'name_asc', label: '名称' },
-]
 
 const CLUSTER_DRAG_IGNORE_SELECTOR = [
   'button',
@@ -123,15 +130,12 @@ const dragScroll = useVerticalDragScroll({
 })
 
 function thumbFailKey(source: string, id: number | string): string { return `${source}:${id}` }
-
-function onThumbError(source: string, id: number | string): void {
-  const key = thumbFailKey(source, id)
-  if (!failedThumbs.value.has(key)) {
-    const next = new Set(failedThumbs.value)
-    next.add(key)
-    failedThumbs.value = next
-  }
+function thumbTileSrc(source: string, id: number | string, clusterKey: string): string {
+  const cb = getClusterThumbVersion(clusterKey)
+  const base = thumbUrl(Number(id), 0, 360, source)
+  return thumbRetry.appendRetryParam(cb > 0 ? `${base}&cb=${cb}` : base, thumbFailKey(source, id))
 }
+watch(thumbBustVersion, () => thumbRetry.clearAll())
 
 function clusterTooltip(cluster: PlacedFolderCluster): string {
   const base = cluster.rawName || cluster.label
@@ -145,10 +149,31 @@ function onSelectCluster(cluster: PlacedFolderCluster, ev: Event): void {
   emit('selectCreator', cluster.creatorId, cluster.source, captureElementRect(mediaEl))
 }
 
+function cancelPendingRestore(syncScrollTop?: number): void {
+  restoreVerifyGen += 1
+  if (restoreVerifyRaf !== null) {
+    cancelAnimationFrame(restoreVerifyRaf)
+    restoreVerifyRaf = null
+  }
+  pendingRestoreScrollTop = null
+  cancelScrollRestore(syncScrollTop)
+}
+
+function onUserScrollIntent(): void {
+  if (pendingRestoreScrollTop !== null || isRestoringScroll.value) {
+    cancelPendingRestore(scrollEl.value?.scrollTop)
+  }
+}
+
+const SCROLL_INTENT_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
+function onUserScrollKeydown(ev: KeyboardEvent): void {
+  if (SCROLL_INTENT_KEYS.has(ev.key)) onUserScrollIntent()
+}
+
 function onSwitchSource(source: string): void {
   dragScroll.cancelAll()
   if (scrollEl.value) scrollEl.value.scrollTop = 0
-  pendingRestoreScrollTop = null
+  cancelPendingRestore(0)
   pendingZoomScrollTop = null
   zoomScrollGen += 1
   setSource(source)
@@ -157,14 +182,14 @@ function onSwitchSource(source: string): void {
 function onSwitchSort(next: ClusterGallerySortBy): void {
   dragScroll.cancelAll()
   if (scrollEl.value) scrollEl.value.scrollTop = 0
-  pendingRestoreScrollTop = null
+  cancelPendingRestore(0)
   pendingZoomScrollTop = null
   zoomScrollGen += 1
   setSortBy(next)
 }
 
 function scheduleZoomAnchorScroll(targetScrollTop: number): void {
-  pendingRestoreScrollTop = null
+  cancelPendingRestore()
   pendingZoomScrollTop = targetScrollTop
   const gen = ++zoomScrollGen
   void nextTick(() => {
@@ -241,23 +266,66 @@ function measureViewport(): void {
   const el = scrollEl.value
   if (!el) return
   const rect = el.getBoundingClientRect()
-  if (rect.width > 0) containerWidth.value = Math.round(rect.width)
+  const baseWidth = el.clientWidth > 0 ? el.clientWidth : rect.width
+  let padX = 0
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const cs = window.getComputedStyle(el)
+    padX = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0)
+  }
+  const innerWidth = Math.round(baseWidth - padX)
+  if (innerWidth > 0) containerWidth.value = innerWidth
   if (rect.height > 0) viewportHeight.value = Math.round(rect.height)
 }
 
 function tryRestoreScroll(): void {
   const el = scrollEl.value
-  if (!el || pendingRestoreScrollTop === null) return
-  if (pendingRestoreScrollTop <= 0) { pendingRestoreScrollTop = null; return }
-  const maxScrollable = Math.max(0, el.scrollHeight - el.clientHeight)
-  if (maxScrollable >= pendingRestoreScrollTop || !hasMore.value) {
-    el.scrollTop = Math.min(pendingRestoreScrollTop, maxScrollable)
-    loadMoreIfNeeded(el.scrollTop, el.clientHeight || viewportHeight.value)
-    pendingRestoreScrollTop = null
+  const target = pendingRestoreScrollTop
+  if (!el || target === null) return
+  if (target <= 0) {
+    cancelPendingRestore(0)
+    return
   }
+  const vh = el.clientHeight || viewportHeight.value
+  const maxScrollable = Math.max(0, el.scrollHeight - vh)
+  if (maxScrollable < target && hasMore.value && !hasExhaustedRestorePages()) {
+    if (!loading.value && !loadingMore.value) {
+      requestRestoreMorePages(vh)
+    }
+    return
+  }
+  if (maxScrollable < target && (loading.value || loadingMore.value)) {
+    return
+  }
+  const clamped = Math.min(target, maxScrollable)
+  el.scrollTop = clamped
+  const gen = ++restoreVerifyGen
+  if (restoreVerifyRaf !== null) cancelAnimationFrame(restoreVerifyRaf)
+  restoreVerifyRaf = requestAnimationFrame(() => {
+    restoreVerifyRaf = null
+    if (gen !== restoreVerifyGen) return
+    const curEl = scrollEl.value
+    const pending = pendingRestoreScrollTop
+    if (!curEl || pending === null) return
+    const curVh = curEl.clientHeight || viewportHeight.value
+    const curMax = Math.max(0, curEl.scrollHeight - curVh)
+    if (curMax < pending && hasMore.value && !hasExhaustedRestorePages()) {
+      if (!loading.value && !loadingMore.value) {
+        requestRestoreMorePages(curVh)
+      }
+      return
+    }
+    const finalTarget = Math.min(pending, curMax)
+    if (Math.abs(curEl.scrollTop - finalTarget) > 2) {
+      curEl.scrollTop = finalTarget
+    }
+    pendingRestoreScrollTop = null
+    finishScrollRestore(curEl.scrollTop)
+    loadMoreIfNeeded(curEl.scrollTop, curVh)
+  })
 }
 
 function onClusterRulerScrub(): void {
+  cancelPendingRestore(scrollEl.value?.scrollTop)
   dragScroll.stopInertia(true, 'cancelled')
 }
 
@@ -269,9 +337,11 @@ function onClusterRulerLoadMore(): void {
 }
 
 function onScroll(): void {
+  if (pendingRestoreScrollTop !== null || isRestoringScroll.value) return
   if (scrollRaf !== null) return
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = null
+    if (pendingRestoreScrollTop !== null || isRestoringScroll.value) return
     const el = scrollEl.value
     if (el) loadMoreIfNeeded(el.scrollTop, el.clientHeight || viewportHeight.value)
   })
@@ -300,12 +370,14 @@ watch(
 )
 
 watch(
-  () => layout.value.canvasHeight,
+  [() => layout.value.canvasHeight, () => loading.value, () => loadingMore.value, () => hasMore.value],
   async () => {
     await nextTick()
-    if (pendingZoomScrollTop === null) tryRestoreScroll()
+    if (pendingZoomScrollTop === null && pendingRestoreScrollTop !== null) {
+      tryRestoreScroll()
+    }
     const el = scrollEl.value
-    if (el && hasMore.value && !loading.value && !loadingMore.value) {
+    if (el && hasMore.value && !loading.value && !loadingMore.value && pendingRestoreScrollTop === null) {
       if (layout.value.canvasHeight < (el.clientHeight || viewportHeight.value) + 320) {
         loadMoreIfNeeded(el.scrollTop, el.clientHeight || viewportHeight.value)
       }
@@ -314,23 +386,36 @@ watch(
 )
 
 onMounted(async () => {
-  pendingRestoreScrollTop = scrollTop.value > 0 ? scrollTop.value : null
+  const initialTarget = scrollTop.value > 0 ? scrollTop.value : null
+  pendingRestoreScrollTop = initialTarget
+  beginScrollRestore(initialTarget)
   await nextTick()
   measureViewport()
+  await nextTick()
   stageEl.value?.addEventListener('wheel', onStageWheel, { passive: false })
+  scrollEl.value?.addEventListener('wheel', onUserScrollIntent, { passive: true })
+  scrollEl.value?.addEventListener('pointerdown', onUserScrollIntent, { passive: true })
+  scrollEl.value?.addEventListener('touchstart', onUserScrollIntent, { passive: true })
+  scrollEl.value?.addEventListener('keydown', onUserScrollKeydown, { passive: true })
   if (typeof ResizeObserver !== 'undefined' && scrollEl.value) {
     resizeObserver = new ResizeObserver(() => measureViewport())
     resizeObserver.observe(scrollEl.value)
   }
   ensureInitialLoaded()
-  requestAnimationFrame(() => tryRestoreScroll())
+  tryRestoreScroll()
 })
 
 onBeforeUnmount(() => {
   dragScroll.cancelAll()
   stageEl.value?.removeEventListener('wheel', onStageWheel)
+  scrollEl.value?.removeEventListener('wheel', onUserScrollIntent)
+  scrollEl.value?.removeEventListener('pointerdown', onUserScrollIntent)
+  scrollEl.value?.removeEventListener('touchstart', onUserScrollIntent)
+  scrollEl.value?.removeEventListener('keydown', onUserScrollKeydown)
   resizeObserver?.disconnect()
   resizeObserver = null
+  restoreVerifyGen += 1
+  if (restoreVerifyRaf !== null) { cancelAnimationFrame(restoreVerifyRaf); restoreVerifyRaf = null }
   zoomScrollGen += 1
   pendingZoomScrollTop = null
   if (scrollRaf !== null) { cancelAnimationFrame(scrollRaf); scrollRaf = null }
@@ -371,7 +456,7 @@ onBeforeUnmount(() => {
           <span v-if="displayCount > 0" class="cluster-total-text">{{ formatNumber(displayCount) }} 个文件夹</span>
           <div class="cluster-sort-group" role="group" aria-label="排序方式">
             <button
-              v-for="opt in SORT_OPTIONS" :key="opt.id" type="button" class="cluster-sort-btn"
+              v-for="opt in CLUSTER_GALLERY_SORT_OPTIONS" :key="opt.id" type="button" class="cluster-sort-btn"
               :class="{ 'is-active': sortBy === opt.id }" :aria-pressed="sortBy === opt.id"
               @click="onSwitchSort(opt.id)"
             >{{ opt.label }}</button>
@@ -414,11 +499,12 @@ onBeforeUnmount(() => {
           :title="clusterTooltip(cluster)" :aria-label="`打开文件夹 ${cluster.label}`"
           :style="{ width: `${cluster.width}px`, height: `${cluster.height}px`, transform: `translate3d(${cluster.x}px, ${cluster.y}px, 0)` }"
           @click="onSelectCluster(cluster, $event)"
+          @contextmenu="openFolderContextMenu($event, { source: cluster.source, creatorId: cluster.creatorId, displayName: cluster.rawName || cluster.label, fullFolderPath: cluster.fullFolderPath })"
           @keydown.enter.prevent="onSelectCluster(cluster, $event)"
           @keydown.space.prevent="onSelectCluster(cluster, $event)"
         >
           <header class="cluster-title" :style="{ height: `${cluster.headerHeight}px`, lineHeight: `${cluster.headerHeight}px` }">
-            {{ cluster.label }}
+            <span class="cluster-title-text">{{ cluster.label }}</span>
           </header>
 
           <div
@@ -431,9 +517,11 @@ onBeforeUnmount(() => {
                 :style="{ left: `${tile.x}px`, top: `${tile.y}px`, width: `${tile.width}px`, height: `${tile.height}px` }"
               >
                 <img
-                  v-if="!failedThumbs.has(thumbFailKey(tile.source, tile.id))"
-                  class="cluster-tile-img" :src="thumbUrl(Number(tile.id), 0, 360, tile.source)" :alt="cluster.label"
-                  loading="lazy" decoding="async" draggable="false" @error="onThumbError(tile.source, tile.id)"
+                  v-if="!thumbRetry.isFailed(thumbFailKey(tile.source, tile.id))"
+                  class="cluster-tile-img" :src="thumbTileSrc(tile.source, tile.id, cluster.key)" :alt="cluster.label"
+                  loading="lazy" decoding="async" draggable="false"
+                  @load="thumbRetry.onLoad(thumbFailKey(tile.source, tile.id))"
+                  @error="thumbRetry.onError(thumbFailKey(tile.source, tile.id))"
                 />
                 <span v-if="tile.isVideo" class="cluster-video-badge" aria-hidden="true">
                   <span class="cluster-video-ico" v-html="ICONS.vidPlay" />
@@ -524,10 +612,12 @@ onBeforeUnmount(() => {
 .cluster-card:focus-visible .cluster-tile { border-color: var(--accent-border); }
 .cluster-title {
   position: absolute; top: 0; left: 0; width: 100%; padding-right: 4px;
+  display: flex; align-items: center; gap: 4px;
   font-size: calc(var(--cluster-title-font-size, 12px) * var(--font-scale)); font-weight: 500; letter-spacing: 0.015em;
-  color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-secondary); white-space: nowrap; overflow: hidden;
   transition: color 0.18s ease;
 }
+.cluster-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cluster-card:hover .cluster-title { color: var(--text-primary); }
 .cluster-media { position: absolute; left: 0; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
 .cluster-card:hover .cluster-media { transform: translateY(-2px); }

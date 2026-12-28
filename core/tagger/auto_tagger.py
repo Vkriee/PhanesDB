@@ -401,6 +401,9 @@ class AutoIngestTagger:
 
         ai_cfg = self._get_ai_cfg()
         enable_face = bool(ai_cfg.get("enable_face_extract", False))
+        run_ai_cfg = dict(ai_cfg)
+        run_ai_cfg["pacing_mode"] = "balanced"
+        run_ai_cfg["allow_live_pacing_switch"] = False
         cancel_event = self._cancel_event or asyncio.Event()
 
         try:
@@ -427,13 +430,13 @@ class AutoIngestTagger:
                             enable_wd14=True,
                             enable_face_extract=enable_face,
                             gallery_sampling="adaptive",
-                            include_video_keyframes=False,
+                            include_video_keyframes=True,
                         )
                         result: PipelineResult = await self._pipeline_runner(
                             db=db,
                             worker_client=self._worker_client,
                             options=opts,
-                            ai_settings=ai_cfg,
+                            ai_settings=run_ai_cfg,
                             cancel_event=cancel_event,
                         )
                         if result.updated_work_ids:

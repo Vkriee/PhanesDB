@@ -2,11 +2,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api, avatarUrl, formatNumber, thumbUrl } from '../../api'
-import { formatPluginBadgeText, ICONS } from '../../icons'
-import type { CreatorItem, PluginBadgeTone, PluginItem } from '../../types'
-import { getPluginBadgeLabel, getPluginBadgeTone } from '../../utils/pluginRegistry'
-
-const VALID_TONES = new Set<PluginBadgeTone>(['accent', 'info', 'warning', 'danger', 'purple'])
+import { ICONS } from '../../icons'
+import type { CreatorItem, PluginItem } from '../../types'
 
 const props = withDefaults(
   defineProps<{
@@ -43,36 +40,6 @@ function sanitizeQuery(raw: string): string {
 
 const cleanQuery = computed(() => sanitizeQuery(props.query))
 const normalizedSource = computed(() => (props.sourceFilter || '').trim().toLowerCase())
-
-const pluginBySource = computed(() => {
-  const map = new Map<string, PluginItem>()
-  for (const p of props.plugins || []) {
-    const srcKey = String(p?.source || p?.manifest?.source || p?.id || '').trim().toLowerCase()
-    if (srcKey) map.set(srcKey, p)
-  }
-  return map
-})
-
-function resolveBadgeLabel(source: string): string {
-  const key = String(source || '').trim().toLowerCase()
-  const p = pluginBySource.value.get(key)
-  if (p?.manifest) {
-    const badge = formatPluginBadgeText(p.manifest.badge)
-    const shortName = (p.manifest.short_name || p.manifest.name || '').trim()
-    if (badge && shortName && badge.toLowerCase() !== shortName.toLowerCase()) {
-      return `${badge} ${shortName}`
-    }
-    return shortName || badge || source
-  }
-  return getPluginBadgeLabel(source)
-}
-
-function resolveBadgeTone(source: string): PluginBadgeTone {
-  const key = String(source || '').trim().toLowerCase()
-  const raw = String(pluginBySource.value.get(key)?.manifest?.badge_tone || '').trim().toLowerCase() as PluginBadgeTone
-  if (VALID_TONES.has(raw)) return raw
-  return getPluginBadgeTone(source)
-}
 
 function creatorKey(c: CreatorItem): string {
   return `${c.source}:${c.id}`
@@ -248,9 +215,6 @@ function onSelectCreator(c: CreatorItem): void {
             <div class="ssc-meta">
               <div class="ssc-name-row">
                 <span class="ssc-name">{{ c.display_name || c.handle }}</span>
-                <span class="ssc-site-pill" :class="`tone-${resolveBadgeTone(c.source)}`">
-                  {{ resolveBadgeLabel(c.source) }}
-                </span>
               </div>
               <div class="ssc-sub-row">
                 <span v-if="creatorSubtitle(c)" class="ssc-handle">{{ creatorSubtitle(c) }}</span>
@@ -425,19 +389,6 @@ function onSelectCreator(c: CreatorItem): void {
   transition: color 140ms ease;
 }
 
-.ssc-site-pill {
-  flex-shrink: 0;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.ssc-site-pill.tone-info { background: var(--status-info-bg); color: var(--status-info); }
-.ssc-site-pill.tone-warning { background: var(--status-warning-bg); color: var(--status-warning); }
-.ssc-site-pill.tone-danger { background: var(--status-danger-bg); color: var(--status-danger); }
-.ssc-site-pill.tone-purple { background: var(--status-purple-bg); color: var(--status-purple); }
 
 .ssc-sub-row {
   display: flex;
@@ -484,8 +435,6 @@ function onSelectCreator(c: CreatorItem): void {
 }
 .ssc-item:hover .ssc-thumb { transform: scale(1.04); }
 
-:global(:root[data-theme-mode='light']) .ssc-name,
-:global(.theme-light) .ssc-name { color: var(--text-primary); }
-:global(:root[data-theme-mode='light']) .ssc-sub-row,
-:global(.theme-light) .ssc-sub-row { color: var(--text-secondary); }
+.theme-light .ssc-name { color: var(--text-primary); }
+.theme-light .ssc-sub-row { color: var(--text-secondary); }
 </style>

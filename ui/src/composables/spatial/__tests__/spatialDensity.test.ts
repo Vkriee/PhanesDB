@@ -7,6 +7,7 @@ import {
   buildNextSpatialDensityPrefs,
   buildSpatialDensityPrefs,
   resolveSpatialDensityTier,
+  stepSpatialDensityTier,
 } from '../spatialDensity.ts'
 
 function makePrefs(overrides: Partial<SpatialRailPreferences> = {}): SpatialRailPreferences {
@@ -64,6 +65,15 @@ test('buildNextSpatialDensityPrefs cycles compact -> standard -> large -> compac
   assert.equal(step3.rows, 4)
   assert.equal(step3.row_gap, 8)
   assert.equal(step3.col_gap, 8)
+})
+
+test('stepSpatialDensityTier moves one tier at a time and clamps at both ends', () => {
+  assert.equal(stepSpatialDensityTier('compact', 1).id, 'standard')
+  assert.equal(stepSpatialDensityTier('standard', 1).id, 'large')
+  assert.equal(stepSpatialDensityTier('large', 1).id, 'large')
+  assert.equal(stepSpatialDensityTier('large', -1).id, 'standard')
+  assert.equal(stepSpatialDensityTier('standard', -1).id, 'compact')
+  assert.equal(stepSpatialDensityTier('compact', -1).id, 'compact')
 })
 
 test('buildSpatialDensityPrefs preserves all unrelated padding and layout_mode fields', () => {

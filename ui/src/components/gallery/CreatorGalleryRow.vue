@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount, shallowRef } from 'vue'
 import {
   avatarUrl,
   formatDuration,
@@ -11,11 +12,14 @@ import { ICONS } from '../../icons'
 import type { CreatorItem, WorkItem } from '../../types'
 import { formatDouyinSecUid } from '../../utils/targetExtractor'
 import { getPluginBadgeLabel, getPluginBadgeTone } from '../../utils/pluginRegistry'
+import { openFolderContextMenu } from '../../composables/useFolderDelete'
 import { isDouyinFavoritesCreator } from '../../utils/workUrls'
+import FolderRoleBadgeBar from '../artist/FolderRoleBadgeBar.vue'
 
 defineProps<{
   creator: CreatorItem
   bouncingIds: Set<number>
+  sortBy?: string
 }>()
 
 const emit = defineEmits<{
@@ -35,11 +39,74 @@ function creatorHandleText(c: CreatorItem): string {
   return c.handle ? `@${c.handle}` : ''
 }
 
+function creatorTimeTimestamp(c: CreatorItem, sortBy?: string): number {
+  if (sortBy === 'published_desc') return c.latest_published_at || 0
+  if (sortBy === 'crawled_desc') return c.latest_crawled_at || c.latest_updated_at || 0
+  return c.latest_updated_at || c.latest_crawled_at || c.latest_published_at || 0
+}
+
 function workCaption(w: WorkItem): string {
   if (w.title) return w.title
   if (w.content_text) return w.content_text.split('\n')[0]
   return `${w.work_id}`
 }
+
+const THUMB_RETRY_DELAYS_MS = [1500, 4000] as const
+const failedThumbs = shallowRef<Set<string>>(new Set())
+const thumbRetryCounts = shallowRef<Record<string, number>>({})
+const thumbRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function thumbKey(w: WorkItem): string {
+  return `${w.source}:${w.id}`
+}
+
+function workThumbSrc(w: WorkItem): string {
+  const base = thumbUrl(w.id, 0, 420, w.source)
+  const retry = thumbRetryCounts.value[thumbKey(w)] ?? 0
+  return retry > 0 ? `${base}&_r=${retry}` : base
+}
+
+function onWorkThumbLoad(w: WorkItem): void {
+  const key = thumbKey(w)
+  const timer = thumbRetryTimers.get(key)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    thumbRetryTimers.delete(key)
+  }
+  if (failedThumbs.value.has(key)) {
+    const next = new Set(failedThumbs.value)
+    next.delete(key)
+    failedThumbs.value = next
+  }
+}
+
+function onWorkThumbError(w: WorkItem): void {
+  const key = thumbKey(w)
+  if (!failedThumbs.value.has(key)) {
+    const next = new Set(failedThumbs.value)
+    next.add(key)
+    failedThumbs.value = next
+  }
+  const attempt = thumbRetryCounts.value[key] ?? 0
+  if (attempt >= THUMB_RETRY_DELAYS_MS.length || thumbRetryTimers.has(key)) return
+  thumbRetryTimers.set(
+    key,
+    setTimeout(() => {
+      thumbRetryTimers.delete(key)
+      thumbRetryCounts.value = { ...thumbRetryCounts.value, [key]: attempt + 1 }
+      if (failedThumbs.value.has(key)) {
+        const next = new Set(failedThumbs.value)
+        next.delete(key)
+        failedThumbs.value = next
+      }
+    }, THUMB_RETRY_DELAYS_MS[attempt]),
+  )
+}
+
+onBeforeUnmount(() => {
+  for (const timer of thumbRetryTimers.values()) clearTimeout(timer)
+  thumbRetryTimers.clear()
+})
 
 function onRowClick() {
   const selectedText = window.getSelection()?.toString().trim()
@@ -49,7 +116,11 @@ function onRowClick() {
 </script>
 
 <template>
-  <div class="creator-row" @click="onRowClick">
+  <div
+    class="creator-row"
+    @click="onRowClick"
+    @contextmenu="openFolderContextMenu($event, { source: creator.source, creatorId: creator.id, displayName: creator.display_name || creator.handle, fullFolderPath: creator.full_folder_path || creator.folder_rel_path })"
+  >
     <!-- 左 33% 创作者名片 -->
     <div class="creator-info">
       <img
@@ -71,6 +142,12 @@ function onRowClick() {
           <span class="site-pill" :class="`tone-${getPluginBadgeTone(creator.source)}`">
             {{ getPluginBadgeLabel(creator.source) }}
           </span>
+          <FolderRoleBadgeBar
+            :folder-role="creator.folder_role"
+            :folder-role-label="creator.folder_role_label"
+            compact
+            :show-link-button="false"
+          />
         </div>
 
         <!-- 仅当存在真实个人简介时展示 -->
@@ -86,8 +163,8 @@ function onRowClick() {
             {{ formatNumber(creator.work_count) }} 条作品 ({{ formatNumber(creator.photo_count) }} 图
             <template v-if="creator.video_count > 0"> / {{ formatNumber(creator.video_count) }} 视频</template>)
           </template>
-          <template v-if="(creator.latest_updated_at || creator.latest_published_at || 0) > 0">
-            · {{ formatRelativeUpdate(creator.latest_updated_at || creator.latest_published_at || 0) }}
+          <template v-if="creatorTimeTimestamp(creator, sortBy) > 0">
+            · {{ formatRelativeUpdate(creatorTimeTimestamp(creator, sortBy)) }}
           </template>
           <template v-else-if="creator.updated_at > 0">
             · {{ formatRelativeSync(creator.updated_at) }}
@@ -108,11 +185,14 @@ function onRowClick() {
       >
         <div class="work-thumb-wrap">
           <img
+            v-if="!failedThumbs.has(thumbKey(w))"
             class="work-thumb"
-            :src="thumbUrl(w.id, 0, 420, w.source)"
+            :src="workThumbSrc(w)"
             loading="lazy"
             decoding="async"
             :alt="w.work_id"
+            @load="onWorkThumbLoad(w)"
+            @error="onWorkThumbError(w)"
           />
           <div v-if="w.series_id" class="media-badge series-badge" :data-tip="w.series_title">
             <span>系列 · {{ w.series_work_count || 0 }} 话</span>

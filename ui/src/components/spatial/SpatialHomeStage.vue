@@ -485,16 +485,13 @@ function onBatchBlacklist(): void {
   opacity: 1;
 }
 
-:global(:root[data-theme-mode='light']) .ribbon-favorites,
-:global(.theme-light) .ribbon-favorites { opacity: 0.94; }
-:global(:root[data-theme-mode='light']) .ribbon-title,
-:global(.theme-light) .ribbon-title { color: var(--text-primary); font-weight: 600; }
-:global(:root[data-theme-mode='light']) .ribbon-icon,
-:global(.theme-light) .ribbon-icon,
-:global(:root[data-theme-mode='light']) .ribbon-dot,
-:global(.theme-light) .ribbon-dot,
-:global(:root[data-theme-mode='light']) .ribbon-count,
-:global(.theme-light) .ribbon-count { color: var(--text-secondary); }
+.theme-light .ribbon-favorites { opacity: 0.94; }
+.theme-light .ribbon-title,
+.theme-light .ribbon-icon,
+.theme-light .empty-title { color: var(--text-primary); }
+.theme-light .ribbon-title { font-weight: 600; }
+.theme-light .ribbon-dot,
+.theme-light .ribbon-count { color: var(--text-secondary); }
 
 .ribbon-icon {
   display: inline-flex;

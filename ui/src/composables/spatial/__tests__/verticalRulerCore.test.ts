@@ -194,3 +194,52 @@ test('buildMindMapCreatorRulerMarkers preserves order, emits short labels, and h
   assert.equal(resolveNearestRulerDetail(list, 0.48), '阿白画师工作室 · 88 作品')
   assert.equal(resolveNearestRulerDetail([], 0.5), '')
 })
+
+test('buildFolderClusterRulerMarkers separates published_desc and crawled_desc timestamps', () => {
+  const pub2023 = Math.floor(Date.UTC(2023, 4, 10) / 1000)
+  const crawl2026 = Math.floor(Date.UTC(2026, 1, 20) / 1000)
+  const pub2025 = Date.UTC(2025, 6, 1)
+  const crawl2024 = Date.UTC(2024, 11, 31)
+
+  const publishedMarkers = buildFolderClusterRulerMarkers(
+    [
+      { key: 'p1', label: 'OlderPub', workCount: 5, y: 0, publishedAt: pub2025, crawledAt: crawl2024 },
+      { key: 'p2', label: 'NewCrawlOldPub', workCount: 3, y: 500, publishedAt: pub2023, crawledAt: crawl2026 },
+      { key: 'p3', label: 'NoPub', workCount: 1, y: 1000, publishedAt: 0, crawledAt: crawl2026 },
+    ],
+    1000,
+    'published_desc',
+  )
+  assert.deepEqual(
+    publishedMarkers.map((m) => [m.label, m.isMajor]),
+    [
+      ['2025', true],
+      ['2023', true],
+      ['', false],
+    ],
+  )
+  assert.equal(publishedMarkers[0].detail, '2025-07 · OlderPub')
+  assert.equal(publishedMarkers[1].detail, '2023-05 · NewCrawlOldPub')
+  assert.equal(publishedMarkers[2].detail, 'NoPub · 1 作品')
+
+  const crawledMarkers = buildFolderClusterRulerMarkers(
+    [
+      { key: 'c1', label: 'FreshCrawl', workCount: 2, y: 0, publishedAt: pub2023, crawledAt: crawl2026 },
+      { key: 'c2', label: 'LegacyFallback', workCount: 4, y: 500, updatedAt: pub2025 },
+      { key: 'c3', label: 'OlderCrawl', workCount: 1, y: 1000, publishedAt: pub2025, crawledAt: crawl2024 },
+    ],
+    1000,
+    'crawled_desc',
+  )
+  assert.deepEqual(
+    crawledMarkers.map((m) => [m.label, m.isMajor]),
+    [
+      ['2026', true],
+      ['2025', true],
+      ['2024', true],
+    ],
+  )
+  assert.equal(crawledMarkers[0].detail, '2026-02 · FreshCrawl')
+  assert.equal(crawledMarkers[1].detail, '2025-07 · LegacyFallback')
+  assert.equal(crawledMarkers[2].detail, '2024-12 · OlderCrawl')
+})

@@ -4,7 +4,6 @@ import { getPluginDefaultUnfavActions, getPluginManifest } from '../utils/plugin
 import { invalidateWorkFolderCache, type WorkChapterGroup } from './useWorkFolderLoader'
 import type {
   AppSettings,
-  CacheStats,
   DetailContext,
   FavoriteFolderOption,
   FavoriteSyncEvent,
@@ -27,7 +26,6 @@ interface UseWorkActionsDeps {
   settings: Ref<AppSettings>
   plugins: Ref<PluginItem[]>
   summary: Ref<SummaryCounts>
-  cacheStats: Ref<CacheStats>
   scanning: Ref<boolean>
   detailContext: Ref<DetailContext | null>
   galleryCache: Ref<GalleryViewCache | null>
@@ -35,6 +33,7 @@ interface UseWorkActionsDeps {
   navHistory: Ref<NavHistoryEntry[]>
   navCursor: Ref<number>
   pushNavSnapshot: () => void
+  replaceCurrentNavSnapshot?: () => void
   onOpenWorkFolder: (workId: number, source: string, creatorId?: number | null) => void
   onOpenWorkSeries: (seriesId: number, workId: number, source: string, creatorId?: number | null) => void
   onLeaveWorkFolder: () => void
@@ -47,7 +46,6 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     settings,
     plugins,
     summary,
-    cacheStats,
     scanning,
     detailContext,
     galleryCache,
@@ -55,6 +53,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     navHistory,
     navCursor,
     pushNavSnapshot,
+    replaceCurrentNavSnapshot,
     onOpenWorkFolder,
     onOpenWorkSeries,
     onLeaveWorkFolder,
@@ -161,6 +160,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     workFolderMode?: boolean
     seriesChapters?: WorkChapterGroup[]
     seriesTitle?: string
+    skipHistory?: boolean
     asyncLoadFull?: {
       creatorId: number
       source: string
@@ -193,7 +193,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
       seriesChapters: payload.seriesChapters,
       seriesTitle: payload.seriesTitle,
     }
-    pushNavSnapshot()
+    if (!payload.skipHistory) pushNavSnapshot()
 
     const loadTarget = payload.asyncLoadFull || null
     if (!loadTarget) return
@@ -233,9 +233,24 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     }
   }
 
-  function onCloseDetail() {
+  function onCloseDetail(replaceHistory?: boolean) {
     detailContext.value = null
-    pushNavSnapshot()
+    if (replaceHistory === true && replaceCurrentNavSnapshot) replaceCurrentNavSnapshot()
+    else pushNavSnapshot()
+  }
+
+  function suspendDetailSilent() {
+    detailFullLoadSeq++
+    detailContext.value = null
+  }
+
+  function restoreDetailSilent(ctx: DetailContext) {
+    detailFullLoadSeq++
+    detailContext.value = {
+      ...ctx,
+      items: markRaw(ctx.items),
+      loadingFull: false,
+    }
   }
 
   function onChangeDetailIndex(newIndex: number, mediaIdx = 0) {
@@ -619,12 +634,6 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     showToast('已在后台启动存量媒体库快速扫描...')
   }
 
-  async function onClearCache() {
-    const res = await api.clearCache()
-    cacheStats.value = res.cache_stats
-    showToast(`已清理缩略图缓存 (${res.removed_files} 个文件, 释放 ${res.freed_mb} MB)`)
-  }
-
   async function onCheckUpdate() {
     if (checkingUpdate.value) return
     checkingUpdate.value = true
@@ -684,6 +693,8 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     onToggleFavorite,
     onOpenWorkInList,
     onCloseDetail,
+    suspendDetailSilent,
+    restoreDetailSilent,
     onChangeDetailIndex,
     onChangeDetailMediaIndex,
   onSwitchDetailChapter,
@@ -703,7 +714,6 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     onRequestEmptyTrash,
     executeEmptyTrash,
     onTriggerScan,
-    onClearCache,
     onCheckUpdate,
     onRequestApplyUpdate,
     executeApplyUpdate,

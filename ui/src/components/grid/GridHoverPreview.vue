@@ -28,6 +28,7 @@ export function resolveHoverAuthorLabel(item: WorkItem | null | undefined): stri
 
 export function hasHoverPreviewContent(item: WorkItem | null | undefined): boolean {
   if (!item) return false
+  if (String(item.ai_error_message || '').trim()) return true
   if (String(item.title || '').trim()) return true
   if (String(item.content_text || '').trim()) return true
   if (item.tags && item.tags.length > 0) return true
@@ -48,16 +49,20 @@ const props = defineProps<{
 
 const preview = computed(() => {
   const it = props.item
-  if (!it) return { author: '', title: '', text: '', tags: [] as WorkItem['tags'], hasDate: false }
+  if (!it) return { author: '', title: '', text: '', errorMessage: '', errorCount: 0, tags: [] as WorkItem['tags'], hasDate: false }
   const rawTitle = String(it.title || '').trim()
   const rawText = String(it.content_text || '').trim()
   const normTitle = normCompact(rawTitle)
   const normText = normCompact(rawText)
   const dupTitle = Boolean(normTitle && normText && (normText === normTitle || normText.startsWith(normTitle)))
+  const rawError = String(it.ai_error_message || '').trim()
+  const rawErrorCount = Math.max(0, Number(it.ai_failed_media_count || 0))
   return {
     author: resolveHoverAuthorLabel(it),
     title: dupTitle ? '' : rawTitle,
     text: rawText,
+    errorMessage: rawError,
+    errorCount: rawErrorCount,
     tags: it.tags && it.tags.length ? it.tags.slice(0, 6) : [],
     hasDate: it.published_at > 0,
   }
@@ -145,6 +150,13 @@ watch(
         <span v-if="preview.hasDate">{{ formatDateTime(item.published_at) }}</span>
       </div>
       <div v-if="preview.title" class="at-title">{{ preview.title }}</div>
+      <div v-if="preview.errorMessage" class="at-error-box">
+        <div class="at-error-head">
+          <span class="at-error-label">失败原因</span>
+          <span v-if="preview.errorCount > 1" class="at-error-count">×{{ preview.errorCount }} 个媒体</span>
+        </div>
+        <div class="at-error-msg">{{ preview.errorMessage }}</div>
+      </div>
       <div v-if="preview.text" class="at-text">{{ preview.text }}</div>
       <div v-if="preview.tags.length" class="at-tags">
         <span v-for="tg in preview.tags" :key="tg.name" class="at-tag">#{{ tg.name }}</span>
@@ -167,5 +179,39 @@ watch(
 }
 .at-title + .at-text {
   margin-top: 2px;
+}
+.at-error-box {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--status-danger-border);
+  background: var(--status-danger-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.at-error-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.at-error-label {
+  color: var(--status-danger);
+}
+.at-error-count {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.at-error-msg {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--status-danger);
+  word-break: break-word;
+}
+.at-error-box + .at-text {
+  margin-top: 4px;
 }
 </style>

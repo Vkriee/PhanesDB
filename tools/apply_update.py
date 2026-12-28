@@ -176,6 +176,16 @@ def main() -> int:
         _run_cmd([git_bin, "fetch", "--no-tags", "origin", args.branch], cwd=root, log_file=log_file)
         _run_cmd([git_bin, "reset", "--hard", f"origin/{args.branch}"], cwd=root, log_file=log_file)
         new_head = _run_cmd([git_bin, "rev-parse", "HEAD"], cwd=root, log_file=log_file)
+        try:
+            update_version = _run_cmd(
+                [git_bin, "rev-parse", "--short", "HEAD"], cwd=root, log_file=log_file
+            ).strip()
+        except Exception:
+            update_version = (new_head or "").strip()[:7]
+        if not update_version:
+            update_version = (new_head or "").strip()[:7]
+        ts_stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime())
+        update_id = f"{ts_stamp}_{update_version}" if update_version else ts_stamp
 
         changed_files: list[str] = []
         if old_head != new_head:
@@ -245,7 +255,12 @@ def main() -> int:
         from tools.migrations.runner import run_pending_migrations
 
         _log("检查并执行待运行的数据迁移脚本...", log_file)
-        run_pending_migrations(root, progress_cb=lambda m: _log(f"[迁移] {m}", log_file))
+        run_pending_migrations(
+            root,
+            progress_cb=lambda m: _log(f"[迁移] {m}", log_file),
+            update_version=update_version,
+            update_id=update_id,
+        )
 
         refresh_autostart_if_enabled(root, log_cb=lambda m: _log(m, log_file))
         save_bootstrap_stamp(root)

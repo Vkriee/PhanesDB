@@ -403,7 +403,12 @@ class TaggerWorkerClient:
     ) -> dict[str, Any]:
         if proc.stdin is None or proc.stdout is None or self._proc is not proc or self._proc_epoch != epoch:
             raise WorkerProcessError("推理子进程 stdio 管道不可用", code="PipeBroken", crashed=True)
-        if cmd == "run_batch_tagger" and isinstance(params, dict) and params.get("pacing_seq") is not None:
+        if (
+            cmd == "run_batch_tagger"
+            and isinstance(params, dict)
+            and not bool(params.get("lock_pacing"))
+            and params.get("pacing_seq") is not None
+        ):
             try:
                 if int(params["pacing_seq"]) < self._pacing_seq:
                     params = {**params, "pacing_mode": self._pacing_mode, "pacing_seq": self._pacing_seq}
@@ -529,6 +534,7 @@ class TaggerWorkerClient:
         store_thresholds: dict[str, float] | None = None, top_k: int = 60,
         max_slices: int = 5, max_keyframes: int = 3, provider: str | None = None,
         pacing_mode: str | None = None, gpu_batch_size: int | None = None,
+        lock_pacing: bool = False,
         timeout: float | None = None, retry_on_crash: bool = True,
     ) -> dict[str, Any]:
         params: dict[str, Any] = {
@@ -536,7 +542,10 @@ class TaggerWorkerClient:
             "store_thresholds": store_thresholds, "top_k": top_k,
             "max_slices": max_slices, "max_keyframes": max_keyframes, "provider": provider,
         }
-        if pacing_mode is not None:
+        if lock_pacing:
+            params["lock_pacing"] = True
+            params["pacing_mode"] = str(pacing_mode or "balanced").strip().lower() or "balanced"
+        elif pacing_mode is not None:
             params["pacing_mode"], params["pacing_seq"] = str(pacing_mode).strip().lower(), self._pacing_seq
         if gpu_batch_size is not None:
             params["gpu_batch_size"] = max(1, min(32, int(gpu_batch_size)))

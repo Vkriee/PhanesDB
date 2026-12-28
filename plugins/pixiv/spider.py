@@ -54,6 +54,7 @@ __all__ = [
     "convert_ugoira_zip_to_mp4",
     "convert_ugoira_zip_to_mp4_async",
     "fetch_following_uids",
+    "fetch_following_uids_with_client",
     "filter_bookmark_works",
     "parse_pixiv_tags",
     "set_event_emitter",
@@ -417,6 +418,50 @@ class PixivIllustsSpider(_BasePixivSpider):
             await asyncio.sleep(self.api_delay)
 
 
+class _HttpxDownloaderAdapter:
+    """轻量 httpx.AsyncClient 适配器，复用 fetch_following_uids 分页与熔断逻辑。"""
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+
+    def build_request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return {"method": method, "url": url, "headers": dict(headers or {})}
+
+    async def send(self, req: dict[str, Any]) -> Any:
+        return await self._client.request(
+            req["method"],
+            req["url"],
+            headers=req.get("headers"),
+        )
+
+
+async def fetch_following_uids_with_client(
+    uid: str,
+    *,
+    cookies_str: str,
+    client: Any,
+    api_delay: float = 0.6,
+    rests: tuple[str, ...] = ("show", "hide"),
+    max_pages_per_rest: int = 500,
+    meta_out: dict[str, Any] | None = None,
+) -> list[str]:
+    """使用现成 httpx.AsyncClient 拉取当前账号关注画师 UID（复用公共分页逻辑）。"""
+    return await fetch_following_uids(
+        uid,
+        cookies_str=cookies_str,
+        downloader=_HttpxDownloaderAdapter(client),
+        api_delay=api_delay,
+        rests=rests,
+        max_pages_per_rest=max_pages_per_rest,
+        meta_out=meta_out,
+    )
+
+
 async def fetch_following_uids(
     uid: str,
     *,
@@ -425,6 +470,7 @@ async def fetch_following_uids(
     api_delay: float = 0.6,
     rests: tuple[str, ...] = ("show", "hide"),
     max_pages_per_rest: int = 500,
+    meta_out: dict[str, Any] | None = None,
 ) -> list[str]:
     """分页拉取当前账号关注画师 UID（默认同时覆盖公开关注 show 与悄悄关注 hide）。"""
     owner_uid = str(uid or "").strip()
@@ -440,6 +486,9 @@ async def fetch_following_uids(
     limit = 100
     result: list[str] = []
     seen: set[str] = {owner_uid}
+    had_success = False
+    auth_failed = False
+    last_error = ""
 
     for rest in rests:
         offset = 0
@@ -464,6 +513,7 @@ async def fetch_following_uids(
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                last_error = f"网络请求异常 ({type(exc).__name__})"
                 logger.warning(
                     "PixivFollowing",
                     "fetch",
@@ -473,6 +523,8 @@ async def fetch_following_uids(
 
             if resp.status_code != 200:
                 if resp.status_code in (401, 403):
+                    auth_failed = True
+                    last_error = f"登录态已失效 (HTTP {resp.status_code})"
                     _emit(
                         "auth_error",
                         {
@@ -481,6 +533,8 @@ async def fetch_following_uids(
                             "message": f"Pixiv 关注列表认证失败 (HTTP {resp.status_code})，请更新 Cookies",
                         },
                     )
+                else:
+                    last_error = f"Pixiv 接口返回 HTTP {resp.status_code}"
                 logger.warning(
                     "PixivFollowing",
                     "fetch",
@@ -491,6 +545,7 @@ async def fetch_following_uids(
             try:
                 data = resp.json()
             except Exception as exc:
+                last_error = f"响应解析失败 ({type(exc).__name__})"
                 logger.warning(
                     "PixivFollowing",
                     "parse",
@@ -500,12 +555,17 @@ async def fetch_following_uids(
 
             if not isinstance(data, dict) or data.get("error"):
                 msg = data.get("message") if isinstance(data, dict) else "invalid payload"
+                if _is_pixiv_auth_error_message(msg):
+                    auth_failed = True
+                last_error = str(msg or "接口返回错误")
                 logger.warning("PixivFollowing", "api", f"关注列表接口返回错误 ({rest}): {msg}")
                 break
 
             body = data.get("body")
             if not isinstance(body, dict):
+                last_error = "接口返回数据结构异常"
                 break
+            had_success = True
             raw_users = body.get("users")
             if not isinstance(raw_users, list) or not raw_users:
                 break
@@ -539,4 +599,12 @@ async def fetch_following_uids(
 
         logger.info("PixivFollowing", "done", f"已获取关注画师 ({rest}): 新增 {rest_added} 位")
 
+    if isinstance(meta_out, dict):
+        meta_out.update(
+            {
+                "had_success": had_success,
+                "auth_failed": auth_failed,
+                "last_error": last_error,
+            }
+        )
     return result

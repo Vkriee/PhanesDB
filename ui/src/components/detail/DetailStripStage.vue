@@ -25,6 +25,7 @@ const props = defineProps<{
   /** 宽度倍率（1 = 铺满面板宽度） */
   zoom: number
   initialPage: number
+  preferSavedProgress?: boolean
   chapterKey?: string
   hasChapters: boolean
   prevChapter: ChapterRef | null
@@ -190,7 +191,7 @@ onMounted(async () => {
   measureHeader()
   syncProgressListeners(props.scrollEl)
   progressSaver.beginRestore()
-  if (props.initialPage > 0) {
+  if (!props.preferSavedProgress && props.initialPage > 0) {
     lazy.scrollToPage(props.initialPage)
     lazy.refresh()
   } else {
@@ -198,6 +199,9 @@ onMounted(async () => {
     if (saved) {
       pendingRestoreEntry = saved
       applyRestorePosition(saved)
+    } else if (props.initialPage > 0) {
+      lazy.scrollToPage(props.initialPage)
+      lazy.refresh()
     } else {
       lazy.refresh()
     }

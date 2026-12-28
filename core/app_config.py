@@ -151,6 +151,7 @@ _FALLBACK_APP_SETTINGS: dict[str, Any] = {
         "artists_expanded": True,
         "expanded_artist_sources": ["twitter"],
         "expanded_artist_groups": [],
+        "gallery_source": "",
         "gallery_sort_by": "works_desc",
         "favorites_sort_by": "published_desc",
         "favorites_media_type": "all",
@@ -627,42 +628,41 @@ def _restore_masked_plugins_global_secrets(patch: Any, current: dict[str, Any]) 
     return cleaned if cleaned is not None else patch
 
 
+def _normalize_ui_state(raw: Any) -> dict[str, Any]:
+    # 镜像 core.db.helpers.normalize_gallery_sort_by，避免 app_config->db.helpers->tag_dict 环依赖
+    ui = dict(raw) if isinstance(raw, dict) else {}
+    s = str(ui.get("gallery_sort_by") or "").strip().lower()
+    ui["gallery_sort_by"] = "crawled_desc" if s == "updated_desc" else s if s in ("published_desc", "crawled_desc", "works_desc", "name_asc") else "works_desc"
+    ui["gallery_source"] = str(ui.get("gallery_source") or "").strip().lower()
+    return ui
+
+def _normalize_settings_sections(cfg: dict[str, Any]) -> dict[str, Any]:
+    cfg["preferences"] = _normalize_preferences(cfg.get("preferences"))
+    cfg["plugins_global"] = _normalize_plugins_global(cfg.get("plugins_global"))
+    cfg["ai_tagging"] = _normalize_ai_tagging(cfg.get("ai_tagging"))
+    cfg["ui_state"] = _normalize_ui_state(cfg.get("ui_state"))
+    return cfg
+
+
 def load_app_settings(path: str | None = None) -> dict[str, Any]:
     target = path or SETTINGS_PATH
     with _LOCK:
-        defaults = get_default_app_settings()
-        if not os.path.isfile(target):
-            defaults["preferences"] = _normalize_preferences(defaults.get("preferences"))
-            defaults["plugins_global"] = _normalize_plugins_global(defaults.get("plugins_global"))
-            defaults["ai_tagging"] = _normalize_ai_tagging(defaults.get("ai_tagging"))
-            return _resolve_cfg_storage(defaults)
-        try:
-            with open(target, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-            if not isinstance(raw, dict):
-                defaults["preferences"] = _normalize_preferences(defaults.get("preferences"))
-                defaults["plugins_global"] = _normalize_plugins_global(defaults.get("plugins_global"))
-                defaults["ai_tagging"] = _normalize_ai_tagging(defaults.get("ai_tagging"))
-                return _resolve_cfg_storage(defaults)
-            merged = _deep_merge(defaults, raw)
-            merged["preferences"] = _normalize_preferences(merged.get("preferences"))
-            merged["plugins_global"] = _normalize_plugins_global(merged.get("plugins_global"))
-            merged["ai_tagging"] = _normalize_ai_tagging(merged.get("ai_tagging"))
-            return _resolve_cfg_storage(merged)
-        except Exception:
-            defaults["preferences"] = _normalize_preferences(defaults.get("preferences"))
-            defaults["plugins_global"] = _normalize_plugins_global(defaults.get("plugins_global"))
-            defaults["ai_tagging"] = _normalize_ai_tagging(defaults.get("ai_tagging"))
-            return _resolve_cfg_storage(defaults)
+        cfg = get_default_app_settings()
+        if os.path.isfile(target):
+            try:
+                with open(target, "r", encoding="utf-8") as f:
+                    raw = json.load(f)
+                if isinstance(raw, dict):
+                    cfg = _deep_merge(cfg, raw)
+            except Exception:
+                pass
+        return _resolve_cfg_storage(_normalize_settings_sections(cfg))
 
 
 def save_app_settings(data: dict[str, Any], path: str | None = None) -> dict[str, Any]:
     target = path or SETTINGS_PATH
     with _LOCK:
-        merged = _deep_merge(get_default_app_settings(), data)
-        merged["preferences"] = _normalize_preferences(merged.get("preferences"))
-        merged["plugins_global"] = _normalize_plugins_global(merged.get("plugins_global"))
-        merged["ai_tagging"] = _normalize_ai_tagging(merged.get("ai_tagging"))
+        merged = _normalize_settings_sections(_deep_merge(get_default_app_settings(), data))
         merged["storage"] = normalize_storage_for_save(merged.get("storage"))
         os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
         tmp = f"{target}.tmp"

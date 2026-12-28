@@ -231,7 +231,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
             conn = db._get_conn()
             ver = int(conn.execute("PRAGMA user_version").fetchone()[0])
             self.assertEqual(ver, CURRENT_SCHEMA_VERSION)
-            self.assertEqual(ver, 13)
+            self.assertGreaterEqual(ver, 14)
             mas_cols = {r["name"] for r in conn.execute("PRAGMA table_info(media_ai_state)").fetchall()}
             self.assertIn("wd_precision", mas_cols)
             self.assertIsNotNone(
@@ -349,7 +349,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
         db = MediaDatabase(db_path)
         try:
             conn = db._get_conn()
-            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), 13)
+            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), CURRENT_SCHEMA_VERSION)
             mas_cols = {r["name"] for r in conn.execute("PRAGMA table_info(media_ai_state)").fetchall()}
             self.assertNotIn("embed_model", mas_cols)
             self.assertNotIn("domain_type", mas_cols)
@@ -366,7 +366,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
         db = MediaDatabase(os.path.join(self.root, "fresh_v13.db"))
         try:
             conn = db._get_conn()
-            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), 13)
+            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), CURRENT_SCHEMA_VERSION)
             cols = {r["name"]: r for r in conn.execute("PRAGMA table_info(media_ai_state)").fetchall()}
             self.assertIn("wd_precision", cols)
             self.assertEqual(cols["wd_precision"]["notnull"], 1)
@@ -386,7 +386,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
         db = MediaDatabase(db_path)
         try:
             conn = db._get_conn()
-            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), 13)
+            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), CURRENT_SCHEMA_VERSION)
             rows = {
                 int(r["media_id"]): str(r["wd_precision"])
                 for r in conn.execute("SELECT media_id, wd_precision FROM media_ai_state").fetchall()

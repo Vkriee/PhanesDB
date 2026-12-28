@@ -1,15 +1,15 @@
 <!-- @role: 沉浸空间画师文件夹横向内容区与批操作宿主 -->
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { useAiTagging } from '../../composables/useAiTagging'
 import { ARTIST_MAX_FOLDER_ITEMS, useArtistBatchedLoader } from '../../composables/useArtistBatchedLoader'
 import { useSeriesAutoLink } from '../../composables/useSeriesAutoLink'
 import { openSeriesDialog } from '../../composables/useSeriesDialogs'
 import type { ToastAction } from '../../composables/useAppShellState'
 import type { SpatialSettingsSectionId } from '../../composables/spatial/settingsNavCore'
+import { useSpatialDensity } from '../../composables/spatial/spatialDensity'
 import { SPATIAL_STAGE_STATE_KEY } from '../../composables/spatial/spatialStageState'
 import { useWorkActionBus, type FolderCapabilities } from '../../composables/workActionBus'
-import type { AiTaggingOptions, ArtistMediaFilter, FavoriteSyncEvent, PluginItem, SpatialRailPreferences, WorkItem } from '../../types'
+import type { ArtistMediaFilter, FavoriteSyncEvent, PluginItem, SpatialRailPreferences, WorkItem } from '../../types'
 import HorizontalTimelineRuler from './HorizontalTimelineRuler.vue'
 import SpatialFolderToolbar from './SpatialFolderToolbar.vue'
 import SpatialMasonryRail, { type SpatialLayoutMetrics } from './SpatialMasonryRail.vue'
@@ -72,14 +72,13 @@ const {
 
 const resolvedSource = computed(() => props.creatorSource || creator.value?.source || '')
 const seriesLink = useSeriesAutoLink(resolvedSource, () => props.creatorId)
-const aiTagging = useAiTagging(resolvedSource, () => props.creatorId)
+const { onCtrlWheel } = useSpatialDensity()
 
 watch(
   [resolvedSource, () => props.creatorId],
   ([src, cid]) => {
     if (src && cid > 0) {
       void seriesLink.restore()
-      void aiTagging.restore()
     }
   },
   { immediate: true },
@@ -169,19 +168,6 @@ function onReachEnd() {
   }
 }
 
-function onStartAiTag(payload: { options: AiTaggingOptions; scope: 'selected' | 'folder' }) {
-  if (payload.scope === 'selected') {
-    const workIds = items.value.filter((it) => selectedIds.value.has(it.id)).map((it) => it.id)
-    if (workIds.length === 0) {
-      workActions.notify('请先选择当前列表中的作品')
-      return
-    }
-    void aiTagging.start({ ...payload.options, work_ids: workIds }, workActions.notify)
-    return
-  }
-  void aiTagging.start({ ...payload.options }, workActions.notify)
-}
-
 function selectedStandaloneWorkIds(): number[] {
   const out: number[] = []
   for (const it of items.value) {
@@ -261,7 +247,7 @@ function onBatchBlacklist() {
 </script>
 
 <template>
-  <div class="sfb-root">
+  <div class="sfb-root" @wheel="onCtrlWheel">
     <SpatialFolderToolbar
       v-if="creator"
       :creator="creator"
@@ -275,14 +261,6 @@ function onBatchBlacklist() {
       :is-all-selected="isAllSelected"
       :series-running="seriesLink.running.value"
       :series-progress="seriesLink.progressText.value"
-      :ai-tag-running="aiTagging.running.value"
-      :ai-tag-progress="aiTagging.progressText.value"
-      :ai-folder-stats="aiTagging.folderStats.value"
-      :ai-stats-loading="aiTagging.loadingStats.value"
-      @start-ai-tag="onStartAiTag"
-      @cancel-ai-tag="aiTagging.cancel(workActions.notify)"
-      @request-ai-stats="aiTagging.refreshStats()"
-      @open-ai-settings="emit('openSettings', 'ai_tagging')"
       @auto-link-series="(mode) => seriesLink.start(mode, workActions.notify)"
       @cancel-auto-link="seriesLink.cancel(workActions.notify)"
       @batch-merge-series="onBatchMergeSeries"

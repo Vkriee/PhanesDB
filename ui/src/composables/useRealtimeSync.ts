@@ -15,6 +15,9 @@ import {
 } from './useAiTagging'
 import { setAiTagLanguage } from './useAiTagPreferences'
 import { handleWorkOnlineUpdatedEvent } from './detail/useWorkOnlineSync'
+import { onFolderDeleted } from './useFolderDelete'
+import { dispatchRealtimeTrashDetailInvalidation, emitTrashDetailInvalidation } from './spatial/useTrashDetailReturn'
+import { emitLibraryDelta } from './libraryDeltaBus'
 import type {
   AiLibraryTagJobState,
   AiRatingRecomputeState,
@@ -77,7 +80,7 @@ function creatorsTreeSignature(t: Record<string, CreatorItem[]> | null | undefin
       const items = list
         .map(
           (c) =>
-            `${c.id}:${c.work_count}:${c.media_count}:${c.updated_at}:${c.latest_published_at ?? 0}:${c.latest_updated_at ?? 0}:${c.display_name}:${c.avatar_rel_path}:${c.favcat ?? ''}`,
+            `${c.id}:${c.work_count}:${c.media_count}:${c.updated_at}:${c.latest_published_at ?? 0}:${c.latest_crawled_at ?? 0}:${c.latest_updated_at ?? 0}:${c.display_name}:${c.avatar_rel_path}:${c.favcat ?? ''}`,
         )
         .join(';')
       return `${src}[${list.length}]=${items}`
@@ -156,15 +159,25 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
   let aiLibraryLastSeenProcessedInRun = -1
   const aiFolderLastSeenCounts = new Map<string, number>()
 
-  function clearAiOverviewThrottle() {
-    if (aiOverviewThrottleTimer) {
-      clearTimeout(aiOverviewThrottleTimer)
-      aiOverviewThrottleTimer = null
+  const unsubFolderDeleted = onFolderDeleted((ev) => {
+    emitTrashDetailInvalidation({ kind: 'creator', creatorId: ev.creatorId, source: ev.source })
+    const tree = opts.creatorsTree.value
+    if (tree[ev.source]) tree[ev.source] = tree[ev.source].filter((c) => c.id !== ev.creatorId)
+    if (opts.galleryCache.value) opts.galleryCache.value.creators = opts.galleryCache.value.creators.filter((c) => !(c.id === ev.creatorId && c.source === ev.source))
+    if (typeof ev.trashCount === 'number') opts.summary.value.trash_count = ev.trashCount
+    const ui = opts.settings.value.ui_state
+    if (ui.active_view === 'artist' && ui.active_creator_id === ev.creatorId && ui.active_creator_source === ev.source) {
+      if (opts.detailContext.value?.originView === 'artist') opts.detailContext.value = null
+      ui.active_creator_id = null; ui.active_creator_source = ''
+      opts.onLeaveWorkFolder?.()
     }
-    lastAiOverviewRefreshAt = 0
-    aiLibraryLastSeenJobId = ''
-    aiLibraryLastSeenTagged = -1
-    aiLibraryLastSeenProcessedInRun = -1
+    opts.refreshTick.value += 1
+    opts.scheduleRefreshOverview(120, false)
+  })
+
+  function clearAiOverviewThrottle() {
+    if (aiOverviewThrottleTimer) { clearTimeout(aiOverviewThrottleTimer); aiOverviewThrottleTimer = null }
+    lastAiOverviewRefreshAt = 0; aiLibraryLastSeenJobId = ''; aiLibraryLastSeenTagged = -1; aiLibraryLastSeenProcessedInRun = -1
     aiFolderLastSeenCounts.clear()
   }
 
@@ -263,6 +276,7 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
                 msg.data?.summary?.media_count ?? 0
               } 个文件`,
             )
+          } else if (msg.type === 'library_delta' && msg.data) { emitLibraryDelta(msg.data)
           } else if (msg.type === 'library_updated' || msg.type === 'creator_updated') {
             opts.scheduleRefreshOverview()
           } else if (msg.type === 'favorite_toggled') {
@@ -277,6 +291,7 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
               )
             }
           } else if (msg.type === 'work_deleted') {
+            dispatchRealtimeTrashDetailInvalidation(msg.type, msg.data)
             const delId = Number(msg.data?.id || 0)
             const delSrc = String(msg.data?.source || '')
             if (delId > 0) invalidateWorkFolderCache(delId, delSrc || undefined)
@@ -315,9 +330,8 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
             }
             opts.scheduleRefreshOverview(300)
           } else if (msg.type === 'trash_updated' && msg.data) {
-            if (typeof msg.data.trash_count === 'number') {
-              opts.summary.value.trash_count = msg.data.trash_count
-            }
+            if (typeof msg.data.trash_count === 'number') opts.summary.value.trash_count = msg.data.trash_count
+            dispatchRealtimeTrashDetailInvalidation(msg.type, msg.data)
             opts.refreshTick.value += 1
             opts.scheduleRefreshOverview(250, false)
           } else if (msg.type === 'work_moved' && msg.data) {
@@ -592,10 +606,9 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
               msg.data.candidate as HuntCandidateItem,
             )
           } else if (msg.type === 'preferences_updated' && msg.data) {
-            opts.settings.value.preferences = {
-              ...opts.settings.value.preferences,
-              ...msg.data,
-            }
+            const localLayout = opts.settings.value.preferences.ui_layout
+            const merged = { ...opts.settings.value.preferences, ...msg.data }
+            opts.settings.value.preferences = localLayout ? { ...merged, ui_layout: localLayout } : merged
           } else if (msg.type === 'theme_changed' && msg.data) {
             opts.onThemeChanged?.(
               msg.data as ThemeConfig,
@@ -616,8 +629,6 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
             setAiTagLanguage(msg.data.ai_tagging.tag_language)
           } else if (msg.type === 'cdp_hub_status' && msg.data) {
             if (opts.cdpHubStatus) opts.cdpHubStatus.value = msg.data as CdpHubStatus
-          } else if (msg.type === 'cache_cleared' && msg.data?.cache_stats) {
-            opts.cacheStats.value = msg.data.cache_stats
           } else if (msg.type === 'update_available' && msg.data) {
             opts.updateStatus.value = msg.data
           } else if (msg.type === 'overview_snapshot' && msg.data) {
@@ -666,6 +677,7 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
 
   function disconnectWebSocket() {
     disposed = true
+    unsubFolderDeleted()
     clearAiOverviewThrottle()
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)

@@ -7,10 +7,7 @@ import atexit
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-import io
 import os
-import shutil
-import subprocess
 import threading
 from typing import Any, Callable, Iterable, Iterator
 
@@ -19,6 +16,7 @@ from PIL import Image, ImageFile, ImageOps
 
 from ..models import ModelProfile
 from .runtime import lower_current_thread_priority
+from .video_frames import extract_video_with_ffmpeg
 
 # 严格拒绝静默吞掉截断损坏图，确保由上层记录 failed_count
 ImageFile.LOAD_TRUNCATED_IMAGES = False
@@ -183,44 +181,14 @@ def _extract_video_with_cv2(path: str, max_frames: int) -> list[Image.Image]:
         cap.release()
 
 
-def _extract_video_with_ffmpeg(path: str, max_frames: int, ffmpeg_bin: str = "ffmpeg") -> list[Image.Image]:
-    exe = shutil.which(ffmpeg_bin)
-    if not exe:
-        return []
-    kwargs: dict[str, Any] = {"capture_output": True, "timeout": 15, "check": False}
-    if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-
-    duration = 0.0
-    ffprobe = shutil.which("ffprobe")
-    if ffprobe:
-        try:
-            cmd = [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path]
-            probe = subprocess.run(cmd, text=True, **kwargs)
-            if probe.returncode == 0 and probe.stdout.strip():
-                duration = max(0.0, float(probe.stdout.strip()))
-        except Exception:
-            duration = 0.0
-
-    if duration > 0.5 and max_frames >= 3:
-        stamps = [0.0, duration * 0.5, max(0.0, duration - 0.25)]
-    elif duration > 0.5 and max_frames == 2:
-        stamps = [0.0, max(0.0, duration - 0.25)]
-    else:
-        stamps = [0.0]
-
-    frames: list[Image.Image] = []
-    for ts in stamps[:max_frames]:
-        try:
-            cmd = [exe, "-hide_banner", "-loglevel", "error", "-ss", f"{ts:.3f}", "-i", path, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"]
-            proc = subprocess.run(cmd, **kwargs)
-            if proc.returncode == 0 and proc.stdout:
-                with Image.open(io.BytesIO(proc.stdout)) as im:
-                    im.load()
-                    frames.append(im.convert("RGB").copy())
-        except Exception:
-            continue
-    return frames
+def _extract_video_with_ffmpeg(
+    path: str,
+    max_frames: int,
+    ffmpeg_bin: str = "ffmpeg",
+    *,
+    target_size: int = 512,
+) -> list[Image.Image]:
+    return extract_video_with_ffmpeg(path, max_frames, ffmpeg_bin=ffmpeg_bin, target_size=target_size)
 
 
 def extract_video_keyframes(
@@ -229,6 +197,7 @@ def extract_video_keyframes(
     max_frames: int = VIDEO_MAX_KEYFRAMES,
     fallback_thumb_path: str | None = None,
     ffmpeg_bin: str = "ffmpeg",
+    target_size: int = 512,
 ) -> tuple[list[Image.Image], bool]:
     """抽取视频首/中/尾关键帧（最多 3 帧）；失败时兜底复用封面缩略图。"""
     try:
@@ -236,7 +205,7 @@ def extract_video_keyframes(
     except Exception:
         frames = []
     if not frames:
-        frames = _extract_video_with_ffmpeg(path, max_frames, ffmpeg_bin=ffmpeg_bin)
+        frames = _extract_video_with_ffmpeg(path, max_frames, ffmpeg_bin=ffmpeg_bin, target_size=target_size)
     if frames:
         return frames[:max_frames], False
 
@@ -261,7 +230,13 @@ def prepare_media_inputs(
         raise FileNotFoundError(f"Media file not found: {path}")
 
     if os.path.splitext(path)[1].lower() in VIDEO_EXTENSIONS:
-        frames, used_thumb = extract_video_keyframes(path, max_frames=max_keyframes, fallback_thumb_path=fallback_thumb_path)
+        target_size = max(int(profile.input_size[0]), int(profile.input_size[1]))
+        frames, used_thumb = extract_video_keyframes(
+            path,
+            max_frames=max_keyframes,
+            fallback_thumb_path=fallback_thumb_path,
+            target_size=target_size,
+        )
         tensors = [format_image_for_profile(f, profile) for f in frames]
         return PreparedMedia(path, "video", tensors, list(range(len(tensors))), frames[0].size, used_thumb)
 

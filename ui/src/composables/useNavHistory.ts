@@ -3,6 +3,42 @@ import type { ActiveViewType, AppSettings, DetailContext, NlTagGroup, WorkItem }
 import type { AiSearchMeta } from './useAiTagSearch'
 import type { SearchResultTab } from './search/searchResultTabs'
 import type { WorkChapterGroup } from './useWorkFolderLoader'
+import type { SpatialFolderPickerSource } from './spatial/spatialStageState'
+
+export interface SpatialNavStateSnapshot {
+  spatialPickerOpen?: SpatialFolderPickerSource | null
+  folderReturnPicker?: SpatialFolderPickerSource | null
+}
+
+export interface SpatialNavStateAdapter {
+  capture: () => SpatialNavStateSnapshot
+  apply: (
+    entry: NavHistoryEntry,
+    spatial: {
+      spatialPickerOpen: SpatialFolderPickerSource | null
+      folderReturnPicker: SpatialFolderPickerSource | null
+    },
+  ) => void
+  interceptForward?: (cursor: number) => boolean
+  syncCursor?: (cursor: number) => void
+  onBranchTruncated?: (fromCursor: number) => void
+}
+
+let activeSpatialNavAdapter: SpatialNavStateAdapter | null = null
+let activeNavCursorGetter: (() => number) | null = null
+
+/** 注册沉浸空间历史快照适配器（用于在不修改顶层装配入口的前提下同步 picker/folderReturnPicker） */
+export function registerSpatialNavStateAdapter(adapter: SpatialNavStateAdapter): () => void {
+  activeSpatialNavAdapter = adapter
+  if (activeNavCursorGetter) {
+    adapter.syncCursor?.(activeNavCursorGetter())
+  }
+  return () => {
+    if (activeSpatialNavAdapter === adapter) {
+      activeSpatialNavAdapter = null
+    }
+  }
+}
 
 export interface NavHistoryEntry {
   view: ActiveViewType
@@ -22,6 +58,10 @@ export interface NavHistoryEntry {
   aiSearchGroups?: NlTagGroup[]
   aiSearchRawQuery?: string
   aiSearchMeta?: AiSearchMeta | null
+  /** 沉浸空间当前打开的选夹浮层（cluster / mindmap） */
+  spatialPickerOpen?: SpatialFolderPickerSource | null
+  /** 沉浸空间当前文件夹的返回来源（cluster / mindmap） */
+  folderReturnPicker?: SpatialFolderPickerSource | null
   detail: {
     listTitle: string
     items: WorkItem[]
@@ -55,6 +95,10 @@ export interface UseNavHistoryOptions {
   onBeforeBack?: () => boolean
   /** 前进前置钩子：确认历史栈可前进并即将切换前调用（如关闭覆盖其上的回收站） */
   onBeforeForward?: () => void
+  /** 读取当前沉浸空间选夹浮层与文件夹返回来源快照 */
+  onCaptureSpatialState?: () => SpatialNavStateSnapshot
+  /** 应用历史条目时恢复沉浸空间选夹浮层与文件夹返回来源快照 */
+  onApplySpatialState?: SpatialNavStateAdapter['apply']
 }
 
 export function useNavHistory(opts: UseNavHistoryOptions) {
@@ -63,6 +107,9 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
   const isHistoryNavigating = ref(false)
   let lastSideNavAt = 0
   let navResetTimer: ReturnType<typeof setTimeout> | null = null
+  const cursorGetter = () => navCursor.value
+  activeNavCursorGetter = cursorGetter
+  activeSpatialNavAdapter?.syncCursor?.(navCursor.value)
 
   function markHistoryNavigating() {
     isHistoryNavigating.value = true
@@ -75,6 +122,9 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
 
   function captureCurrentNavEntry(): NavHistoryEntry {
     const ui = opts.settings.value.ui_state
+    const spatial = opts.onCaptureSpatialState
+      ? opts.onCaptureSpatialState()
+      : activeSpatialNavAdapter?.capture()
     return {
       view: ui.active_view,
       pluginId: ui.active_plugin_id,
@@ -106,6 +156,8 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
         ui.active_view === 'search' && opts.aiSearchGroups?.value?.length && opts.aiSearchMeta?.value
           ? { ...opts.aiSearchMeta.value }
           : null,
+      spatialPickerOpen: spatial?.spatialPickerOpen ?? null,
+      folderReturnPicker: spatial?.folderReturnPicker ?? null,
       detail: opts.detailContext.value
         ? {
             listTitle: opts.detailContext.value.listTitle,
@@ -170,6 +222,8 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       aiSearchGroups: [],
       aiSearchRawQuery: '',
       aiSearchMeta: null,
+      spatialPickerOpen: null,
+      folderReturnPicker: null,
       detail: null,
     }
   }
@@ -182,8 +236,11 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       navHistory.value[navCursor.value] = snap
       return
     }
+    const prevCursor = navCursor.value
+    activeSpatialNavAdapter?.onBranchTruncated?.(prevCursor)
     navHistory.value = [snap]
     navCursor.value = 0
+    activeSpatialNavAdapter?.syncCursor?.(navCursor.value)
   }
 
   /** 清空全部前进/后退历史栈并重置当前为干净主页快照（如开启青少年模式） */
@@ -193,8 +250,11 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       navResetTimer = null
     }
     isHistoryNavigating.value = false
+    const prevCursor = navCursor.value
+    activeSpatialNavAdapter?.onBranchTruncated?.(prevCursor)
     navHistory.value = [createHomeNavEntry(homeView)]
     navCursor.value = 0
+    activeSpatialNavAdapter?.syncCursor?.(navCursor.value)
   }
 
   function pushNavSnapshot() {
@@ -204,6 +264,8 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       navHistory.value[navCursor.value] = snap
       return
     }
+    const prevCursor = navCursor.value
+    activeSpatialNavAdapter?.onBranchTruncated?.(prevCursor)
     if (navCursor.value < navHistory.value.length - 1) {
       navHistory.value.splice(navCursor.value + 1)
     }
@@ -212,6 +274,7 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       navHistory.value.shift()
     }
     navCursor.value = navHistory.value.length - 1
+    activeSpatialNavAdapter?.syncCursor?.(navCursor.value)
   }
 
   function replaceCurrentNavSnapshot() {
@@ -263,6 +326,11 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
     } else {
       opts.detailContext.value = null
     }
+    const applySpatial = opts.onApplySpatialState ?? activeSpatialNavAdapter?.apply
+    applySpatial?.(entry, {
+      spatialPickerOpen: entry.spatialPickerOpen ?? null,
+      folderReturnPicker: entry.folderReturnPicker ?? null,
+    })
     opts.schedulePersistUiState()
   }
 
@@ -274,6 +342,7 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
     if (navCursor.value <= 0) return
     markHistoryNavigating()
     navCursor.value--
+    activeSpatialNavAdapter?.syncCursor?.(navCursor.value)
     applyNavEntry(navHistory.value[navCursor.value])
   }
 
@@ -281,10 +350,12 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
     const now = performance.now()
     if (now - lastSideNavAt < 45) return
     lastSideNavAt = now
+    if (activeSpatialNavAdapter?.interceptForward?.(navCursor.value)) return true
     if (navCursor.value >= navHistory.value.length - 1) return
     opts.onBeforeForward?.()
     markHistoryNavigating()
     navCursor.value++
+    activeSpatialNavAdapter?.syncCursor?.(navCursor.value)
     applyNavEntry(navHistory.value[navCursor.value])
   }
 
@@ -313,6 +384,9 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
   }
 
   onBeforeUnmount(() => {
+    if (activeNavCursorGetter === cursorGetter) {
+      activeNavCursorGetter = null
+    }
     if (navResetTimer) {
       clearTimeout(navResetTimer)
       navResetTimer = null

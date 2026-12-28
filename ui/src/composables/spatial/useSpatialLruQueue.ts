@@ -69,7 +69,7 @@ export interface SpatialLruQueueBinding extends SpatialLruQueueController<string
   isScopeActive: () => boolean
   activateScope: () => number
   deactivateScope: () => number
-  cancelCurrentScope: () => number
+  cancelCurrentScope: (keepKeys?: ReadonlySet<string>) => number
   fetchThumb: (
     url: string,
     signal: AbortSignal,
@@ -221,8 +221,8 @@ export function useSpatialLruQueue(
     return 0
   }
 
-  function cancelCurrentScope(): number {
-    if (scopeId) return queue.cancelScope(scopeId)
+  function cancelCurrentScope(keepKeys?: ReadonlySet<string>): number {
+    if (scopeId) return queue.cancelScope(scopeId, keepKeys)
     return queue.cancelStale()
   }
 

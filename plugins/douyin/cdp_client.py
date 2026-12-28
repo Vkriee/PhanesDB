@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from typing import Any, Callable
 
 from websockets.asyncio.client import ClientConnection
@@ -70,11 +71,16 @@ class CDPClient:
         open_timeout: float = 60.0,
     ) -> "CDPClient":
         udir = user_data_dir or getattr(config, "chrome_user_path", "")
-        logger.info(
-            "DouyinChrome",
-            "connect",
-            f"正在连接浏览器 CDP ({addr})，首次连接若弹出远程调试授权提示请点击【允许】...",
+        using_hub = bool(
+            os.environ.get("PHANES_CDP_HUB_URL", "").strip()
+            and os.environ.get("PHANES_CDP_HUB_TOKEN", "").strip()
         )
+        if not using_hub:
+            logger.info(
+                "DouyinChrome",
+                "connect",
+                f"正在连接浏览器 CDP ({addr})，首次连接若弹出远程调试授权提示请点击【允许】...",
+            )
         try:
             ws, ws_url, reused = await open_cdp_connection(
                 addr,

@@ -15,10 +15,13 @@ import type {
   PluginItem,
 } from '../../types'
 import { formatDouyinSecUid } from '../../utils/targetExtractor'
-import { getPluginBadgeLabel, getPluginBadgeTone, getPluginManifest } from '../../utils/pluginRegistry'
+import { getPluginBadgeLabel, getPluginBadgeTone, getPluginManifest, isLocalFolderSource } from '../../utils/pluginRegistry'
+import { requestDeleteFolder } from '../../composables/useFolderDelete'
 import { isDouyinFavoritesCreator, resolveCreatorProfileUrl } from '../../utils/workUrls'
 import FluentSelect from '../FluentSelect.vue'
+import type { FolderRoleLinkResult } from '../../api/folderLinks'
 import AiTagConfigPopover from './AiTagConfigPopover.vue'
+import FolderRoleBadgeBar from './FolderRoleBadgeBar.vue'
 
 const props = defineProps<{
   creator: CreatorItem
@@ -280,6 +283,17 @@ function onNameClick() {
 function openExternalUrl(u: string) {
   if (u) api.systemOpen('url', u)
 }
+
+function onFolderLinked(res: FolderRoleLinkResult) {
+  if (props.creator.id === res.creator_id && props.creator.source === res.source) {
+    Object.assign(props.creator, {
+      folder_role: res.folder_role,
+      folder_role_label: res.folder_role_label,
+      in_target_list: res.in_target_list,
+      can_link_to_config: res.can_link_to_config,
+    })
+  }
+}
 </script>
 
 <template>
@@ -314,6 +328,15 @@ function openExternalUrl(u: string) {
           <span class="site-pill" :class="`tone-${getPluginBadgeTone(creator.source)}`">
             {{ getPluginBadgeLabel(creator.source) }}
           </span>
+          <FolderRoleBadgeBar
+            :creator-id="creator.id"
+            :source="creator.source"
+            :folder-role="creator.folder_role"
+            :folder-role-label="creator.folder_role_label"
+            :can-link-to-config="creator.can_link_to_config"
+            @linked="onFolderLinked"
+            @notify="(msg) => emit('notify', msg)"
+          />
         </div>
 
         <div v-if="creator.bio || (creator.external_urls && creator.external_urls.length)" class="pa-bio selectable-text">
@@ -589,6 +612,16 @@ function openExternalUrl(u: string) {
           :data-tip="creator.full_folder_path || creator.folder_rel_path || '打开本地目录'"
           @click="openLocalFolder"
           v-html="ICONS.folderExplorer"
+        ></button>
+
+        <button
+          v-if="!isLocalFolderSource(creator.source)"
+          type="button"
+          class="tb-icon"
+          data-tip="删除本地文件夹"
+          aria-label="删除本地文件夹"
+          @click="requestDeleteFolder({ source: creator.source, creatorId: creator.id, displayName: creator.display_name || creator.handle, fullFolderPath: creator.full_folder_path || creator.folder_rel_path })"
+          v-html="ICONS.trash"
         ></button>
 
         <button

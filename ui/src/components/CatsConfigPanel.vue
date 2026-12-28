@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { ICONS } from '../icons'
 import type { PluginItem, PluginSchemaField, PluginSchemaPage, PluginTargetRef, PluginsGlobalConfig } from '../types'
 import { api } from '../api'
+import { runPluginAction } from '../api/plugins'
 import {
   summarizeCrawlResults,
   useAutoCrawlPreference,
@@ -130,6 +131,68 @@ async function updateFieldWithAutoCrawl(
 function resolveGlobalFallback(field: PluginSchemaField): any {
   return resolvePluginGlobalFallback(field, props.plugin.id, props.pluginsGlobal)
 }
+
+const runningEnableActions = ref<Record<string, boolean>>({})
+
+async function handleFieldUpdate(
+  field: PluginSchemaField,
+  value: any,
+  sectionId: string,
+) {
+  const prevValue = getNested(props.plugin.config, field.key)
+  const onEnableAction = String(
+    (field as PluginSchemaField & { on_enable_action?: string }).on_enable_action || '',
+  ).trim()
+  const shouldTrigger =
+    Boolean(onEnableAction) &&
+    field.type === 'boolean' &&
+    !prevValue &&
+    Boolean(value)
+
+  const ok = await updateConfigField(field.key, value, sectionId)
+  if (!ok || !shouldTrigger) return
+
+  const actionKey = `${props.plugin.id}:${onEnableAction}`
+  if (runningEnableActions.value[actionKey]) return
+  runningEnableActions.value = { ...runningEnableActions.value, [actionKey]: true }
+  emit('notify', '正在同步关联数据...')
+  try {
+    const res = await runPluginAction<{
+      ok?: boolean
+      error?: string
+      summary?: string
+      added_count?: number
+      total_count?: number
+    }>(props.plugin.id, onEnableAction)
+    const data = res?.data
+    if (data && data.ok === false) {
+      emit('notify', data.error || '同步失败')
+      return
+    }
+    if (res?.plugin) {
+      emit('pluginUpdated', res.plugin)
+    } else if (res?.config_saved || res?.config) {
+      emit('refreshPlugins')
+    }
+    if (data?.summary) {
+      emit('notify', data.summary)
+    }
+  } catch (err: any) {
+    emit('notify', `同步失败: ${err?.message || err}`)
+  } finally {
+    const next = { ...runningEnableActions.value }
+    delete next[actionKey]
+    runningEnableActions.value = next
+  }
+}
+
+function isSectionActionRunning(sec: { fields?: PluginSchemaField[] }): boolean {
+  if (!sec.fields) return false
+  return sec.fields.some((f) => {
+    const act = String((f as PluginSchemaField & { on_enable_action?: string }).on_enable_action || '').trim()
+    return Boolean(act && runningEnableActions.value[`${props.plugin.id}:${act}`])
+  })
+}
 </script>
 
 <template>
@@ -216,7 +279,10 @@ function resolveGlobalFallback(field: PluginSchemaField): any {
                 >
                   {{ formatCardDesc(sec, plugin.config) }}
                 </span>
-                <span v-if="cardSaveState[sec.id] === 'saving'" class="save-pill saving">
+                <span v-if="isSectionActionRunning(sec)" class="save-pill saving">
+                  同步中...
+                </span>
+                <span v-else-if="cardSaveState[sec.id] === 'saving'" class="save-pill saving">
                   保存中...
                 </span>
                 <span v-else-if="cardSaveState[sec.id] === 'saved'" class="save-pill saved">
@@ -244,7 +310,7 @@ function resolveGlobalFallback(field: PluginSchemaField): any {
                 :value="getNested(plugin.config, field.key)"
                 :inheritable="Boolean(field.global_key)"
                 :global-fallback="resolveGlobalFallback(field)"
-                @update="updateConfigField(field.key, $event, sec.id)"
+                @update="handleFieldUpdate(field, $event, sec.id)"
                 @pick-folder="pickFolderField($event, sec.id)"
                 @open-folder="openFolderPath($event)"
                 @notify="emit('notify', $event)"

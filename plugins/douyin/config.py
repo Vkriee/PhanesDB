@@ -417,5 +417,116 @@ def enqueue_pending_move(
     return filtered
 
 
+def _sec_uid_for_config(raw: str) -> str:
+    text = str(raw or "").strip()
+    if not text or text.startswith("#"):
+        return ""
+    return normalize_sec_user_id(text)
+
+
+def inspect_folder_config_link(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cfg = config if isinstance(config, dict) else {}
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    handle = str(creator_info.get("handle") or "").strip()
+    low = handle.lower()
+    if low == "favorites":
+        active = bool(crawler.get("crawl_uncategorized_favorites", True))
+        return {"in_target_list": active, "summary": "默认收藏同步" if active else "", "kind": "uncategorized_favorites" if active else "none"}
+    if low.startswith("favorites_"):
+        cid = handle[len("favorites_") :].strip()
+        disabled = {str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()}
+        active = bool(cid and cid not in disabled)
+        return {"in_target_list": active, "summary": f"收藏夹同步 ({creator_info.get('display_name') or cid})" if active else "", "kind": "collect" if active else "none"}
+    keys = {k.lower() for k in (handle, str(creator_info.get("external_id") or "").strip()) if k}
+    for entry in (targets.get("creators") or []):
+        raw_e = str(entry or "").strip()
+        sec = _sec_uid_for_config(raw_e) or raw_e
+        if raw_e.lower() in keys or sec.lower() in keys:
+            return {"in_target_list": True, "summary": f"创作者监控列表 ({creator_info.get('display_name') or handle})", "kind": "creator"}
+    return {"in_target_list": False, "summary": "", "kind": "none"}
+
+
+def unlink_folder_from_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cfg = config if isinstance(config, dict) else {}
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    handle = str(creator_info.get("handle") or "").strip()
+    low = handle.lower()
+    if low == "favorites":
+        if not bool(crawler.get("crawl_uncategorized_favorites", True)):
+            return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+        return {
+            "changed": True,
+            "config_patch": {"crawler": {"crawl_uncategorized_favorites": False}},
+            "restore_payload": {"kind": "uncategorized_favorites", "disabled_uncategorized": True},
+            "summary": "已关闭默认收藏自动同步",
+        }
+    if low.startswith("favorites_"):
+        cid = handle[len("favorites_") :].strip()
+        if not cid:
+            return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+        disabled = [str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()]
+        if cid in disabled:
+            return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+        disabled.append(cid)
+        return {
+            "changed": True,
+            "config_patch": {"crawler": {"disabled_collects_ids": disabled}},
+            "restore_payload": {"kind": "collect", "collect_id": cid, "label": str(creator_info.get("display_name") or "")},
+            "summary": f"已取消勾选收藏夹「{creator_info.get('display_name') or cid}」同步",
+        }
+    keys = {k.lower() for k in (handle, str(creator_info.get("external_id") or "").strip()) if k}
+    cur_list = [str(x).strip() for x in (targets.get("creators") or []) if str(x).strip()]
+    kept: list[str] = []
+    removed: list[str] = []
+    for entry in cur_list:
+        sec = _sec_uid_for_config(entry) or entry
+        if entry.lower() in keys or sec.lower() in keys:
+            removed.append(entry)
+        else:
+            kept.append(entry)
+    if not removed:
+        return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+    return {
+        "changed": True,
+        "config_patch": {"targets": {"creators": kept}},
+        "restore_payload": {"kind": "creator", "removed_entries": removed},
+        "summary": f"已从创作者监控列表移除 {creator_info.get('display_name') or handle}",
+    }
+
+
+def relink_folder_to_config(restore_payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    rp = restore_payload if isinstance(restore_payload, dict) else {}
+    cfg = config if isinstance(config, dict) else {}
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    kind = str(rp.get("kind") or "").strip().lower()
+    if kind == "uncategorized_favorites" or rp.get("disabled_uncategorized"):
+        if bool(crawler.get("crawl_uncategorized_favorites", False)):
+            return {"changed": False, "config_patch": {}, "summary": ""}
+        return {"changed": True, "config_patch": {"crawler": {"crawl_uncategorized_favorites": True}}, "summary": "已重新开启默认收藏自动同步"}
+    if kind == "collect" or rp.get("collect_id"):
+        cid = str(rp.get("collect_id") or "").strip()
+        disabled = [str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()]
+        if not cid or cid not in disabled:
+            return {"changed": False, "config_patch": {}, "summary": ""}
+        new_disabled = [x for x in disabled if x != cid]
+        return {"changed": True, "config_patch": {"crawler": {"disabled_collects_ids": new_disabled}}, "summary": f"已重新勾选收藏夹「{rp.get('label') or cid}」同步"}
+    entries = [str(x).strip() for x in (rp.get("removed_entries") or []) if str(x).strip()]
+    if entries:
+        cur_list = [str(x).strip() for x in (targets.get("creators") or []) if str(x).strip()]
+        existing_low = {x.lower() for x in cur_list}
+        added: list[str] = []
+        for e in entries:
+            if e.lower() not in existing_low:
+                cur_list.append(e)
+                existing_low.add(e.lower())
+                added.append(e)
+        if added:
+            return {"changed": True, "config_patch": {"targets": {"creators": cur_list}}, "summary": f"已重新加入创作者监控列表 ({len(added)} 项)"}
+    return {"changed": False, "config_patch": {}, "summary": ""}
+
+
 # 模块导入时加载默认/当前配置
 reload()

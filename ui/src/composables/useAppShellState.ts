@@ -7,6 +7,10 @@ import {
   type ContentFilterRating,
 } from './useWorksStreamLoader'
 import { buildSearchScrollKey, type SearchResultTab } from './search/searchResultTabs'
+import {
+  normalizeClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch,
+} from './spatial/folderClusterGalleryHelpers'
 import type {
   ActiveViewType,
   AppSettings,
@@ -161,6 +165,7 @@ export function createDefaultSettings(): AppSettings {
       artists_expanded: true,
       expanded_artist_sources: ['twitter'],
       expanded_artist_groups: [],
+      gallery_source: '',
       gallery_sort_by: 'works_desc',
       favorites_sort_by: 'published_desc',
       favorites_media_type: 'all',
@@ -257,7 +262,7 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     if (saveStateTimer) clearTimeout(saveStateTimer)
     saveStateTimer = setTimeout(() => {
       const toSave = { ...settings.value.ui_state }
-      if (toSave.active_view === 'search') {
+      if (toSave.active_view === 'search' || toSave.active_view === 'ai_failed') {
         toSave.active_view = previousNonSettingsView.value || 'gallery'
       }
       api.saveSettings({ ui_state: toSave }).catch(() => {})
@@ -295,6 +300,25 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
       ui.value.search_media_type = val
     }
     schedulePersistUiState()
+  }
+
+  function onUpdateGalleryPrefs(patch: SpatialGalleryPrefsPatch) {
+    let changed = false
+    if (patch.source !== undefined) {
+      const nextSource = String(patch.source || '').trim().toLowerCase()
+      if ((ui.value.gallery_source || '') !== nextSource) {
+        ui.value.gallery_source = nextSource
+        changed = true
+      }
+    }
+    if (patch.sortBy !== undefined) {
+      const nextSort = normalizeClusterGallerySortBy(patch.sortBy)
+      if (ui.value.gallery_sort_by !== nextSort) {
+        ui.value.gallery_sort_by = nextSort
+        changed = true
+      }
+    }
+    if (changed) schedulePersistUiState()
   }
 
   function onToggleSidebarCollapse() {
@@ -541,6 +565,7 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     currentStreamMediaType,
     onUpdateStreamSortBy,
     onUpdateStreamMediaType,
+    onUpdateGalleryPrefs,
     onToggleSidebarCollapse,
     onUpdateSidebarWidth,
     onToggleCats,

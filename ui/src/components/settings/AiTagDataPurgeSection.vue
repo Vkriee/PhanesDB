@@ -136,14 +136,14 @@ async function confirmPurge(b: AiModelCoverageBucket) {
     })
     if (!res.ok) throw new Error(res.error || '清除失败')
     const name = modelLabel(b.model_id)
-    const pText = b.precision ? `（${precisionLabel(b.precision)}）` : ''
+    const pText = b.precision ? ` · ${precisionLabel(b.precision)}` : ''
     const faceSuffix =
       typeof res.deleted_faces === 'number' && res.deleted_faces > 0
         ? `，清理 ${formatNumber(res.deleted_faces)} 条人脸记录`
         : ''
     emit(
       'notify',
-      `已清除「${name}」${pText}的打标记录：清空 ${formatNumber(res.deleted_media)} 张图片的打标数据（涉及 ${formatNumber(res.affected_works)} 个作品${faceSuffix}），原图与作品未改动`,
+      `已清除「${name}」${pText}的打标记录：清空 ${formatNumber(res.deleted_media)} 张图片，涉及 ${formatNumber(res.affected_works)} 个作品${faceSuffix}，原图与作品未改动`,
     )
     confirmingKey.value = null
     emit('purged')
@@ -164,13 +164,16 @@ watch(buckets, (list) => {
 </script>
 
 <template>
-  <div class="s-card s-card-col">
+  <div
+    class="purge-card"
+    data-tip="仅清除数据库中的 AI 打标记录，不会删除本地原图或作品，也不影响其他模型与人工锁定分级"
+  >
     <div class="s-left">
       <div class="s-ico" v-html="ICONS.trash"></div>
       <div class="s-info">
-        <div class="s-name">打标数据管理（按模型与精度清除）</div>
-        <div class="s-hint">
-          仅清除数据库中的 AI 标签/打标记录，不会删除本地原图文件或作品本身，也不影响其他模型、人脸数据或人工锁定分级。
+        <div class="s-name">打标数据管理</div>
+        <div class="s-hint info-detail-only">
+          仅清除数据库中的 AI 打标记录，不会删除本地原图或作品，也不影响其他模型与人工锁定分级
         </div>
       </div>
     </div>
@@ -210,7 +213,7 @@ watch(buckets, (list) => {
             type="button"
             class="act-btn act-btn-danger"
             :disabled="actionDisabled"
-            :title="actionDisabled ? actionDisabledTip : '清除该模型与精度的已落盘 AI 打标数据（不删除原图与作品）'"
+            :title="actionDisabled ? actionDisabledTip : '清除该模型与精度的打标记录，不删除原图与作品'"
             @click="openConfirm(b)"
           >
             {{ purgingKey === bucketKey(b) ? '清除中…' : confirmingKey === bucketKey(b) ? '收起' : '清除数据' }}
@@ -245,7 +248,7 @@ watch(buckets, (list) => {
 </template>
 
 <style scoped>
-.s-card {
+.purge-card {
   background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px;
   min-height: 52px; padding: 11px 18px; display: flex; flex-direction: column; align-items: stretch; gap: 12px;
 }

@@ -2,6 +2,7 @@ import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, trigger
 import { api } from '../api'
 import type { ArtistMediaFilter, CreatorItem, FavoriteSyncEvent, PluginItem, TimelineBucket, WorkItem } from '../types'
 import { buildBucketForWork, resolveTimelineMode } from './timelineBuckets'
+import { subscribeLibraryDelta } from './libraryDeltaBus'
 
 export const ARTIST_FIRST_PAGE_SIZE = 240
 export const ARTIST_NEXT_PAGE_SIZE = 1200
@@ -89,7 +90,7 @@ function areCreatorsEquivalent(a: CreatorItem | null, b: CreatorItem | null): bo
     (a.favcat_name || '') === (b.favcat_name || '') &&
     a.updated_at === b.updated_at &&
     (a.latest_published_at || 0) === (b.latest_published_at || 0) &&
-    (a.latest_updated_at || 0) === (b.latest_updated_at || 0) &&
+    (a.latest_crawled_at || 0) === (b.latest_crawled_at || 0) && (a.latest_updated_at || 0) === (b.latest_updated_at || 0) &&
     Boolean(a.is_likes_folder) === Boolean(b.is_likes_folder) &&
     Boolean(a.can_move_favorite) === Boolean(b.can_move_favorite)
   )
@@ -155,6 +156,12 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
   let boostTargetIndex = 0
   let activePageSize = 0
   let boostWakeResolve: (() => void) | null = null
+  let deltaTimer: ReturnType<typeof setTimeout> | null = null
+  let unsubLibraryDelta: (() => void) | null = null
+  const scheduleDeltaRefresh = () => {
+    if (deltaTimer !== null) return
+    deltaTimer = setTimeout(() => { deltaTimer = null; void silentRefreshArtistData() }, 200)
+  }
 
   const effectiveSortBy = computed(() => props.sortBy)
   const effectiveMediaType = computed<ArtistMediaFilter>(() => {
@@ -606,6 +613,7 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
       () => props.creatorSource,
     ],
     () => {
+      if (deltaTimer !== null) { clearTimeout(deltaTimer); deltaTimer = null }
       loadArtistData()
     },
   )
@@ -653,9 +661,16 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
 
   onMounted(() => {
     loadArtistData()
+    unsubLibraryDelta = subscribeLibraryDelta((p) => {
+      const src = (props.creatorSource || '').trim().toLowerCase()
+      if (!src || !props.creatorId || p.source !== src || !p.creator_ids.includes(props.creatorId)) return
+      if (p.work_ids.length > 0 || p.file_saved_work_ids.length > 0) scheduleDeltaRefresh()
+    })
   })
 
   onBeforeUnmount(() => {
+    if (deltaTimer !== null) { clearTimeout(deltaTimer); deltaTimer = null }
+    unsubLibraryDelta?.(); unsubLibraryDelta = null
     cancelActiveRequests()
   })
 

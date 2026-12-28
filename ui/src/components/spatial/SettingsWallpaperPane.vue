@@ -6,6 +6,7 @@ import type { WallpaperMode, WallpaperPreferences } from '../../types/system'
 
 const props = defineProps<{
   wallpaper: WallpaperPreferences
+  isLightTheme?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -38,6 +39,12 @@ const mediaKindLabel = computed(() =>
 const isVideoMedia = computed(
   () => props.wallpaper.mode === 'media' && props.wallpaper.media_kind === 'video',
 )
+const isDimDisabled = computed(() => Boolean(props.isLightTheme))
+const dimTipText = computed(() =>
+  isDimDisabled.value
+    ? '仅在深色模式下生效，当前浅色模式不叠加暗化遮罩'
+    : '仅在深色模式下对壁纸叠加暗化遮罩，切换浅色模式后自动关闭',
+)
 
 const dimPercent = computed(() => Math.round((props.wallpaper.dim_opacity ?? 0) * 100))
 const blurPxRounded = computed(() => Math.round(props.wallpaper.blur_px ?? 0))
@@ -55,6 +62,7 @@ function onSliderInput(
   field: 'dim_opacity' | 'blur_px' | 'playback_rate',
   event: Event,
 ): void {
+  if (field === 'dim_opacity' && isDimDisabled.value) return
   const value = Number((event.target as HTMLInputElement).value)
   if (!Number.isNaN(value)) {
     emit('updateWallpaper', { [field]: value })
@@ -154,12 +162,16 @@ onBeforeUnmount(() => {
     <section class="swlp-section">
       <h3 class="swlp-section-title">视觉调节</h3>
       <div class="swlp-card">
-        <div class="swlp-slider-row">
+        <div class="swlp-slider-row" :class="{ 'is-disabled': isDimDisabled }" :data-tip="dimTipText">
           <div class="swlp-slider-head">
-            <span class="swlp-row-label">暗化遮罩</span>
-            <span class="swlp-slider-value">{{ dimPercent }}%</span>
+            <div class="swlp-slider-label-wrap">
+              <span class="swlp-row-label">暗化遮罩</span>
+              <span class="swlp-scope-pill">仅深色模式</span>
+            </div>
+            <span class="swlp-slider-value">{{ isDimDisabled ? `未生效 · ${dimPercent}%` : `${dimPercent}%` }}</span>
           </div>
-          <input class="swlp-range" type="range" min="0" max="0.9" step="0.02" :value="wallpaper.dim_opacity" aria-label="暗化遮罩" @input="onSliderInput('dim_opacity', $event)" />
+          <span class="swlp-row-desc info-detail-only">{{ isDimDisabled ? '仅在深色模式下生效，当前浅色模式不叠加遮罩（已保留深色设定值）' : '仅在深色模式下对壁纸叠加暗化遮罩，浅色模式自动关闭' }}</span>
+          <input class="swlp-range" type="range" min="0" max="0.9" step="0.02" :value="wallpaper.dim_opacity" :disabled="isDimDisabled" aria-label="暗化遮罩（仅深色模式生效）" @input="onSliderInput('dim_opacity', $event)" />
         </div>
         <div class="swlp-slider-row">
           <div class="swlp-slider-head">
@@ -305,6 +317,18 @@ onBeforeUnmount(() => {
 .swlp-slider-row:last-child { border-bottom: none; }
 .swlp-slider-row.is-disabled { opacity: 0.5; }
 .swlp-slider-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.swlp-slider-label-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.swlp-scope-pill {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: calc(10.5px * var(--font-scale));
+  font-weight: 500;
+  line-height: 1.4;
+}
 .swlp-slider-value { font-size: calc(12px * var(--font-scale)); font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .swlp-range { width: 100%; height: 4px; border-radius: 999px; background: var(--border-strong); accent-color: var(--accent); cursor: pointer; }
 .swlp-range:disabled { cursor: default; }

@@ -22,6 +22,7 @@ from typing import Any, Callable
 import uuid
 
 from ..app_config import load_app_settings
+from ..db.ai_tag_failures import count_failed_ai_works_sync, query_failed_ai_works_sync
 from ..db.capabilities import load_manifest_capabilities
 from .pipeline import (
     PipelineProgress,
@@ -159,9 +160,6 @@ def _scan_db_targets_sync(
 
     by_work: dict[int, list[dict[str, Any]]] = {}
     for mr in media_rows:
-        mtype = str(mr["media_type"] or "image").strip().lower()
-        if mtype == "video":
-            continue
         by_work.setdefault(int(mr["work_id"]), []).append(dict(mr))
 
     is_gallery = _resolve_is_gallery(db, source)
@@ -183,20 +181,33 @@ def _scan_db_targets_sync(
 
     sampled_mids = [int(r["id"]) for r in sampled_rows]
     done_mids: set[int] = set()
+    errored_mids: set[int] = set()
     for st in conn.execute(
-        "SELECT media_id, wd_done, wd_model FROM media_ai_state "
+        "SELECT media_id, wd_done, wd_model, wd_error FROM media_ai_state "
         "WHERE media_id IN (SELECT value FROM json_each(?))",
         (json.dumps(sampled_mids),),
     ).fetchall():
+        mid = int(st["media_id"])
         if int(st["wd_done"] or 0) == 1 and str(st["wd_model"] or "").strip() == active_wd_model:
-            done_mids.add(int(st["media_id"]))
+            done_mids.add(mid)
+        if str(st["wd_error"] or "").strip() != "":
+            errored_mids.add(mid)
 
     total_images = len(sampled_rows)
     tagged_images = len(done_mids)
-    pending_wids_set = {
-        int(r["work_id"]) for r in sampled_rows if int(r["id"]) not in done_mids
-    }
-    return sorted(pending_wids_set), total_images, tagged_images
+    healthy_wids: set[int] = set()
+    failed_retry_wids: set[int] = set()
+    for r in sampled_rows:
+        mid = int(r["id"])
+        if mid in done_mids:
+            continue
+        wid = int(r["work_id"])
+        if mid in errored_mids:
+            failed_retry_wids.add(wid)
+            healthy_wids.discard(wid)
+        elif wid not in failed_retry_wids:
+            healthy_wids.add(wid)
+    return sorted(healthy_wids) + sorted(failed_retry_wids), total_images, tagged_images
 
 
 def compute_library_stats_sync(
@@ -219,6 +230,7 @@ def compute_library_stats_sync(
         "pending_images": pending_images,
         "percent": _calc_percent(tagged_images, total_images),
         "active_wd_model": active_wd_model,
+        "failed_works_count": count_failed_ai_works_sync(hub),
     }
 
 
@@ -492,7 +504,7 @@ class AiLibraryTaggingManager:
                         enable_wd14=True,
                         enable_face_extract=enable_face,
                         gallery_sampling="adaptive",
-                        include_video_keyframes=False,
+                        include_video_keyframes=True,
                     )
 
                     def _build_chunk_ai_cfg() -> dict[str, Any]:
@@ -501,6 +513,7 @@ class AiLibraryTaggingManager:
                         latest_pacing = latest_cfg.get("pacing_mode")
                         if latest_pacing:
                             chunk_ai_cfg["pacing_mode"] = latest_pacing
+                        chunk_ai_cfg["allow_live_pacing_switch"] = True
                         return chunk_ai_cfg
 
                     if sem is not None:
@@ -578,16 +591,34 @@ class AiLibraryTaggingManager:
     async def get_stats_async(self) -> dict[str, Any]:
         ai_cfg = self._resolve_ai_cfg()
         if self.is_busy():
+            failed_count = await asyncio.to_thread(count_failed_ai_works_sync, self._hub)
             return {
                 "total_images": int(self._state.total_images),
                 "tagged_images": int(self._state.tagged_images),
                 "pending_images": max(0, int(self._state.total_images) - int(self._state.tagged_images)),
                 "percent": _calc_percent(self._state.tagged_images, self._state.total_images),
                 "active_wd_model": _resolve_active_wd_model(ai_cfg),
+                "failed_works_count": failed_count,
             }
         stats = await asyncio.to_thread(compute_library_stats_sync, self._hub, ai_cfg)
         self._cached_stats = dict(stats)
         return stats
+
+    async def get_failed_works_async(
+        self,
+        *,
+        limit: int = 60,
+        offset: int = 0,
+        source: str | None = None,
+    ) -> dict[str, Any]:
+        """跨分库分页查询当前存在 WD14 失败记录且未入回收站的作品。"""
+        return await asyncio.to_thread(
+            query_failed_ai_works_sync,
+            self._hub,
+            limit=limit,
+            offset=offset,
+            source=source,
+        )
 
     async def get_status_async(self) -> dict[str, Any]:
         """返回全库统计与当前/最近全库任务快照（运行中免全表扫描）。"""

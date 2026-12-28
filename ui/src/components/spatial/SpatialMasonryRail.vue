@@ -11,6 +11,7 @@ import {
   type SpatialRailDensity,
   type SpatialRailLayoutMode,
 } from '../../composables/spatial/useSpatialRailLayout'
+import { createSpatialCardCooldownRetry } from '../../composables/spatial/useSpatialThumbRetry'
 import { useRailDragScroll } from '../../composables/spatial/useRailDragScroll'
 import { useRailViewportProbe } from '../../composables/spatial/railViewportProbe'
 import { useWorkActionBus, type FolderCapabilities } from '../../composables/workActionBus'
@@ -93,7 +94,6 @@ const scrollEl = ref<HTMLElement | null>(null)
 const hostWidth = ref(0)
 const bouncingIds = ref<Set<string>>(new Set())
 const loadedKeys = shallowRef<Set<string>>(new Set())
-const failedKeys = shallowRef<Set<string>>(new Set())
 const hoverItem = ref<WorkItem | null>(null)
 const hoverAnchorRect = ref<HoverAnchorRect | null>(null)
 const ctxMenuItem = ref<WorkItem | null>(null)
@@ -102,6 +102,7 @@ const ctxMenuPos = ref({ x: 0, y: 0 })
 let hoverTimer: ReturnType<typeof setTimeout> | null = null
 let rootResizeObserver: ResizeObserver | null = null
 const bounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+let resetCardRetry: () => void = () => {}
 
 const thumbHeight = computed(() => (props.density === 'ambient' ? 360 : 420))
 const rawPadLeft = computed(() => props.paddingLeft ?? resolvedRailPrefs.value.padding_left)
@@ -137,7 +138,7 @@ const rail = useSpatialRailLayout({
     const baseKey = cacheKey.split('::')[0]
     if (loadedKeys.value.has(baseKey)) { const n = new Set(loadedKeys.value); n.delete(baseKey); loadedKeys.value = n }
   },
-  onDatasetReset: () => { loadedKeys.value = new Set(); failedKeys.value = new Set() },
+  onDatasetReset: () => { resetCardRetry(); loadedKeys.value = new Set() },
   onScrollPositionChange: (left) => emit('scrollPositionChange', left),
   onNeedMoreForIndex: (targetIndex) => emit('needMoreForIndex', targetIndex),
   onReachEnd: () => emit('reachEnd'),
@@ -149,12 +150,30 @@ const markLoadedKey = (key: string): void => {
   next.add(key); loadedKeys.value = next
 }
 
+const cardRetry = createSpatialCardCooldownRetry({
+  maxKeys: MAX_LOADED_KEYS,
+  canRetryCard: (card) => rail.canRetryCard(card),
+  retryBrokenCard: (card) => rail.retryBrokenCard(card),
+  markCardFailed: rail.markCardImageError,
+  getRetryDelayMs: rail.getCardRetryDelayMs,
+  isCardVisible: (key) => rail.visibleCards.value.some((c) => c.key === key),
+  shouldClearStaleFailed: (c) => rail.isCardInFlight(c) || rail.isCardQueued(c) || rail.hasCardCache(c),
+})
+resetCardRetry = cardRetry.reset
+
+function handleFileSavedDelta(source: string, workIds: number[]): number {
+  const cleared = rail.clearFailedByWorkIds(source, workIds)
+  const cardCleared = cardRetry.clearFailedByWorkIds(source, workIds)
+  const prefetched = rail.prefetchByWorkIds(source, workIds)
+  return cleared.length + cardCleared.length + prefetched
+}
+
 const viewportProbe = useRailViewportProbe({
-  scrollEl, visibleCards: rail.visibleCards, paused: computed(() => props.paused),
+  scrollEl, visibleCards: rail.visibleCards, itemsLength: computed(() => props.items.length), paused: computed(() => props.paused),
   isInteractionActive: rail.isInteractionActive, isLoadedKey: (k) => loadedKeys.value.has(k),
   isCardFailed, hasCardCache: rail.hasCardCache, isCardInFlight: rail.isCardInFlight,
   isCardQueued: rail.isCardQueued, canRetryCard: rail.canRetryCard, onHydrateLoaded: markLoadedKey,
-  onRetryBroken: (card) => rail.retryBrokenCard(card),
+  onRetryBroken: (card) => cardRetry.onError(card), onFileSaved: handleFileSavedDelta,
   onHealIndices: (forceIndices, reason) => rail.probeViewport({ forceIndices, reason }),
 })
 
@@ -239,21 +258,13 @@ function onWheel(ev: WheelEvent): void {
 }
 
 function isCardFailed(card: SpatialRailCard): boolean {
-  return failedKeys.value.has(card.key) || rail.isCardFailed(card)
+  return cardRetry.isFailed(card.key) || rail.isCardFailed(card)
 }
 
 function onCardImgLoad(card: SpatialRailCard, ev: Event): void {
   rail.onThumbLoad(card.item, ev)
-  if (failedKeys.value.has(card.key)) { const c = new Set(failedKeys.value); c.delete(card.key); failedKeys.value = c }
+  cardRetry.onLoad(card)
   markLoadedKey(card.key)
-}
-
-function onCardImgError(card: SpatialRailCard): void {
-  if (rail.retryBrokenCard(card)) return
-  if (!failedKeys.value.has(card.key)) {
-    const next = failedKeys.value.size >= MAX_LOADED_KEYS ? new Set<string>() : new Set(failedKeys.value)
-    next.add(card.key); failedKeys.value = next
-  }
 }
 
 function onCardClick(card: SpatialRailCard): void {
@@ -327,6 +338,8 @@ watch(rail.isFastScrolling, (fast) => {
   if (fast) dismissHover()
 })
 
+watch(rail.visibleCards, (cards) => cardRetry.sweepVisible(cards))
+
 onMounted(() => {
   syncHostWidth()
   if (typeof ResizeObserver !== 'undefined' && rootEl.value) {
@@ -341,6 +354,7 @@ onBeforeUnmount(() => {
   dismissHover()
   for (const timer of bounceTimers.values()) clearTimeout(timer)
   bounceTimers.clear()
+  cardRetry.clearAll()
 })
 
 defineExpose({ scrollToRatio, scrollToIndex, scrollExtreme, scrollByPage, lruQueue: rail.lruQueue, flushLanding: rail.flushLanding, setFastScrolling: rail.setFastScrolling, setTimelineScrubbing: rail.setTimelineScrubbing, probeViewport: viewportProbe.probeNow })
@@ -392,7 +406,7 @@ defineExpose({ scrollToRatio, scrollToIndex, scrollExtreme, scrollByPage, lruQue
                 draggable="false"
                 :alt="card.item.title || card.item.work_id"
                 @load="onCardImgLoad(card, $event)"
-                @error="onCardImgError(card)"
+                @error="cardRetry.onError(card)"
               />
 
               <slot

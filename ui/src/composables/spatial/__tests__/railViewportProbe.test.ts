@@ -4,13 +4,26 @@ import assert from 'node:assert/strict'
 import { computed, ref } from 'vue'
 import {
   classifyMountedCardDomState,
+  hasVisibleCardMatchingDelta,
   isRectIntersectingViewport,
   shouldTriggerWatchdogHeal,
+  useRailViewportProbe,
 } from '../railViewportProbe.ts'
+import { emitLibraryDelta } from '../../libraryDeltaBus.ts'
+import {
+  appendThumbRetryParam,
+  AUTO_THUMB_RETRY_DELAYS_MS,
+  createSpatialThumbFailureTracker,
+  MAX_AUTO_THUMB_RETRIES,
+  MAX_DELTA_PREFETCH_COUNT,
+  parseSpatialCacheKeyIdentity,
+  selectDeltaPrefetchCards,
+  selectNewlyAddedCards,
+} from '../useSpatialThumbRetry.ts'
 import { createFastScrollTracker } from '../spatialFastScrollCore.ts'
 import { computeSpatialRailLayout } from '../spatialRailLayoutCore.ts'
 import { useRailFastScrollBridge } from '../useRailFastScrollBridge.ts'
-import { useSpatialLruQueue } from '../useSpatialLruQueue.ts'
+import { SPATIAL_PRIORITY, useSpatialLruQueue } from '../useSpatialLruQueue.ts'
 import { createSpatialThumbPool } from '../spatialThumbTransport.ts'
 import type { WorkItem } from '../../../types/media.ts'
 
@@ -265,4 +278,242 @@ test('fast scroll -> pause (enter detail) -> resume (exit detail, same scrollLef
   await flushAsync(12)
   assert.equal(blockedRetry, 0)
   assert.equal(pool.has(firstKey), false)
+})
+
+test('clearFailedByWorkIds clears cooldown only for matching (source, work_id) and bumps retry token', () => {
+  let nowMs = 0
+  const tracker = createSpatialThumbFailureTracker(() => false, { now: () => nowMs })
+  const keyA1 = 'alpha:101:0::/api/thumb/101/0?h=420&source=alpha'
+  const keyA2 = 'alpha:102:0::/api/thumb/102/0?h=420&source=alpha'
+  const keyB1 = 'beta:101:0::/api/thumb/101/0?h=420&source=beta'
+
+  assert.deepEqual(parseSpatialCacheKeyIdentity(keyA1), { source: 'alpha', id: 101 })
+  assert.equal(parseSpatialCacheKeyIdentity('malformed'), null)
+
+  // 耗尽 alpha:101、alpha:102、beta:101 的自动重试并进入冷却
+  for (const key of [keyA1, keyA2, keyB1]) {
+    for (let i = 0; i < MAX_AUTO_THUMB_RETRIES; i++) {
+      nowMs += AUTO_THUMB_RETRY_DELAYS_MS[i]
+      assert.equal(tracker.consumeRetry(key), true)
+    }
+    tracker.markFailed(key)
+    assert.equal(tracker.isFailed(key), true)
+    assert.equal(tracker.canRetry(key), false)
+  }
+
+  // 仅解除 alpha 的 101 号作品，严格隔离其他作品与同 id 不同 source 的库
+  const cleared = tracker.clearFailedByWorkIds('ALPHA', [101])
+  assert.deepEqual(cleared, [keyA1])
+  assert.equal(tracker.isFailed(keyA1), false)
+  assert.equal(tracker.canRetry(keyA1), true)
+  assert.ok(tracker.getRetryToken(keyA1) >= 1)
+  assert.equal(tracker.recoveryVersion.value, 1)
+
+  // 其他作品与其他库保持冷却锁死且 retryToken 为 0
+  assert.equal(tracker.isFailed(keyA2), true)
+  assert.equal(tracker.canRetry(keyA2), false)
+  assert.equal(tracker.getRetryToken(keyA2), 0)
+  assert.equal(tracker.isFailed(keyB1), true)
+  assert.equal(tracker.canRetry(keyB1), false)
+  assert.equal(tracker.getRetryToken(keyB1), 0)
+
+  // appendThumbRetryParam 附加并覆盖 _r 参数且保留 #hash
+  assert.equal(appendThumbRetryParam('/api/thumb/101/0?h=420', 0), '/api/thumb/101/0?h=420')
+  assert.equal(
+    appendThumbRetryParam('/api/thumb/101/0?h=420&source=alpha#frag', 2),
+    '/api/thumb/101/0?h=420&source=alpha&_r=2#frag',
+  )
+  assert.equal(
+    appendThumbRetryParam('/api/thumb/101/0?_r=1&h=420', 3),
+    '/api/thumb/101/0?h=420&_r=3',
+  )
+})
+
+test('file_saved clears 404 cooldown and heals with cache-busting _r param', async () => {
+  const items = ref(Array.from({ length: 12 }, (_, i) => makeWorkItem(i, 'sitea')))
+  const scrollLeft = ref(0)
+  const viewportWidth = ref(1200)
+  const paused = ref(false)
+  const layout = computed(() =>
+    computeSpatialRailLayout(items.value, {}, {
+      viewportWidth: viewportWidth.value,
+      viewportHeight: 600,
+      density: 'active',
+    }),
+  )
+  const maxScrollLeft = computed(() => Math.max(0, layout.value.totalWidth - viewportWidth.value))
+  let nowMs = 0
+  const tracker = createSpatialThumbFailureTracker(() => false, { now: () => nowMs })
+  const targetCard = layout.value.cards[0]
+  const targetBaseUrl = `/api/thumb/${targetCard.item.id}/0?h=420&source=${targetCard.item.source}`
+  const targetKey = `${targetCard.item.source}:${targetCard.item.id}:0::${targetBaseUrl}`
+
+  // 模拟：入库早于落盘导致连续 404 并进入冷却
+  for (let i = 0; i < MAX_AUTO_THUMB_RETRIES; i++) {
+    nowMs += AUTO_THUMB_RETRY_DELAYS_MS[i]
+    tracker.consumeRetry(targetKey)
+  }
+  tracker.markFailed(targetKey)
+  assert.equal(tracker.canRetry(targetKey), false)
+
+  const fetchedUrls: string[] = []
+  const pool = createSpatialThumbPool({ maxEntries: 64, maxConcurrency: 4, taskTimeoutMs: 0 })
+  const lruQueue = useSpatialLruQueue({
+    externalQueue: pool,
+    paused,
+    scopeId: 'file-saved-heal-test',
+    fetchThumb: async (url, signal) => {
+      if (signal.aborted) throw new Error('aborted')
+      fetchedUrls.push(url)
+      return { value: `blob:${url}`, byteSize: 32 }
+    },
+  })
+
+  const bridge = useRailFastScrollBridge({
+    scrollLeft,
+    viewportWidth,
+    maxScrollLeft,
+    layout,
+    items,
+    paused,
+    resolveThumbUrl: (it) => `/api/thumb/${it.id}/0?h=420&source=${it.source}`,
+    lruQueue,
+    isThumbFailed: tracker.isFailed,
+    getThumbRetryToken: tracker.getRetryToken,
+    onThumbRetryCooldown: tracker.tryConsumeCooldownRetry,
+    onThumbLoadFailed: tracker.markFailed,
+    onThumbLoadSuccess: tracker.clearFailed,
+  })
+
+  // 未收到 file_saved 前目标卡片被冷却拦截（其余可视卡片正常补载）
+  bridge.healViewportCards({ forceIndices: [targetCard.index] })
+  await flushAsync(12)
+  assert.equal(fetchedUrls.some((u) => u.startsWith(targetBaseUrl)), false)
+  assert.equal(pool.has(targetKey), false)
+
+  // 收到 file_saved 后解除冷却并携带 _r 参数重新请求
+  const cleared = tracker.clearFailedByWorkIds('sitea', [targetCard.item.id])
+  assert.deepEqual(cleared, [targetKey])
+  const healed = bridge.healViewportCards({ forceIndices: [targetCard.index] })
+  await flushAsync(12)
+  assert.ok(healed >= 1)
+  assert.ok(fetchedUrls.some((u) => u.startsWith(targetBaseUrl) && u.includes('&_r=1')))
+  assert.equal(pool.has(targetKey), true)
+})
+
+test('bounded delta prefetch respects budget and uses BACKGROUND priority', async () => {
+  const items = ref(Array.from({ length: 50 }, (_, i) => makeWorkItem(i, 'siteb')))
+  const scrollLeft = ref(0)
+  const viewportWidth = ref(600)
+  const paused = ref(false)
+  const layout = computed(() =>
+    computeSpatialRailLayout(items.value, {}, {
+      viewportWidth: viewportWidth.value,
+      viewportHeight: 600,
+      density: 'active',
+    }),
+  )
+  const maxScrollLeft = computed(() => Math.max(0, layout.value.totalWidth - viewportWidth.value))
+
+  // 选择器单测：上限截断 + 跨库隔离 + 大批量分页跳过
+  const allIds = items.value.map((x) => x.id)
+  const selected = selectDeltaPrefetchCards(layout.value.cards, 'siteb', allIds, 10)
+  assert.equal(selected.length, 10)
+  assert.equal(selectDeltaPrefetchCards(layout.value.cards, 'other', allIds, 10).length, 0)
+  assert.equal(selectDeltaPrefetchCards(layout.value.cards, 'siteb', allIds, 99).length, 32)
+
+  const prevKeys = new Set(layout.value.cards.slice(0, 45).map((c) => c.key))
+  assert.equal(selectNewlyAddedCards(layout.value.cards, prevKeys, MAX_DELTA_PREFETCH_COUNT).length, 5)
+  const tinyPrev = new Set(layout.value.cards.slice(0, 2).map((c) => c.key))
+  assert.equal(selectNewlyAddedCards(layout.value.cards, tinyPrev, MAX_DELTA_PREFETCH_COUNT, 10).length, 0)
+
+  const capturedPriorities: number[] = []
+  const pool = createSpatialThumbPool({ maxEntries: 64, maxConcurrency: 2, taskTimeoutMs: 0 })
+  const lruQueue = useSpatialLruQueue({
+    externalQueue: pool,
+    paused,
+    scopeId: 'delta-prefetch-test',
+    fetchThumb: async (url, signal, priority) => {
+      if (signal.aborted) throw new Error('aborted')
+      capturedPriorities.push(priority ?? -1)
+      return { value: `blob:${url}`, byteSize: 16 }
+    },
+  })
+
+  const bridge = useRailFastScrollBridge({
+    scrollLeft,
+    viewportWidth,
+    maxScrollLeft,
+    layout,
+    items,
+    paused,
+    resolveThumbUrl: (it) => `/api/thumb/${it.id}/0?h=420&source=${it.source}`,
+    lruQueue,
+  })
+
+  const enqueued = bridge.prefetchNewCards(layout.value.cards, 8)
+  await flushAsync(20)
+  assert.equal(enqueued, 8)
+  assert.equal(capturedPriorities.length, 8)
+  assert.ok(capturedPriorities.every((p) => p === SPATIAL_PRIORITY.BACKGROUND))
+})
+
+test('railViewportProbe reacts to matching file_saved delta and triggers immediate probe', async () => {
+  const items = ref([makeWorkItem(0, 'sitec'), makeWorkItem(1, 'sitec')])
+  const layout = computed(() =>
+    computeSpatialRailLayout(items.value, {}, { viewportWidth: 1000, viewportHeight: 600, density: 'active' }),
+  )
+  const visibleCards = computed(() => layout.value.cards)
+  const paused = ref(false)
+  const scrollEl = ref<HTMLElement | null>({
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }),
+    querySelectorAll: () => [],
+  } as unknown as HTMLElement)
+
+  assert.equal(hasVisibleCardMatchingDelta(visibleCards.value, 'sitec', [1]), true)
+  assert.equal(hasVisibleCardMatchingDelta(visibleCards.value, 'sited', [1]), false)
+
+  const fileSavedCalls: Array<{ source: string; ids: number[] }> = []
+  const healCalls: string[] = []
+  const probe = useRailViewportProbe({
+    scrollEl,
+    visibleCards,
+    itemsLength: computed(() => items.value.length),
+    paused,
+    isInteractionActive: () => false,
+    isLoadedKey: () => false,
+    isCardFailed: () => false,
+    hasCardCache: () => false,
+    isCardInFlight: () => false,
+    isCardQueued: () => false,
+    canRetryCard: () => true,
+    onHydrateLoaded: () => {},
+    onRetryBroken: () => false,
+    onFileSaved: (source, workIds) => {
+      fileSavedCalls.push({ source, ids: workIds })
+      return source === 'sitec' ? 1 : 0
+    },
+    onHealIndices: (_indices, reason) => {
+      healCalls.push(reason)
+      return 0
+    },
+  })
+
+  // 不匹配的库不触发补扫
+  emitLibraryDelta({ source: 'other', creator_ids: [1], work_ids: [], file_saved_work_ids: [1] })
+  await flushAsync(8)
+  assert.equal(fileSavedCalls.length, 1)
+  assert.equal(healCalls.length, 0)
+
+  // 匹配的 file_saved 触发立即补扫探测
+  emitLibraryDelta({ source: 'sitec', creator_ids: [1], work_ids: [], file_saved_work_ids: [1] })
+  await flushAsync(8)
+  assert.equal(fileSavedCalls.length, 2)
+  assert.ok(healCalls.includes('manual'))
+
+  // triggerProbeNow 可直接同步触发探测
+  healCalls.length = 0
+  probe.triggerProbeNow('probe' as never)
+  assert.equal(healCalls.length, 1)
+  probe.clearTimers()
 })

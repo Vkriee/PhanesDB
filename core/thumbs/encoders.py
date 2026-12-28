@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import logging
 import os
 import shutil
 import subprocess
@@ -12,17 +13,23 @@ import tempfile
 import time
 from typing import Callable
 
+logger = logging.getLogger(__name__)
 
-_FFMPEG_BIN_UNSET = object()
-_ffmpeg_bin_cache: str | None | object = _FFMPEG_BIN_UNSET
+_ffmpeg_bin_cache: str | None = None
+_STDERR_TAIL_LIMIT = 4096
 
 
 def get_ffmpeg_bin() -> str | None:
-    """惰性定位并缓存本机 ffmpeg 可执行文件路径（避免模块导入期扫描 PATH）。"""
+    """惰性定位并缓存本机 ffmpeg 可执行文件路径（仅缓存有效路径，避免永久锁定 None）。"""
     global _ffmpeg_bin_cache
-    if _ffmpeg_bin_cache is _FFMPEG_BIN_UNSET:
-        _ffmpeg_bin_cache = shutil.which("ffmpeg")
-    return _ffmpeg_bin_cache  # type: ignore[return-value]
+    if _ffmpeg_bin_cache:
+        if os.path.isfile(_ffmpeg_bin_cache):
+            return _ffmpeg_bin_cache
+        _ffmpeg_bin_cache = None
+    found = shutil.which("ffmpeg")
+    if found:
+        _ffmpeg_bin_cache = found
+    return found
 
 
 def _resolve_ffmpeg_bin() -> str | None:
@@ -118,64 +125,210 @@ def _encode_video_fallback_poster_bytes(width: int = 640, height: int = 360) -> 
     return buf.getvalue()
 
 
+def _build_video_thumb_attempts(
+    ffmpeg_bin: str,
+    src_path: str,
+    target_height: int,
+    webp_tmp_path: str,
+    png_tmp_path: str,
+) -> list[tuple[str, list[str], str, float]]:
+    h = max(16, int(target_height))
+    vf_webp = (
+        f"scale=-2:'min({h},ih)':flags=fast_bilinear,"
+        "pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p"
+    )
+    vf_png = f"scale=-2:'min({h},ih)',format=rgb24"
+    base = [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y"]
+    return [
+        (
+            "seek_webp",
+            [
+                *base,
+                "-ss",
+                "0.15",
+                "-i",
+                src_path,
+                "-map",
+                "0:v:0",
+                "-an",
+                "-sn",
+                "-dn",
+                "-frames:v",
+                "1",
+                "-vf",
+                vf_webp,
+                "-pix_fmt",
+                "yuv420p",
+                "-vcodec",
+                "libwebp",
+                "-lossless",
+                "0",
+                "-q:v",
+                "82",
+                webp_tmp_path,
+            ],
+            webp_tmp_path,
+            6.0,
+        ),
+        (
+            "first_frame_webp",
+            [
+                *base,
+                "-i",
+                src_path,
+                "-map",
+                "0:v:0",
+                "-an",
+                "-sn",
+                "-dn",
+                "-frames:v",
+                "1",
+                "-vf",
+                vf_webp,
+                "-pix_fmt",
+                "yuv420p",
+                "-vcodec",
+                "libwebp",
+                "-lossless",
+                "0",
+                "-q:v",
+                "82",
+                webp_tmp_path,
+            ],
+            webp_tmp_path,
+            8.0,
+        ),
+        (
+            "first_frame_png",
+            [
+                *base,
+                "-i",
+                src_path,
+                "-map",
+                "0:v:0",
+                "-an",
+                "-sn",
+                "-dn",
+                "-frames:v",
+                "1",
+                "-vf",
+                vf_png,
+                "-vcodec",
+                "png",
+                png_tmp_path,
+            ],
+            png_tmp_path,
+            8.0,
+        ),
+    ]
+
+
+def _convert_png_file_to_webp_bytes(png_path: str) -> bytes:
+    from PIL import Image
+
+    with Image.open(png_path) as im:
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, format="WEBP", quality=82, method=1)
+        return buf.getvalue()
+
+
+def _safe_remove_file(path: str) -> None:
+    if path and os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _decode_stderr_tail(data: bytes | bytearray | None) -> str:
+    if not data:
+        return ""
+    tail = bytes(data[-_STDERR_TAIL_LIMIT:])
+    return tail.decode("utf-8", errors="ignore").strip()
+
+
+def _encode_video_thumb_with_status_sync(
+    src_path: str,
+    target_height: int = 420,
+    fallback_w: int = 1280,
+    fallback_h: int = 720,
+) -> tuple[bytes, bool]:
+    ffmpeg_bin = _resolve_ffmpeg_bin()
+    if ffmpeg_bin:
+        fd, webp_tmp_path = tempfile.mkstemp(prefix="phanes_vthumb_", suffix=".webp")
+        os.close(fd)
+        png_tmp_path = ""
+        last_stage = ""
+        last_rc: int | str | None = None
+        last_stderr = ""
+        try:
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            placeholder_png = "__lazy_png__"
+            attempts = _build_video_thumb_attempts(
+                ffmpeg_bin, src_path, target_height, webp_tmp_path, placeholder_png
+            )
+            for stage, cmd, out_path, stage_timeout in attempts:
+                last_stage = stage
+                if out_path == placeholder_png:
+                    pfd, png_tmp_path = tempfile.mkstemp(prefix="phanes_vthumb_", suffix=".png")
+                    os.close(pfd)
+                    out_path = png_tmp_path
+                    cmd = [*cmd[:-1], png_tmp_path]
+                else:
+                    try:
+                        with open(out_path, "wb"):
+                            pass
+                    except OSError:
+                        pass
+                try:
+                    proc = subprocess.run(
+                        cmd,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE,
+                        timeout=stage_timeout,
+                        check=False,
+                        creationflags=creationflags,
+                    )
+                    last_rc = proc.returncode
+                    last_stderr = _decode_stderr_tail(proc.stderr)
+                    if proc.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+                        if stage == "first_frame_png":
+                            data = _convert_png_file_to_webp_bytes(out_path)
+                        else:
+                            with open(out_path, "rb") as f:
+                                data = f.read()
+                        if data:
+                            return data, False
+                except Exception as exc:
+                    last_rc = type(exc).__name__
+                    last_stderr = str(exc)
+                    continue
+            logger.warning(
+                "video thumb sync extraction failed for %s (stage=%s, rc=%s, stderr=%s)",
+                src_path,
+                last_stage,
+                last_rc,
+                last_stderr[:500],
+            )
+        finally:
+            _safe_remove_file(webp_tmp_path)
+            _safe_remove_file(png_tmp_path)
+
+    return _encode_video_fallback_poster_bytes(fallback_w, fallback_h), True
+
+
 def _encode_video_thumb_bytes_sync(
     src_path: str,
     target_height: int = 420,
     fallback_w: int = 1280,
     fallback_h: int = 720,
 ) -> bytes:
-    ffmpeg_bin = _resolve_ffmpeg_bin()
-    if ffmpeg_bin:
-        fd, tmp_path = tempfile.mkstemp(prefix="phanes_vthumb_", suffix=".webp")
-        os.close(fd)
-        try:
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            for seek_pos in ("0.15", "0.0"):
-                cmd = [
-                    ffmpeg_bin,
-                    "-hide_banner",
-                    "-loglevel",
-                    "error",
-                    "-y",
-                    "-ss",
-                    seek_pos,
-                    "-i",
-                    src_path,
-                    "-frames:v",
-                    "1",
-                    "-vf",
-                    f"scale=-2:'min({target_height},ih)'",
-                    "-vcodec",
-                    "libwebp",
-                    "-lossless",
-                    "0",
-                    "-q:v",
-                    "82",
-                    tmp_path,
-                ]
-                proc = subprocess.run(
-                    cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=8,
-                    check=False,
-                    creationflags=creationflags,
-                )
-                if proc.returncode == 0 and os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 0:
-                    with open(tmp_path, "rb") as f:
-                        data = f.read()
-                    if data:
-                        return data
-        except Exception:
-            pass
-        finally:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-
-    return _encode_video_fallback_poster_bytes(fallback_w, fallback_h)
+    data, _is_fallback = _encode_video_thumb_with_status_sync(
+        src_path, target_height, fallback_w, fallback_h
+    )
+    return data
 
 
 def _is_aborted(abort_check: Callable[[], bool] | None) -> bool:
@@ -187,9 +340,27 @@ def _is_aborted(abort_check: Callable[[], bool] | None) -> bool:
         return False
 
 
+async def _read_stderr_tail(stream: asyncio.StreamReader | None) -> bytearray:
+    buf = bytearray()
+    if stream is None:
+        return buf
+    try:
+        while True:
+            chunk = await stream.read(1024)
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if len(buf) > _STDERR_TAIL_LIMIT * 2:
+                del buf[:-_STDERR_TAIL_LIMIT]
+    except Exception:
+        pass
+    return buf
+
+
 async def _terminate_subprocess_safely(
     proc: asyncio.subprocess.Process,
     wait_task: asyncio.Task[int],
+    stderr_task: asyncio.Task[bytearray] | None = None,
 ) -> None:
     """Windows 清理顺序铁律：先 kill 并等待进程退出释放文件句柄，再删除临时文件。"""
     if proc.returncode is None:
@@ -213,66 +384,84 @@ async def _terminate_subprocess_safely(
             wait_task.exception()
         except Exception:
             pass
+    if stderr_task is not None:
+        if not stderr_task.done():
+            stderr_task.cancel()
+            try:
+                await asyncio.wait_for(stderr_task, timeout=0.25)
+            except BaseException:
+                pass
+        elif not stderr_task.cancelled():
+            try:
+                stderr_task.exception()
+            except Exception:
+                pass
 
 
-async def _encode_video_thumb_bytes_async(
+async def _encode_video_thumb_with_status_async(
     src_path: str,
     target_height: int = 420,
     fallback_w: int = 1280,
     fallback_h: int = 720,
     *,
     abort_check: Callable[[], bool] | None = None,
-    attempt_timeout: float = 4.5,
+    attempt_timeout: float | None = None,
     poll_interval: float = 0.05,
-) -> bytes:
-    """异步可取消视频缩略图编码：不占线程池，支持 50ms 轮询 abort_check 秒杀 ffmpeg。"""
+) -> tuple[bytes, bool]:
+    """异步可取消三级视频缩略图编码：不占线程池，支持 50ms 轮询 abort_check 秒杀 ffmpeg。"""
     if _is_aborted(abort_check):
         raise asyncio.CancelledError()
     ffmpeg_bin = _resolve_ffmpeg_bin()
     if not ffmpeg_bin:
-        return _encode_video_fallback_poster_bytes(fallback_w, fallback_h)
+        logger.warning("video thumb skipped: ffmpeg not found for %s", src_path)
+        return _encode_video_fallback_poster_bytes(fallback_w, fallback_h), True
 
-    fd, tmp_path = tempfile.mkstemp(prefix="phanes_vthumb_", suffix=".webp")
+    fd, webp_tmp_path = tempfile.mkstemp(prefix="phanes_vthumb_", suffix=".webp")
     os.close(fd)
+    png_tmp_path = ""
     step_interval = max(0.005, float(poll_interval))
-    per_attempt_timeout = max(0.05, float(attempt_timeout))
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    last_stage = ""
+    last_rc: int | str | None = None
+    last_stderr = ""
+    loop = asyncio.get_running_loop()
     try:
-        for seek_pos in ("0.15", "0.0"):
+        placeholder_png = "__lazy_png__"
+        attempts = _build_video_thumb_attempts(
+            ffmpeg_bin, src_path, target_height, webp_tmp_path, placeholder_png
+        )
+        for stage, cmd, out_path, default_timeout in attempts:
             if _is_aborted(abort_check):
                 raise asyncio.CancelledError()
-            cmd = [
-                ffmpeg_bin,
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-ss",
-                seek_pos,
-                "-i",
-                src_path,
-                "-frames:v",
-                "1",
-                "-vf",
-                f"scale=-2:'min({target_height},ih)'",
-                "-vcodec",
-                "libwebp",
-                "-lossless",
-                "0",
-                "-q:v",
-                "82",
-                tmp_path,
-            ]
+            last_stage = stage
+            per_attempt_timeout = (
+                max(0.05, float(attempt_timeout))
+                if attempt_timeout is not None
+                else default_timeout
+            )
+            if out_path == placeholder_png:
+                pfd, png_tmp_path = tempfile.mkstemp(prefix="phanes_vthumb_", suffix=".png")
+                os.close(pfd)
+                out_path = png_tmp_path
+                cmd = [*cmd[:-1], png_tmp_path]
+            else:
+                try:
+                    with open(out_path, "wb"):
+                        pass
+                except OSError:
+                    pass
             proc: asyncio.subprocess.Process | None = None
             wait_task: asyncio.Task[int] | None = None
+            stderr_task: asyncio.Task[bytearray] | None = None
             try:
                 proc = await asyncio.create_subprocess_exec(
                     *cmd,
                     stdout=asyncio.subprocess.DEVNULL,
-                    stderr=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
                     creationflags=creationflags,
                 )
                 wait_task = asyncio.create_task(proc.wait())
+                stderr_task = asyncio.create_task(_read_stderr_tail(proc.stderr))
                 deadline = time.monotonic() + per_attempt_timeout
                 timed_out = False
                 while not wait_task.done():
@@ -288,37 +477,82 @@ async def _encode_video_thumb_bytes_async(
                     if done:
                         break
                 if timed_out or proc.returncode is None:
-                    await _terminate_subprocess_safely(proc, wait_task)
+                    last_rc = "timeout"
+                    await _terminate_subprocess_safely(proc, wait_task, stderr_task)
                     continue
                 if _is_aborted(abort_check):
                     raise asyncio.CancelledError()
+                try:
+                    err_tail = await asyncio.wait_for(stderr_task, timeout=0.3)
+                    last_stderr = _decode_stderr_tail(err_tail)
+                except Exception:
+                    if not stderr_task.done():
+                        stderr_task.cancel()
+                        try:
+                            await stderr_task
+                        except BaseException:
+                            pass
+                last_rc = proc.returncode
                 if (
                     proc.returncode == 0
-                    and os.path.isfile(tmp_path)
-                    and os.path.getsize(tmp_path) > 0
+                    and os.path.isfile(out_path)
+                    and os.path.getsize(out_path) > 0
                 ):
-                    with open(tmp_path, "rb") as f:
-                        data = f.read()
+                    if stage == "first_frame_png":
+                        data = await loop.run_in_executor(
+                            None, _convert_png_file_to_webp_bytes, out_path
+                        )
+                    else:
+                        with open(out_path, "rb") as f:
+                            data = f.read()
                     if data:
-                        return data
+                        return data, False
             except asyncio.CancelledError:
                 if proc is not None and wait_task is not None:
-                    await _terminate_subprocess_safely(proc, wait_task)
+                    await _terminate_subprocess_safely(proc, wait_task, stderr_task)
                 raise
-            except Exception:
+            except Exception as exc:
+                last_rc = type(exc).__name__
+                last_stderr = str(exc)
                 if proc is not None and wait_task is not None:
-                    await _terminate_subprocess_safely(proc, wait_task)
+                    await _terminate_subprocess_safely(proc, wait_task, stderr_task)
                 continue
+        logger.warning(
+            "video thumb async extraction failed for %s (stage=%s, rc=%s, stderr=%s)",
+            src_path,
+            last_stage,
+            last_rc,
+            last_stderr[:500],
+        )
     finally:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+        _safe_remove_file(webp_tmp_path)
+        _safe_remove_file(png_tmp_path)
 
     if _is_aborted(abort_check):
         raise asyncio.CancelledError()
-    return _encode_video_fallback_poster_bytes(fallback_w, fallback_h)
+    return _encode_video_fallback_poster_bytes(fallback_w, fallback_h), True
+
+
+async def _encode_video_thumb_bytes_async(
+    src_path: str,
+    target_height: int = 420,
+    fallback_w: int = 1280,
+    fallback_h: int = 720,
+    *,
+    abort_check: Callable[[], bool] | None = None,
+    attempt_timeout: float | None = None,
+    poll_interval: float = 0.05,
+) -> bytes:
+    data, _is_fallback = await _encode_video_thumb_with_status_async(
+        src_path,
+        target_height,
+        fallback_w,
+        fallback_h,
+        abort_check=abort_check,
+        attempt_timeout=attempt_timeout,
+        poll_interval=poll_interval,
+    )
+    return data
 
 
 def _encode_square_avatar_bytes_sync(src: str | bytes, size: int = 160) -> bytes:

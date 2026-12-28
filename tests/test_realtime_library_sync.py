@@ -249,6 +249,148 @@ class TestRealtimeLibrarySync(unittest.IsolatedAsyncioTestCase):
             thumbs.close()
             hub.close_all()
 
+    async def test_library_delta_coalescing_dedup_isolation_and_prewarm(self) -> None:
+        orig_delta_throttle = ep_mod._LIBRARY_DELTA_THROTTLE_SEC
+        ep_mod._LIBRARY_DELTA_THROTTLE_SEC = 0.06
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                plugins_root = os.path.join(td, "plugins")
+                lib_a = os.path.join(td, "lib_a")
+                lib_b = os.path.join(td, "lib_b")
+                os.makedirs(os.path.join(lib_a, "fav", "a"), exist_ok=True)
+                os.makedirs(os.path.join(lib_b, "fav", "b"), exist_ok=True)
+                for p in (
+                    os.path.join(lib_a, "fav", "a", "9001-0.jpg"),
+                    os.path.join(lib_a, "fav", "a", "9002-0.jpg"),
+                    os.path.join(lib_b, "fav", "b", "9101-0.jpg"),
+                ):
+                    with open(p, "wb") as f:
+                        f.write(b"0" * 128)
+
+                _create_dummy_plugin(plugins_root, "site_a")
+                _create_dummy_plugin(plugins_root, "site_b")
+                hub = MultiSourceDatabaseHub()
+                thumbs = ThumbnailService(os.path.join(td, "thumbs"), os.path.join(td, "avatars"))
+                prewarm_calls: list[dict] = []
+                raise_on_prewarm = False
+
+                def _fake_schedule_prewarm(work_id, source, *, page_index=0, **kwargs):
+                    prewarm_calls.append({"work_id": work_id, "source": source, "page_index": page_index, **kwargs})
+                    if raise_on_prewarm:
+                        raise RuntimeError("injected prewarm failure")
+                    return True
+
+                thumbs.schedule_prewarm = _fake_schedule_prewarm  # type: ignore[method-assign]
+                ws_events: list[dict] = []
+                pm = PluginManager(plugins_root, hub, thumbs, broadcast_cb=ws_events.append)
+                hub.set_library_root("site_a", lib_a)
+                hub.set_library_root("site_b", lib_b)
+                pa = pm.get_plugin("site_a")
+                pb = pm.get_plugin("site_b")
+                ia = pa.get_instance(DEFAULT_INSTANCE_ID, create=True)
+                ib = pb.get_instance(DEFAULT_INSTANCE_ID, create=True)
+
+                def _batch(src: str, lib_root: str, sub: str, wid: str) -> dict:
+                    return {
+                        "items": [
+                            {
+                                "source": src,
+                                "work_id": wid,
+                                "creator_handle": f"h_{sub}",
+                                "creator_display_name": sub,
+                                "folder_rel_path": f"fav/{sub}",
+                                "library_root": lib_root,
+                                "title": f"w-{wid}",
+                                "media_files": [
+                                    {
+                                        "media_index": 0,
+                                        "rel_path": f"fav/{sub}/{wid}-0.jpg",
+                                        "media_type": "image",
+                                        "width": 640,
+                                        "height": 480,
+                                        "file_size": 128,
+                                    }
+                                ],
+                            }
+                        ]
+                    }
+
+                await pm._handle_plugin_event(pa, ia, {"type": "works_batch", "data": _batch("site_a", lib_a, "a", "9001")})
+                await pm._handle_plugin_event(pa, ia, {"type": "works_batch", "data": _batch("site_a", lib_a, "a", "9002")})
+                await pm._handle_plugin_event(
+                    pa,
+                    ia,
+                    {
+                        "type": "file_saved",
+                        "data": {"source": "site_a", "work_id": "9001", "rel_path": "fav/a/9001-0.jpg", "library_root": lib_a, "file_size": 128},
+                    },
+                )
+                # 另一站点并发入库，验证分桶多库隔离
+                await pm._handle_plugin_event(pb, ib, {"type": "works_batch", "data": _batch("site_b", lib_b, "b", "9101")})
+                await asyncio.sleep(0.14)
+
+                deltas = [e for e in ws_events if e.get("type") == "library_delta"]
+                by_src = {d["data"]["source"]: d["data"] for d in deltas}
+                self.assertEqual(set(by_src.keys()), {"site_a", "site_b"})
+                da, db_delta = by_src["site_a"], by_src["site_b"]
+                self.assertEqual(len(da["creator_ids"]), 1)
+                self.assertEqual(len(da["work_ids"]), 2)
+                self.assertEqual(len(set(da["work_ids"])), 2)
+                self.assertEqual(len(da["file_saved_work_ids"]), 1)
+                self.assertIn(da["file_saved_work_ids"][0], da["work_ids"])
+                self.assertIsInstance(da["ts"], int)
+                self.assertEqual(len(db_delta["work_ids"]), 1)
+                self.assertEqual(db_delta["file_saved_work_ids"], [])
+                # file_saved 应以正确 source 触发低优先级预热
+                self.assertEqual(len(prewarm_calls), 1)
+                self.assertEqual(prewarm_calls[0]["source"], "site_a")
+                self.assertEqual(prewarm_calls[0]["page_index"], 0)
+
+                # 预热异常不得中断入库与 library_delta 广播
+                raise_on_prewarm = True
+                await pm._handle_plugin_event(
+                    pa,
+                    ia,
+                    {
+                        "type": "file_saved",
+                        "data": {"source": "site_a", "work_id": "9002", "rel_path": "fav/a/9002-0.jpg", "library_root": lib_a, "file_size": 128},
+                    },
+                )
+                await asyncio.sleep(0.12)
+                self.assertEqual(len(prewarm_calls), 2)
+                self.assertEqual(len([e for e in ws_events if e.get("type") == "library_delta" and e["data"]["source"] == "site_a"]), 2)
+
+                await pm.shutdown_all()
+                thumbs.close()
+                hub.close_all()
+        finally:
+            ep_mod._LIBRARY_DELTA_THROTTLE_SEC = orig_delta_throttle
+
+    async def test_thumbnail_service_schedule_prewarm_dedup_and_bound(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            thumbs = ThumbnailService(os.path.join(td, "thumbs"), os.path.join(td, "avatars"))
+            called: list[int] = []
+
+            async def _slow_thumb(**kwargs):
+                called.append(kwargs.get("priority", -1))
+                await asyncio.sleep(0.05)
+                return b"webp"
+
+            thumbs.ensure_thumbnail_bytes = _slow_thumb  # type: ignore[method-assign]
+            self.assertTrue(thumbs.schedule_prewarm(1, "site_a", page_index=0, full_media_path="/tmp/a.jpg"))
+            # 重复 (source, work_id, page_index) 应去重
+            self.assertFalse(thumbs.schedule_prewarm(1, "site_a", page_index=0, full_media_path="/tmp/a.jpg"))
+            # 不同 source 同 ID 不冲突
+            self.assertTrue(thumbs.schedule_prewarm(1, "site_b", page_index=0, full_media_path="/tmp/b.jpg"))
+            # 达到队列上限 256 后拒绝新项
+            for i in range(2, 260):
+                thumbs.schedule_prewarm(i, "site_a", page_index=0, full_media_path=f"/tmp/{i}.jpg")
+            self.assertLessEqual(len(thumbs._prewarm_pending), 256)
+            self.assertFalse(thumbs.schedule_prewarm(9999, "site_a", page_index=0, full_media_path="/tmp/x.jpg"))
+            thumbs.close()
+            await asyncio.sleep(0.01)
+            self.assertTrue(all(p == 2 for p in called))
+
 
 class TestDouyinFolderReconcileAndCacheInvalidation(unittest.TestCase):
     def test_douyin_favorites_reuses_scanned_folder_creator_without_duplication(self) -> None:

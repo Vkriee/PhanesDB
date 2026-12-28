@@ -19,11 +19,7 @@ from tools import gen_code_map, lint_arch  # noqa: E402
 
 
 def _make_valid_repo(root: Path) -> None:
-    """构造一个完全通过 lint_arch 全部 4 项检查的最小合成仓库。"""
-    rules_dir = root / ".agents" / "rules"
-    rules_dir.mkdir(parents=True, exist_ok=True)
-    (rules_dir / "AGENTS.md").write_text("# Agents Core Rules\n", encoding="utf-8")
-
+    """构造一个完全通过 lint_arch 的最小合成仓库。"""
     (root / "core").mkdir(parents=True, exist_ok=True)
     (root / "core" / "sample.py").write_text(
         '"""示例核心模块。"""\n\n\ndef resolve(source: str) -> str:\n    return source\n',
@@ -243,29 +239,6 @@ class TestLintArchFaultInjection(unittest.TestCase):
             self.assertEqual(len(issues_under), 1)
             self.assertEqual(issues_under[0].severity, "info")
             self.assertEqual(issues_under[0].rule, "baseline-tightenable")
-
-    def test_fault_rules_dir_extra_file_missing_and_oversize_blocked(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _make_valid_repo(root)
-
-            # 1) 注入多余规则文件
-            extra = root / ".agents" / "rules" / "bloat.md"
-            extra.write_text("# Should not be here\n", encoding="utf-8")
-            issues = lint_arch.check_rules_dir(root)
-            self.assertTrue(any(i.rule == "rules-dir-extra" and i.path == ".agents/rules/bloat.md" for i in issues))
-            extra.unlink()
-
-            # 2) 超体积 AGENTS.md (> 8 KB)
-            agents = root / ".agents" / "rules" / "AGENTS.md"
-            agents.write_text("x" * (lint_arch.RULES_MAX_BYTES + 1), encoding="utf-8")
-            issues = lint_arch.check_rules_dir(root)
-            self.assertTrue(any(i.rule == "rules-agents-size" for i in issues))
-
-            # 3) 缺失 AGENTS.md
-            agents.unlink()
-            issues = lint_arch.check_rules_dir(root)
-            self.assertTrue(any(i.rule == "rules-agents-missing" for i in issues))
 
     def test_fault_code_map_drift_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

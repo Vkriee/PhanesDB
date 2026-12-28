@@ -213,6 +213,91 @@ class TestGalleryPreviewLimit(unittest.TestCase):
         self.assertEqual(status_low, 200)
         self.assertEqual(len(payload_low["items"][0]["preview_works"]), 1)
 
+    def test_targeted_creator_ids_route_contract_and_d1_roles(self) -> None:
+        cid1 = _seed_creator_with_works(
+            self.hub, source="site_a", handle="c1", display_name="Creator 1", work_count=5, base_ts=1700000000
+        )
+        cid2 = _seed_creator_with_works(
+            self.hub, source="site_a", handle="c2", display_name="Creator 2", work_count=4, base_ts=1700010000
+        )
+        _seed_creator_with_works(
+            self.hub, source="site_a", handle="c3", display_name="Creator 3", work_count=3, base_ts=1700020000
+        )
+        _seed_creator_with_works(
+            self.hub, source="site_b", handle="b1", display_name="Other Site", work_count=2, base_ts=1700030000
+        )
+
+        srv = _FakeServer(self.hub)
+        ctx = _make_ctx(
+            srv,
+            "/api/gallery",
+            qs={"source": ["site_a"], "creator_ids": [f"{cid1},{cid2},{cid1}"], "preview_limit": ["3"]},
+        )
+        self.assertTrue(asyncio.run(handle_library_routes(ctx)))
+        status, payload = srv.responses[-1]
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["targeted"])
+        self.assertFalse(payload["has_more"])
+        self.assertEqual(payload["total"], 2)
+        self.assertEqual({it["id"] for it in payload["items"]}, {cid1, cid2})
+        self.assertTrue(all(it["source"] == "site_a" for it in payload["items"]))
+        self.assertTrue(all(len(it["preview_works"]) == 3 for it in payload["items"]))
+        for it in payload["items"]:
+            for key in ("folder_role", "folder_role_label", "in_target_list", "can_link_to_config"):
+                self.assertIn(key, it)
+
+        # 缺 source 返回 400
+        ctx_no_src = _make_ctx(srv, "/api/gallery", qs={"creator_ids": [f"{cid1}"]})
+        self.assertTrue(asyncio.run(handle_library_routes(ctx_no_src)))
+        self.assertEqual(srv.responses[-1][0], 400)
+
+        # 空列表或不存在 ID 安全返回空结果
+        for raw in ("", "99999,88888"):
+            ctx_empty = _make_ctx(srv, "/api/gallery", qs={"source": ["site_a"], "creator_ids": [raw]})
+            self.assertTrue(asyncio.run(handle_library_routes(ctx_empty)))
+            st_e, pl_e = srv.responses[-1]
+            self.assertEqual(st_e, 200)
+            self.assertEqual(pl_e["items"], [])
+            self.assertEqual(pl_e["total"], 0)
+            self.assertTrue(pl_e["targeted"])
+            self.assertFalse(pl_e["has_more"])
+
+        # 直接调用 DB 空列表应返回空且不抛错
+        self.assertEqual(
+            self.hub.get_db("site_a").query_gallery_creators(source="site_a", creator_ids=[]),
+            {"total": 0, "offset": 0, "limit": 30, "items": []},
+        )
+
+    def test_targeted_creator_ids_respects_rating_filter(self) -> None:
+        cid_safe = _seed_creator_with_works(
+            self.hub, source="site_a", handle="safe_c", display_name="Safe", work_count=3, base_ts=1700000000
+        )
+        cid_r18 = _seed_creator_with_works(
+            self.hub, source="site_a", handle="r18_c", display_name="R18", work_count=2, base_ts=1700010000
+        )
+        db_a = self.hub.get_db("site_a")
+        conn = db_a._get_conn()
+        for row in conn.execute("SELECT id, creator_id FROM works").fetchall():
+            lvl = "all_ages" if int(row["creator_id"]) == cid_safe else "r18"
+            conn.execute(
+                "INSERT OR REPLACE INTO work_ai_summary (work_id, rating_level, updated_at) VALUES (?, ?, 1700000000)",
+                (int(row["id"]), lvl),
+            )
+        conn.commit()
+        self.hub.set_allowed_ratings(frozenset({"all_ages"}))
+        try:
+            srv = _FakeServer(self.hub)
+            ctx = _make_ctx(
+                srv, "/api/gallery", qs={"source": ["site_a"], "creator_ids": [f"{cid_safe},{cid_r18}"]}
+            )
+            self.assertTrue(asyncio.run(handle_library_routes(ctx)))
+            status, payload = srv.responses[-1]
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["total"], 1)
+            self.assertEqual([it["id"] for it in payload["items"]], [cid_safe])
+        finally:
+            self.hub.set_allowed_ratings(None)
+
 
 if __name__ == "__main__":
     unittest.main()

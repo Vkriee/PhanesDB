@@ -257,3 +257,81 @@ test('createDockAutoHideController manages debounce timer, re-entry cancel, and 
   assert.ok(changes.length >= 4)
   ctrl.dispose()
 })
+
+test('dismissOutside immediately unlocks focused/dropdown/hovered state and collapses without debounce', () => {
+  const timers = new Map<number, () => void>()
+  let nextId = 1
+  const changes: Array<{ revealed: boolean; autoHidden: boolean }> = []
+  const ctrl = createDockAutoHideController({
+    collapseDelayMs: 280,
+    setTimer(fn) {
+      const id = nextId++
+      timers.set(id, fn)
+      return id as unknown as ReturnType<typeof setTimeout>
+    },
+    clearTimer(id) {
+      timers.delete(id as unknown as number)
+    },
+    onChange(s) {
+      changes.push({ revealed: s.revealed, autoHidden: s.autoHidden })
+    },
+  })
+
+  // Locked open in detail view via focus + dropdown + hover
+  ctrl.setDetailOpen(true)
+  ctrl.setInteraction({ hovered: true, focused: true, dropdownOpen: true })
+  assert.deepEqual(ctrl.getState(), { revealed: true, autoHidden: false, pointerInHotzone: false })
+
+  // Click outside -> collapses immediately with no debounce timer
+  ctrl.dismissOutside()
+  assert.equal(timers.size, 0)
+  assert.deepEqual(ctrl.getState(), { revealed: false, autoHidden: true, pointerInHotzone: false })
+  assert.deepEqual(changes.at(-1), { revealed: false, autoHidden: true })
+
+  // Subsequent idle interaction snapshot synced by Vue watcher must not bounce dock open
+  ctrl.setInteraction({ hovered: false, focused: false, dropdownOpen: false })
+  assert.equal(timers.size, 0)
+  assert.equal(ctrl.getState().autoHidden, true)
+
+  // Clicking outside while pointer is inside bottom hotzone suppresses immediate pointermove bounce
+  ctrl.setPointerInHotzone(true)
+  assert.equal(ctrl.getState().revealed, true)
+  ctrl.dismissOutside()
+  assert.deepEqual(ctrl.getState(), { revealed: false, autoHidden: true, pointerInHotzone: false })
+  ctrl.setPointerInHotzone(true)
+  assert.equal(ctrl.getState().revealed, false)
+
+  // Leaving hotzone clears suppression so re-entering reveals again
+  ctrl.setPointerInHotzone(false)
+  ctrl.setPointerInHotzone(true)
+  assert.equal(ctrl.getState().revealed, true)
+
+  // Subsequent hover/focus after outside dismiss also reveals normally
+  ctrl.dismissOutside()
+  assert.equal(ctrl.getState().autoHidden, true)
+  ctrl.setInteraction({ hovered: false, focused: true, dropdownOpen: false })
+  assert.equal(ctrl.getState().revealed, true)
+
+  // Cancels an already-pending collapse timer immediately
+  ctrl.setInteraction({ hovered: false, focused: false, dropdownOpen: false })
+  assert.equal(timers.size, 1)
+  ctrl.dismissOutside()
+  assert.equal(timers.size, 0)
+  assert.equal(ctrl.getState().autoHidden, true)
+
+  // Outside dismiss while aiBusy is active still collapses immediately and does not bounce
+  ctrl.setAiBusy(true)
+  assert.equal(ctrl.getState().revealed, true)
+  ctrl.dismissOutside()
+  assert.equal(ctrl.getState().autoHidden, true)
+  ctrl.setInteraction({ hovered: false, focused: false, dropdownOpen: false })
+  assert.equal(ctrl.getState().autoHidden, true)
+  ctrl.setInteraction({ hovered: true, focused: false, dropdownOpen: false })
+  assert.equal(ctrl.getState().revealed, true)
+
+  // Non-detail stage remains permanently visible even after dismissOutside
+  ctrl.setDetailOpen(false)
+  ctrl.dismissOutside()
+  assert.deepEqual(ctrl.getState(), { revealed: true, autoHidden: false, pointerInHotzone: false })
+  ctrl.dispose()
+})

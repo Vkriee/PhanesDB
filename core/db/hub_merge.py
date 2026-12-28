@@ -8,7 +8,7 @@ import sqlite3
 import time
 from typing import Any
 
-from .helpers import parse_search_query
+from .helpers import normalize_gallery_sort_by, parse_search_query
 from .queries_works import build_timeline_buckets
 
 
@@ -91,18 +91,32 @@ def sort_and_slice_gallery_creators(
     offset: int,
     limit: int,
 ) -> list[dict[str, Any]]:
-    if sort_by == "updated_desc":
+    norm_sort = normalize_gallery_sort_by(sort_by)
+    if norm_sort == "published_desc":
         all_items.sort(
             key=lambda c: (
-                int(c.get("latest_updated_at") or c.get("latest_published_at") or 0),
-                int(c.get("work_count") or 0),
-            ),
-            reverse=True,
+                -int(c.get("latest_published_at") or 0),
+                -int(c.get("work_count") or 0),
+                str(c.get("display_name") or c.get("handle") or "").lower(),
+            )
         )
-    elif sort_by == "name_asc":
+    elif norm_sort == "crawled_desc":
+        all_items.sort(
+            key=lambda c: (
+                -int(c.get("latest_crawled_at") or c.get("latest_updated_at") or 0),
+                -int(c.get("work_count") or 0),
+                str(c.get("display_name") or c.get("handle") or "").lower(),
+            )
+        )
+    elif norm_sort == "name_asc":
         all_items.sort(key=lambda c: str(c.get("display_name") or c.get("handle") or "").lower())
     else:
-        all_items.sort(key=lambda c: (-int(c.get("work_count") or 0), str(c.get("display_name") or "").lower()))
+        all_items.sort(
+            key=lambda c: (
+                -int(c.get("work_count") or 0),
+                str(c.get("display_name") or c.get("handle") or "").lower(),
+            )
+        )
     return all_items[offset : offset + limit]
 
 

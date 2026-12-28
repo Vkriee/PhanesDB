@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 import hashlib
 import os
 import re
-import shutil
 import threading
 import time
 from typing import Any, Callable
 
 from ..app_config import PROJECT_ROOT
+from ..media_probe import classify_media_ext
 from ..plugin_sdk import (
     build_httpx_proxy_kwargs,
     load_plugin_config,
@@ -23,7 +24,9 @@ from .blob_cache import _SqliteBlobCache
 from .encoders import (
     _encode_image_thumb_bytes_sync,
     _encode_square_avatar_bytes_sync,
+    _encode_video_fallback_poster_bytes,
     _encode_video_thumb_bytes_async,
+    _encode_video_thumb_with_status_async,
     _thumb_cache_key,
 )
 
@@ -219,7 +222,7 @@ class ThumbnailService:
 
         eff_workers = max_workers if max_workers is not None else min(12, max(8, os.cpu_count() or 8))
         self._sem = _PriorityLifoGate(eff_workers)
-        video_limit = min(eff_workers, min(4, max(2, eff_workers // 2)))
+        video_limit = min(eff_workers, min(6, max(3, eff_workers // 2)))
         self._video_sem = _PriorityLifoGate(video_limit)
         self._cache_executor = ThreadPoolExecutor(
             max_workers=4, thread_name_prefix="thumb-cache"
@@ -229,12 +232,18 @@ class ThumbnailService:
         )
         self._inflight: dict[str, _InflightJob] = {}
         self._avatar_fail_until: dict[str, float] = {}
+        self._prewarm_pending: set[tuple[str, int, int]] = set()
+        self._prewarm_queue: deque[tuple[tuple[str, int, int], dict[str, Any]]] = deque()
+        self._prewarm_task: asyncio.Task[None] | None = None
 
     def enforce_cache_limit(self, max_bytes: int | None = None) -> dict[str, int]:
         limit = self.max_cache_bytes if max_bytes is None else max(0, int(max_bytes))
         return self._store.enforce_max_size(limit, kind="thumb")
 
     def close(self) -> None:
+        if self._prewarm_task is not None and not self._prewarm_task.done():
+            self._prewarm_task.cancel()
+        self._prewarm_queue.clear(); self._prewarm_pending.clear()
         self._cache_executor.shutdown(wait=False, cancel_futures=True)
         self._image_executor.shutdown(wait=False, cancel_futures=True)
         self._store.close()
@@ -250,6 +259,9 @@ class ThumbnailService:
                 pass
         return None
 
+    def make_video_fallback_poster(self, width: int = 1280, height: int = 720) -> bytes:
+        return _encode_video_fallback_poster_bytes(width, height)
+
     async def _run_thumb_job(
         self,
         job: _InflightJob,
@@ -259,11 +271,13 @@ class ThumbnailService:
         target_height: int,
         width: int,
         height: int,
-    ) -> bytes:
+    ) -> tuple[bytes, bool]:
         loop = asyncio.get_running_loop()
         res: bytes | None = None
+        is_fallback = False
         try:
-            if media_type == "video":
+            is_video = media_type == "video" or classify_media_ext(full_media_path) == "video"
+            if is_video:
                 # 死锁/饿死防线：视频任务必须先获取 _video_sem，再获取 _sem（严禁反向嵌套）
                 async with self._video_sem.slot(
                     abort_check=job.all_aborted, priority=job.min_priority
@@ -277,8 +291,8 @@ class ThumbnailService:
                             self._cache_executor, self._store.get, job.key
                         )
                         if cached:
-                            return cached
-                        res = await _encode_video_thumb_bytes_async(
+                            return cached, False
+                        res, is_fallback = await _encode_video_thumb_with_status_async(
                             full_media_path,
                             target_height,
                             width,
@@ -295,18 +309,20 @@ class ThumbnailService:
                         self._cache_executor, self._store.get, job.key
                     )
                     if cached:
-                        return cached
+                        return cached, False
                     res = await loop.run_in_executor(
                         self._image_executor,
                         _encode_image_thumb_bytes_sync,
                         full_media_path,
                         target_height,
                     )
-            # 缓存写回离槽：编码完成即释放并发槽，返回前仍确保落盘完成
-            await loop.run_in_executor(
-                self._cache_executor, self._store.put, job.key, "thumb", res
-            )
-            return res
+            # 兜底占位图绝不落盘 thumbs_cache.db，避免永久毒化真实视频缩略图缓存
+            if not is_fallback:
+                # 缓存写回离槽：编码完成即释放并发槽，返回前仍确保落盘完成
+                await loop.run_in_executor(
+                    self._cache_executor, self._store.put, job.key, "thumb", res
+                )
+            return res, is_fallback
         finally:
             if self._inflight.get(job.key) is job:
                 self._inflight.pop(job.key, None)
@@ -317,7 +333,7 @@ class ThumbnailService:
         waiter: _InflightWaiter,
         *,
         poll_interval: float = 0.05,
-    ) -> bytes:
+    ) -> tuple[bytes, bool]:
         task = job.task
         assert task is not None
         try:
@@ -337,7 +353,7 @@ class ThumbnailService:
                 if not task.done():
                     task.cancel()
 
-    async def ensure_thumbnail_bytes(
+    async def ensure_thumbnail_result(
         self,
         full_media_path: str,
         *,
@@ -349,7 +365,7 @@ class ThumbnailService:
         file_mtime: int | None = None,
         priority: int = 0,
         abort_check: Callable[[], bool] | None = None,
-    ) -> bytes:
+    ) -> tuple[bytes, bool]:
         if _is_aborted(abort_check):
             raise asyncio.CancelledError()
         loop = asyncio.get_running_loop()
@@ -365,7 +381,7 @@ class ThumbnailService:
             )
         cached = await loop.run_in_executor(self._cache_executor, self._store.get, key)
         if cached:
-            return cached
+            return cached, False
 
         # 兼容尚未执行迁移脚本的旧散文件目录：读到后直接顺手导入单库
         legacy_path = os.path.join(self.thumbs_dir, key[:2], f"{key}.webp")
@@ -376,7 +392,7 @@ class ThumbnailService:
             await loop.run_in_executor(
                 self._cache_executor, self._store.put, key, "thumb", legacy_data
             )
-            return legacy_data
+            return legacy_data, False
 
         if _is_aborted(abort_check):
             raise asyncio.CancelledError()
@@ -418,6 +434,32 @@ class ThumbnailService:
                 if _attempt == 1:
                     raise
         raise asyncio.CancelledError()
+
+    async def ensure_thumbnail_bytes(
+        self,
+        full_media_path: str,
+        *,
+        media_type: str = "image",
+        target_height: int = 420,
+        width: int = 1280,
+        height: int = 720,
+        file_size: int | None = None,
+        file_mtime: int | None = None,
+        priority: int = 0,
+        abort_check: Callable[[], bool] | None = None,
+    ) -> bytes:
+        data, _is_fallback = await self.ensure_thumbnail_result(
+            full_media_path,
+            media_type=media_type,
+            target_height=target_height,
+            width=width,
+            height=height,
+            file_size=file_size,
+            file_mtime=file_mtime,
+            priority=priority,
+            abort_check=abort_check,
+        )
+        return data
 
     async def ensure_creator_avatar_bytes(
         self,
@@ -535,27 +577,38 @@ class ThumbnailService:
             "size_mb": round(size_bytes / (1024 * 1024), 2),
         }
 
-    def clear_thumbs_cache(self) -> dict[str, Any]:
-        res = self._store.clear_kind("thumb")
-        removed = res["removed"]
-        freed_bytes = res["freed_bytes"]
-        # 若仍残留旧版散文件缩略图目录，一并彻底清理
-        if os.path.isdir(self.thumbs_dir):
-            for dirpath, _, filenames in os.walk(self.thumbs_dir):
-                for fn in filenames:
-                    fp = os.path.join(dirpath, fn)
-                    try:
-                        freed_bytes += os.path.getsize(fp)
-                        os.remove(fp)
-                        removed += 1
-                    except OSError:
-                        pass
-            shutil.rmtree(self.thumbs_dir, ignore_errors=True)
-        return {
-            "removed_files": removed,
-            "freed_bytes": freed_bytes,
-            "freed_mb": round(freed_bytes / (1024 * 1024), 2),
-        }
+    def schedule_prewarm(
+        self, work_id: int, source: str, *, page_index: int = 0,
+        full_media_path: str = "", media_type: str = "image", width: int = 0,
+        height: int = 0, file_size: int | None = None,
+        file_mtime: int | None = None, target_height: int = 420,
+    ) -> bool:
+        """投递有界、去重、最低优先级(priority=2)的后台缩略图预热任务。"""
+        src, wid, pidx = str(source or "").strip().lower(), int(work_id or 0), max(0, int(page_index or 0))
+        key = (src, wid, pidx)
+        if not src or wid <= 0 or not full_media_path or key in self._prewarm_pending or len(self._prewarm_pending) >= 256:
+            return False
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return False
+        self._prewarm_pending.add(key)
+        self._prewarm_queue.append((key, {"full_media_path": full_media_path, "media_type": media_type, "target_height": int(target_height or 420), "width": int(width or 0), "height": int(height or 0), "file_size": int(file_size) if file_size else None, "file_mtime": int(file_mtime) if file_mtime else None}))
+        if self._prewarm_task is None or self._prewarm_task.done():
+            self._prewarm_task = loop.create_task(self._drain_prewarm_queue())
+        return True
+
+    async def _drain_prewarm_queue(self) -> None:
+        while self._prewarm_queue:
+            key, job = self._prewarm_queue.popleft()
+            try:
+                await self.ensure_thumbnail_bytes(priority=2, **job)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+            finally:
+                self._prewarm_pending.discard(key)
 
     async def prewarm_files(
         self,

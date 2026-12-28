@@ -1,5 +1,59 @@
 // @role: 沉浸空间大图页底部搜索坞自动下沉显隐纯函数状态机
 
+export interface DockModeCopy {
+  label: string
+  tip: string
+  placeholder: string
+}
+
+export function getDockModeCopy(aiMode: boolean): DockModeCopy {
+  if (aiMode) {
+    return {
+      label: 'LLM辅助检索',
+      tip: '切换为本地文本匹配（Tab）',
+      placeholder: '描述你想找的画面，如：海边穿长裙的少女...',
+    }
+  }
+  return {
+    label: '本地文本匹配',
+    tip: '切换为 LLM辅助检索（Tab）',
+    placeholder: '输入：关键词（不完整匹配所有元数据）、#标签（完整匹配标签）',
+  }
+}
+
+export function isDockModeToggleTabKey(
+  ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>,
+): boolean {
+  return ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey
+}
+
+export function bindDockOutsidePointerDown(options: {
+  getDockEl: () => HTMLElement | null
+  getSourceMenuEl: () => HTMLElement | null
+  onCloseSourceMenu: () => void
+  onOutsideDismiss: () => void
+}): () => void {
+  const onPointerDown = (ev: Event): void => {
+    const target = ev.target
+    if (!target || !(target instanceof Node)) return
+    const dockEl = options.getDockEl()
+    if (dockEl?.contains(target)) {
+      const sourceMenuEl = options.getSourceMenuEl()
+      if (sourceMenuEl && !sourceMenuEl.contains(target)) options.onCloseSourceMenu()
+      return
+    }
+    const active = document.activeElement
+    if (active instanceof HTMLElement && dockEl?.contains(active)) active.blur()
+    options.onOutsideDismiss()
+  }
+  document.addEventListener('pointerdown', onPointerDown, true)
+  document.addEventListener('mousedown', onPointerDown, true)
+  return () => {
+    document.removeEventListener('pointerdown', onPointerDown, true)
+    document.removeEventListener('mousedown', onPointerDown, true)
+  }
+}
+
 export const DOCK_BOTTOM_MARGIN_PX = 16
 export const DOCK_PEEK_VISIBLE_PX = 16
 export const DOCK_REVEAL_HOTZONE_PX = 42
@@ -166,6 +220,7 @@ export interface DockAutoHideController {
   setInteraction(snapshot: DockInteractionSnapshot): void
   setAiBusy(busy: boolean): void
   setOverlayOpen(open: boolean): void
+  dismissOutside(): void
   getState(): DockAutoHideControllerState
   dispose(): void
 }
@@ -187,12 +242,18 @@ export function createDockAutoHideController(
   }
   let revealed = true
   let collapseTimer: ReturnType<typeof setTimeout> | null = null
+  let hotzoneSuppressed = false
+  let aiBusyDismissed = false
 
   function clearCollapseTimer(): void {
     if (collapseTimer !== null) {
       cancel(collapseTimer)
       collapseTimer = null
     }
+  }
+
+  function effectiveInputs(): DockAutoHideInputs {
+    return aiBusyDismissed ? { ...inputs, aiBusy: false } : inputs
   }
 
   function snapshot(): DockAutoHideControllerState {
@@ -211,7 +272,7 @@ export function createDockAutoHideController(
     if (next.shouldScheduleCollapse && collapseTimer === null) {
       collapseTimer = schedule(() => {
         collapseTimer = null
-        apply(resolveDockAutoHideCollapseTimeout(inputs))
+        apply(resolveDockAutoHideCollapseTimeout(effectiveInputs()))
       }, delayMs)
     }
     const nextHidden = inputs.detailOpen && !revealed
@@ -221,7 +282,8 @@ export function createDockAutoHideController(
   }
 
   function sync(enteringDetail = false): void {
-    apply(enteringDetail ? resolveDockAutoHideEnterDetail(inputs) : evaluateDockAutoHideState(inputs, revealed))
+    const current = effectiveInputs()
+    apply(enteringDetail ? resolveDockAutoHideEnterDetail(current) : evaluateDockAutoHideState(current, revealed))
   }
 
   return {
@@ -229,10 +291,19 @@ export function createDockAutoHideController(
       if (open === inputs.detailOpen) return
       const entering = open && !inputs.detailOpen
       inputs.detailOpen = open
-      if (!open) inputs.pointerInHotzone = false
+      if (!open) {
+        inputs.pointerInHotzone = false
+        hotzoneSuppressed = false
+        aiBusyDismissed = false
+      }
       sync(entering)
     },
     setPointerInHotzone(inZone: boolean): void {
+      if (!inZone) {
+        hotzoneSuppressed = false
+      } else if (hotzoneSuppressed) {
+        return
+      }
       if (inZone === inputs.pointerInHotzone) return
       inputs.pointerInHotzone = inZone
       if (inputs.detailOpen) sync(false)
@@ -241,17 +312,44 @@ export function createDockAutoHideController(
       inputs.hovered = next.hovered
       inputs.focused = next.focused
       inputs.dropdownOpen = next.dropdownOpen
+      if (next.hovered || next.focused || next.dropdownOpen) {
+        hotzoneSuppressed = false
+        aiBusyDismissed = false
+      }
       if (inputs.detailOpen) sync(false)
     },
     setAiBusy(busy: boolean): void {
       if (busy === inputs.aiBusy) return
       inputs.aiBusy = busy
+      aiBusyDismissed = false
       if (inputs.detailOpen) sync(false)
     },
     setOverlayOpen(open: boolean): void {
       if (open === Boolean(inputs.overlayOpen)) return
       inputs.overlayOpen = open
       if (inputs.detailOpen) sync(false)
+    },
+    dismissOutside(): void {
+      clearCollapseTimer()
+      inputs.hovered = false
+      inputs.focused = false
+      inputs.dropdownOpen = false
+      if (inputs.pointerInHotzone) {
+        hotzoneSuppressed = true
+        inputs.pointerInHotzone = false
+      }
+      if (inputs.aiBusy) aiBusyDismissed = true
+      if (!inputs.detailOpen) {
+        if (!revealed) {
+          revealed = true
+          options.onChange(snapshot())
+        }
+        return
+      }
+      if (revealed) {
+        revealed = false
+        options.onChange(snapshot())
+      }
     },
     getState: snapshot,
     dispose: clearCollapseTimer,

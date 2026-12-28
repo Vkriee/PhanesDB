@@ -39,6 +39,14 @@ export function getNextSpatialDensityTier(currentId: SpatialDensityTierId): Spat
   return SPATIAL_DENSITY_TIERS[(safeIdx + 1) % SPATIAL_DENSITY_TIERS.length]
 }
 
+/** 沿三档顺序（紧凑→标准→大图）步进一档，到两端即停（不循环）；direction=1 更大图，-1 更紧凑 */
+export function stepSpatialDensityTier(currentId: SpatialDensityTierId, direction: 1 | -1): SpatialDensityTier {
+  const idx = SPATIAL_DENSITY_TIERS.findIndex((tier) => tier.id === currentId)
+  const safeIdx = idx >= 0 ? idx : 1
+  const nextIdx = Math.min(SPATIAL_DENSITY_TIERS.length - 1, Math.max(0, safeIdx + direction))
+  return SPATIAL_DENSITY_TIERS[nextIdx]
+}
+
 export function resolveSpatialDensityTier(prefs: SpatialRailPreferences): SpatialDensityTier {
   const exact = SPATIAL_DENSITY_TIERS.find(
     (tier) => tier.rows === prefs.rows && tier.gap === prefs.row_gap && tier.gap === prefs.col_gap,
@@ -76,7 +84,11 @@ export interface UseSpatialDensityResult {
   densityTitle: ComputedRef<string>
   cycleDensity: () => void
   applyDensityTier: (tierId: SpatialDensityTierId) => void
+  /** Ctrl/⌘ + 滚轮：上滚切到更大图一档，下滚切到更紧凑一档；带冷却防触控板连发 */
+  onCtrlWheel: (ev: WheelEvent) => void
 }
+
+const CTRL_WHEEL_COOLDOWN_MS = 180
 
 export function useSpatialDensity(): UseSpatialDensityResult {
   const railPrefs = inject(SPATIAL_RAIL_PREFS_KEY, null)
@@ -104,11 +116,26 @@ export function useSpatialDensity(): UseSpatialDensityResult {
     updateRailPrefs?.(buildNextSpatialDensityPrefs(currentPrefs.value))
   }
 
+  let lastWheelStepAt = 0
+  function onCtrlWheel(ev: WheelEvent): void {
+    if (!ev.ctrlKey && !ev.metaKey) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    if (ev.deltaY === 0) return
+    const now = Date.now()
+    if (now - lastWheelStepAt < CTRL_WHEEL_COOLDOWN_MS) return
+    const next = stepSpatialDensityTier(currentTier.value.id, ev.deltaY < 0 ? 1 : -1)
+    if (next.id === currentTier.value.id) return
+    lastWheelStepAt = now
+    applyDensityTier(next.id)
+  }
+
   return {
     currentTier,
     densityLabel,
     densityTitle,
     cycleDensity,
     applyDensityTier,
+    onCtrlWheel,
   }
 }

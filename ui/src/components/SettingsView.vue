@@ -7,7 +7,13 @@ import {
   type ContentFilterRating,
 } from '../composables/useWorksStreamLoader'
 import { ICONS } from '../icons'
-import type { AppSettings, CacheStats, PluginItem, SummaryCounts, UpdateStatus } from '../types'
+import type {
+  AppSettings,
+  CacheStats,
+  PluginItem,
+  SummaryCounts,
+  UpdateStatus,
+} from '../types'
 import FluentConfirmModal from './FluentConfirmModal.vue'
 import AppearanceSettingsCard from './settings/AppearanceSettingsCard.vue'
 import AiTaggingSettingsCard from './settings/AiTaggingSettingsCard.vue'
@@ -28,8 +34,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'updatePref', key: keyof AppSettings['preferences'], value: any): void
+  (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'openFailedWorksFolder'): void
   (e: 'triggerScan'): void
-  (e: 'clearCache'): void
   (e: 'checkUpdate'): void
   (e: 'applyUpdate'): void
   (e: 'resetSettings'): void
@@ -314,7 +321,10 @@ function confirmResetAll() {
         </div>
       </div>
 
-      <AiTaggingSettingsCard @notify="emit('notify', $event)" />
+      <AiTaggingSettingsCard
+        @open-failed-works-folder="emit('openFailedWorksFolder')"
+        @notify="emit('notify', $event)"
+      />
 
       <StorageAndUpdateCard
         :summary="summary"
@@ -325,7 +335,6 @@ function confirmResetAll() {
         :checking-update="checkingUpdate"
         :applying-update="applyingUpdate"
         @trigger-scan="emit('triggerScan')"
-        @clear-cache="emit('clearCache')"
         @check-update="emit('checkUpdate')"
         @apply-update="emit('applyUpdate')"
         @request-reset="showResetConfirm = true"

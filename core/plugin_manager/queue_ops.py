@@ -18,6 +18,7 @@ from .helpers import (
     resolve_plugin_chrome_target,
 )
 from .models import ManagedPlugin, PluginInstance
+from .queue_folder_ops import remove_folder_tasks_from_plugin
 
 _FULL_CRAWL_DEDUP_KEY = "__full__"
 
@@ -250,6 +251,9 @@ class _PluginQueueOpsMixin:
         wake = getattr(self, "_wake_startup_incremental_watcher", None)
         if wake is not None:
             wake()
+        wake_conn = getattr(self, "_wake_browser_connect_waiters", None)
+        if wake_conn is not None:
+            wake_conn()
 
     def resolve_single_crawl_target(
         self,
@@ -532,6 +536,10 @@ class _PluginQueueOpsMixin:
                 "task_id": tid,
                 "status": dict(inst.status),
             }
+
+    async def remove_queued_tasks_for_folder(self, plugin_id: str, creator_info: dict[str, Any]) -> list[dict[str, Any]]:
+        """从插件待跑队列中自动移除匹配指定文件夹（creator_id/handle/external_id/favcat）的排队任务。"""
+        return await remove_folder_tasks_from_plugin(self, plugin_id, creator_info)
 
     async def clear_plugin_queue(self, plugin_id: str, *, reason: str = "") -> dict[str, Any]:
         """清空插件待跑队列（不影响当前正在运行的任务）。"""

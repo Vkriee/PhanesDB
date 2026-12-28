@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { addLocalFolder, pickLocalFolder, removeLocalFolder } from '../../api/localFolders'
 import { useWorkActionBus } from '../../composables/workActionBus'
+import { openFolderContextMenu } from '../../composables/useFolderDelete'
 import { ICONS } from '../../icons'
 import type { ActiveViewType, CreatorItem, PluginItem } from '../../types'
 import {
@@ -10,6 +11,7 @@ import {
   getSourceSortOrder,
   isLocalFolderSource,
 } from '../../utils/pluginRegistry'
+import FolderRoleBadgeBar from '../artist/FolderRoleBadgeBar.vue'
 
 const props = defineProps<{
   activeView: ActiveViewType
@@ -237,9 +239,16 @@ async function onRemoveLocalFolder(creator: CreatorItem): Promise<void> {
           :class="{ active: isCreatorActive(creator) }"
           :data-tip="creatorTooltip(creator)"
           @click="emit('selectCreator', creator.id, creator.source)"
+          @contextmenu="openFolderContextMenu($event, { source: creator.source, creatorId: creator.id, displayName: creator.display_name || creator.handle, fullFolderPath: creator.full_folder_path || creator.folder_rel_path })"
         >
           <span class="nav-ico folder-sub" v-html="ICONS.folder"></span>
           <span class="tree-text">{{ creator.display_name || creator.handle }}</span>
+          <FolderRoleBadgeBar
+            :folder-role="creator.folder_role"
+            :folder-role-label="creator.folder_role_label"
+            compact
+            :show-link-button="false"
+          />
           <button
             v-if="isLocalFolderSource(creator.source)"
             type="button"

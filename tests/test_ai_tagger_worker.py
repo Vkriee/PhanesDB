@@ -1511,6 +1511,153 @@ class TestWorkerClientSubprocessLifecycle(unittest.TestCase):
 
         asyncio.run(_scenario())
 
+    def test_lock_pacing_isolates_from_global_max_and_concurrent_set_pacing(self) -> None:
+        """非图库任务 lock_pacing=True 必须锁定 balanced，不被全局 max 或并发 set_pacing 污染。"""
+        from unittest import mock
+        from core.tagger.engines.preprocess import PrefetchItem, PreparedMedia
+
+        priority_events: list[tuple[bool, bool]] = []
+        during_batch_priorities: list[tuple[bool, bool]] = []
+        sleeps_ms: list[float] = []
+        batch_called = [0]
+        seen_count = [0]
+        srv_ref: list[InferenceWorkerServer] = []
+
+        class _LockEngine:
+            def __init__(self, model_id: str) -> None:
+                self.model_id = model_id
+                self.fp16_enabled = False
+
+            def predict_media(self, prepared, *, top_k=60, store_thresholds=None):
+                seen_count[0] += 1
+                if seen_count[0] == 1:
+                    # 模拟批内并发收到 set_pacing(pacing_mode="max")
+                    before_len = len(priority_events)
+                    srv_ref[0].handle_command("set_pacing", {"pacing_mode": "max", "pacing_seq": 5})
+                    during_batch_priorities.extend(priority_events[before_len:])
+                return TaggerResult(
+                    model_id=self.model_id,
+                    tags=[TagPrediction(name="ok", namespace="general", score=0.9)],
+                    rating_probs={"general": 0.9, "sensitive": 0.05, "questionable": 0.03, "explicit": 0.02},
+                    slice_count=len(prepared.tensors),
+                )
+
+            def predict_batch(self, prepared_list, *, top_k=60, store_thresholds=None):
+                batch_called[0] += 1
+                return [self.predict_media(p, top_k=top_k, store_thresholds=store_thresholds) for p in prepared_list]
+
+        srv = InferenceWorkerServer(
+            models_root=self.tmpdir.name,
+            pacing_mode="max",
+            sleep_fn=lambda s: sleeps_ms.append(round(s * 1000.0, 2)),
+            clock_fn=lambda: 100.0,
+            engine_factory=lambda profile, **kw: _LockEngine(profile.model_id),
+        )
+        srv_ref.append(srv)
+
+        def _fake_iter(items, profile, **kwargs):
+            for it in items:
+                prep = PreparedMedia(str(it["path"]), "image", [np.zeros((4, 4, 3), dtype=np.float32)], [0], (4, 4))
+                yield PrefetchItem(item=it, prepared=prep, error=None)
+
+        items = [{"media_id": i, "path": os.path.join(self.tmpdir.name, f"lk_{i}.jpg")} for i in range(3)]
+        with mock.patch("core.tagger.worker_proc.set_process_priority", side_effect=lambda *, low, low_io: priority_events.append((low, low_io))):
+            # 1) _maybe_prefetch_req 对 lock_pacing=True 的 balanced 请求不得启动 max 预取流
+            srv._engines["tagger"] = {"model_id": "wd-swinv2-tagger-v3", "provider": "CPUExecutionProvider", "engine": _LockEngine("wd-swinv2-tagger-v3"), "profile": mock.MagicMock()}
+            pf_res = srv._maybe_prefetch_req({
+                "cmd": "run_batch_tagger",
+                "params": {"model_id": "wd-swinv2-tagger-v3", "items": items, "pacing_mode": "balanced", "lock_pacing": True},
+            })
+            self.assertIsNone(pf_res)
+            srv._engines.clear()
+
+            # 2) 批内收到 set_pacing("max") 期间仍保持 balanced (20ms * 3 = 60ms)、低优先级、零批推理；完成后恢复 max 优先级
+            with mock.patch("core.tagger.worker_proc.iter_prefetched_media", side_effect=_fake_iter):
+                res = srv.handle_command(
+                    "run_batch_tagger",
+                    {
+                        "model_id": "wd-swinv2-tagger-v3",
+                        "provider": "CPUExecutionProvider",
+                        "items": items,
+                        "pacing_mode": "balanced",
+                        "lock_pacing": True,
+                    },
+                )
+            self.assertEqual(batch_called[0], 0)
+            self.assertEqual(res["pacing_ms"], 60.0)
+            self.assertEqual(during_batch_priorities, [])
+            self.assertIn((True, True), priority_events)
+            self.assertEqual(priority_events[-1], (False, False))
+            self.assertEqual(srv.handle_command("health")["pacing_mode"], "max")
+
+            # 3) 即使 base_pacing_ms 被 pacing_ms 改写为 50ms，strict_profile=True 仍严格按 balanced (20ms) 执行
+            srv.handle_command("set_pacing", {"pacing_mode": "balanced"})
+            srv.handle_command("set_pacing", {"pacing_ms": 50.0})
+            sleeps_ms.clear()
+            with mock.patch("core.tagger.worker_proc.iter_prefetched_media", side_effect=_fake_iter):
+                res2 = srv.handle_command(
+                    "run_batch_tagger",
+                    {
+                        "model_id": "wd-swinv2-tagger-v3",
+                        "provider": "CPUExecutionProvider",
+                        "items": items[:1],
+                        "pacing_mode": "balanced",
+                        "lock_pacing": True,
+                    },
+                )
+            self.assertEqual(res2["pacing_ms"], 20.0)
+
+        # 4) 客户端 _send_on_proc 不得覆写 lock_pacing=True 的 pacing_mode 与 pacing_seq
+        async def _check_client_send() -> None:
+            client = TaggerWorkerClient(pacing_mode="max", idle_timeout_s=0)
+            client._pacing_seq = 9
+            sent_payloads: list[dict[str, Any]] = []
+
+            class _FakeStdin:
+                def write(self, data: bytes) -> None:
+                    sent_payloads.append(json.loads(data.decode("utf-8")))
+
+                async def drain(self) -> None:
+                    return None
+
+            fake_proc = mock.MagicMock()
+            fake_proc.stdin = _FakeStdin()
+            fake_proc.stdout = object()
+            fake_proc.returncode = None
+            client._proc = fake_proc
+            client._proc_epoch = 1
+
+            async def _auto_resolve() -> None:
+                while not client._pending:
+                    await asyncio.sleep(0.001)
+                for req_id, fut in list(client._pending.items()):
+                    if not fut.done():
+                        fut.set_result({"id": req_id, "ok": True, "result": {"results": []}})
+
+            t_locked = asyncio.create_task(_auto_resolve())
+            await client._send_on_proc(
+                fake_proc, 1, "run_batch_tagger",
+                {"model_id": "m", "pacing_mode": "balanced", "pacing_seq": 0, "lock_pacing": True},
+                timeout=5.0,
+            )
+            await t_locked
+
+            t_unlocked = asyncio.create_task(_auto_resolve())
+            await client._send_on_proc(
+                fake_proc, 1, "run_batch_tagger",
+                {"model_id": "m", "pacing_mode": "eco", "pacing_seq": 0, "lock_pacing": False},
+                timeout=5.0,
+            )
+            await t_unlocked
+
+            self.assertEqual(sent_payloads[0]["params"]["pacing_mode"], "balanced")
+            self.assertEqual(sent_payloads[0]["params"]["pacing_seq"], 0)
+            self.assertTrue(sent_payloads[0]["params"]["lock_pacing"])
+            self.assertEqual(sent_payloads[1]["params"]["pacing_mode"], "max")
+            self.assertEqual(sent_payloads[1]["params"]["pacing_seq"], 9)
+
+        asyncio.run(_check_client_send())
+
 
 if __name__ == "__main__":
     unittest.main()

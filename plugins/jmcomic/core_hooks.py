@@ -21,10 +21,13 @@ from .config import (
     LOCAL_FAV_HANDLE,
     apply_jmcomic_network_fallback,
     extract_album_id,
+    inspect_jmcomic_folder_config_link as inspect_folder_config_link,
     normalize_jmcomic_config,
     redact_secrets,
+    relink_jmcomic_folder_to_config as relink_folder_to_config,
     resolve_album_targets,
     resolve_author_targets,
+    unlink_jmcomic_folder_from_config as unlink_folder_from_config,
 )
 from .dedup import DedupPolicy, deduplicate_author_albums, enrich_missing_tags_for_dedup, extract_item_signal_tags
 from .llm_dedup import LlmDedupError, run_author_dedup_pipeline, save_llm_dedup_cache_snapshot
@@ -60,6 +63,31 @@ def resolve_folder_role(creator_detail: dict[str, Any], config: dict[str, Any]) 
 
     is_online_fav = bool(handle.startswith("fav_") or group_type == "favorites")
     return {"is_likes_folder": is_online_fav, "can_move_favorite": is_online_fav}
+
+
+def link_folder_to_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """将现存 JMComic 作者或在线收藏夹幂等加入同步配置（本地收藏夹拒绝关联）。"""
+    cfg = config if isinstance(config, dict) else {}
+    handle = str(creator_info.get("handle") or "").strip()
+    low = handle.lower()
+    folder_rel = str(creator_info.get("folder_rel_path") or "").replace("\\", "/").strip("/")
+    label = str(creator_info.get("display_name") or handle).strip()
+    if low == LOCAL_FAV_HANDLE or folder_rel == LOCAL_FAV_DIR_NAME:
+        return {"ok": False, "changed": False, "already_linked": False, "config_patch": {}, "summary": "", "reason": "本地收藏夹不支持加入长期同步目标"}
+    linked = inspect_folder_config_link(creator_info, cfg)
+    if linked.get("in_target_list"):
+        return {"ok": True, "changed": False, "already_linked": True, "config_patch": {}, "summary": f"已在同步配置中 ({label})"}
+    if low.startswith("fav_"):
+        fid = handle[4:].strip()
+        if not fid:
+            return {"ok": False, "changed": False, "already_linked": False, "config_patch": {}, "summary": "", "reason": "缺少有效的收藏夹 ID，无法加入同步"}
+        relinked = relink_folder_to_config({"kind": "collect", "collect_id": fid, "label": label}, cfg)
+        return {"ok": True, "changed": bool(relinked.get("changed")), "already_linked": not bool(relinked.get("changed")), "config_patch": relinked.get("config_patch") or {}, "summary": f"已开启收藏夹「{label or fid}」同步"}
+    author_tok = str(creator_info.get("display_name") or creator_info.get("handle") or creator_info.get("external_id") or "").strip()
+    if not author_tok:
+        return {"ok": False, "changed": False, "already_linked": False, "config_patch": {}, "summary": "", "reason": "缺少有效的作者标识，无法加入作者监控列表"}
+    relinked = relink_folder_to_config({"kind": "author", "removed_entries": [author_tok]}, cfg)
+    return {"ok": True, "changed": bool(relinked.get("changed")), "already_linked": not bool(relinked.get("changed")), "config_patch": relinked.get("config_patch") or {}, "summary": f"已加入作者监控列表 ({author_tok})"}
 
 
 async def sync_collects(
@@ -761,13 +789,17 @@ def resolve_single_crawl_target(
 
 __all__ = [
     "inspect_crawl_readiness",
+    "inspect_folder_config_link",
+    "link_folder_to_config",
     "list_favorite_folders",
     "move_favorite_work",
     "normalize_config",
+    "relink_folder_to_config",
     "resolve_folder_role",
     "resolve_single_crawl_target",
     "resolve_targets",
     "run_action",
     "sync_collects",
     "unfavorite_work",
+    "unlink_folder_from_config",
 ]

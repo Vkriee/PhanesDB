@@ -266,6 +266,7 @@ watch(
         :scroll-el="detailScrollEl"
         :zoom="zoom"
         :initial-page="context.currentIndex"
+        :prefer-saved-progress="Boolean(context.preferSavedStripProgress)"
         :chapter-key="chapterNav.activeChapterKey.value"
         :has-chapters="chapterNav.hasChapters.value"
         :prev-chapter="chapterNav.prevChapter.value"

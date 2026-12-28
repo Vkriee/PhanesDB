@@ -227,13 +227,17 @@ test('new dialog, transparent surface and single-layer detail scrim tokens resol
   assert.equal(darkComputed.resolved['--spatial-dock-bg'], 'transparent')
 })
 
-test('light preset uses pure white canvas, white wallpaper veil, bright accent-light and clear dialog hierarchy', () => {
+test('light preset uses pure white canvas, transparent wallpaper dim, bright accent-light and clear dialog hierarchy', () => {
   const light = resolveComputedTokens(createDefaultThemeConfig('light'))
   assert.equal(light.windowSolidHex, '#ffffff')
+  assert.equal(light.resolved['--text-primary'], '#000000')
+  assert.equal(light.textPrimaryHex, '#000000')
+  assert.equal(light.resolved['--text-secondary'], '#5d626c')
+  assert.equal(light.resolved['--text-muted'], '#7a7e86')
   assert.equal(light.resolved['--pal-neutral-deep'], '#ffffff')
   assert.equal(light.resolved['--bg-window-solid'], '#ffffff')
   assert.equal(light.resolved['--wallpaper-vignette'], 'transparent')
-  assert.match(light.resolved['--wallpaper-dim-color'], /255,\s*255,\s*255/)
+  assert.equal(light.resolved['--wallpaper-dim-color'], 'transparent')
   assert.match(light.resolved['--detail-backdrop-scrim'], /255,\s*255,\s*255/)
   assert.equal(light.resolved['--spatial-legibility-halo'], 'transparent')
   assert.notEqual(light.resolved['--pal-accent-light'], light.resolved['--accent'])

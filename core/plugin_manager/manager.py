@@ -43,6 +43,7 @@ class PluginManager(_PluginQueueOpsMixin, _PluginLifecycleMixin, _PluginCookieOp
         extra_env_provider: Callable[[], dict[str, str]] | None = None,
         on_library_changed: Callable[[], None] | None = None,
         cdp_status_provider: Callable[[], Any] | None = None,
+        cdp_connector: Callable[..., Awaitable[Any]] | None = None,
     ):
         self.plugins_root = os.path.abspath(plugins_root)
         self.db = db
@@ -51,6 +52,10 @@ class PluginManager(_PluginQueueOpsMixin, _PluginLifecycleMixin, _PluginCookieOp
         self.extra_env_provider = extra_env_provider
         self.on_library_changed = on_library_changed
         self.cdp_status_provider = cdp_status_provider
+        self.cdp_connector = cdp_connector
+        self._browser_connect_wake_events: set[asyncio.Event] = set()
+        self._browser_connect_open_timeout_sec: float = 60.0
+        self._browser_connect_retry_sec: float = 3.0
         self.plugins: dict[str, ManagedPlugin] = {}
         self._custom_event_handlers: dict[str, list[PluginEventHandler]] = {}
         self._cookie_sync_locks: dict[str, asyncio.Lock] = {}
@@ -171,6 +176,10 @@ class PluginManager(_PluginQueueOpsMixin, _PluginLifecycleMixin, _PluginCookieOp
     def _wake_startup_incremental_watcher(self) -> None:
         if self._startup_inc_pending and self._startup_inc_wake_event is not None:
             self._startup_inc_wake_event.set()
+
+    def _wake_browser_connect_waiters(self) -> None:
+        for ev in list(self._browser_connect_wake_events):
+            ev.set()
 
     def _clear_startup_incremental_waiter(self, plugin_id: str) -> None:
         self._startup_inc_pending.pop(plugin_id, None)

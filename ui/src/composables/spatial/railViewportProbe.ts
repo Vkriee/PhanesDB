@@ -1,5 +1,6 @@
 // @role: 横向画廊多层可视探测与缩略图自愈 Composable（含纯函数判定）
 import { nextTick, onBeforeUnmount, watch, type ComputedRef, type Ref } from 'vue'
+import { subscribeLibraryDelta } from '../libraryDeltaBus.ts'
 import type { SpatialRailCard } from './spatialRailLayoutCore.ts'
 
 export interface RectLike {
@@ -53,6 +54,7 @@ export type ProbeReason = 'resume' | 'pointerup' | 'inertia-stop' | 'settle' | '
 export interface UseRailViewportProbeOptions {
   scrollEl: Ref<HTMLElement | null>
   visibleCards: ComputedRef<SpatialRailCard[]>
+  itemsLength?: Ref<number | undefined>
   paused: Ref<boolean | undefined>
   isInteractionActive: () => boolean
   isLoadedKey: (cardKey: string) => boolean
@@ -63,6 +65,7 @@ export interface UseRailViewportProbeOptions {
   canRetryCard: (card: SpatialRailCard) => boolean
   onHydrateLoaded: (cardKey: string) => void
   onRetryBroken: (card: SpatialRailCard) => boolean
+  onFileSaved?: (source: string, workIds: number[]) => number | void
   onHealIndices: (indices: number[], reason: 'resume' | 'probe' | 'settle' | 'inertia-stop' | 'manual') => number
   config?: Partial<RailViewportProbeConfig>
 }
@@ -110,6 +113,27 @@ export function classifyMountedCardDomState(input: MountedCardDomStateInput): Ca
     return 'enqueue'
   }
   return 'ok'
+}
+
+/** 判定当前可视卡片中是否存在匹配 `(source, workIds)` 的条目 */
+export function hasVisibleCardMatchingDelta(
+  cards: readonly SpatialRailCard[],
+  source: string,
+  workIds: readonly number[],
+): boolean {
+  const srcLower = typeof source === 'string' ? source.trim().toLowerCase() : ''
+  if (!srcLower || workIds.length === 0 || cards.length === 0) return false
+  const idSet = new Set<number>()
+  for (let i = 0; i < workIds.length; i++) {
+    const id = workIds[i]
+    if (Number.isInteger(id) && id > 0) idSet.add(id)
+  }
+  if (idSet.size === 0) return false
+  for (let i = 0; i < cards.length; i++) {
+    const item = cards[i].item
+    if ((item.source || '').trim().toLowerCase() === srcLower && idSet.has(item.id)) return true
+  }
+  return false
 }
 
 /** 判定稳定期 watchdog 是否需要继续调度复查补载 */
@@ -368,11 +392,45 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
     }, delayMs)
   }
 
+  function triggerProbeNow(reason: ProbeReason = 'manual'): number {
+    clearProbeTimer()
+    watchdogStep = 0
+    if (disposed || options.paused.value) return 0
+    syncObservedCardElements()
+    return probeNow(reason)
+  }
+
   function notifyScrollActivity(): void {
     clearWatchdogTimer()
     watchdogStep = 0
     scheduleProbe('settle', cfg.settleDelayMs + 50)
   }
+
+  if (options.itemsLength) {
+    watch(options.itemsLength, (len, prevLen) => {
+      if (typeof len !== 'number' || len === prevLen || len <= 0) return
+      if (disposed || options.paused.value) return
+      void nextTick(() => {
+        if (disposed || options.paused.value) return
+        syncObservedCardElements()
+        probeNow('settle')
+      })
+    })
+  }
+
+  const unsubLibraryDelta = subscribeLibraryDelta((payload) => {
+    if (disposed || payload.file_saved_work_ids.length === 0) return
+    const matched = options.onFileSaved?.(payload.source, payload.file_saved_work_ids)
+    const shouldProbe =
+      typeof matched === 'number'
+        ? matched > 0
+        : hasVisibleCardMatchingDelta(options.visibleCards.value, payload.source, payload.file_saved_work_ids)
+    if (!shouldProbe || options.paused.value) return
+    void nextTick(() => {
+      if (disposed || options.paused.value) return
+      triggerProbeNow('manual')
+    })
+  })
 
   watch(
     options.scrollEl,
@@ -402,12 +460,14 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
 
   onBeforeUnmount(() => {
     disposed = true
+    unsubLibraryDelta()
     clearTimers()
     disconnectObservers()
   })
 
   return {
     probeNow,
+    triggerProbeNow,
     scheduleProbe,
     notifyScrollActivity,
     syncObservedCardElements,

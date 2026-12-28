@@ -49,6 +49,9 @@ export interface FolderClusterInput {
   displayName: string
   handle?: string
   workCount?: number
+  fullFolderPath?: string
+  publishedAt?: number
+  crawledAt?: number
   updatedAt?: number
   previews: ReadonlyArray<ClusterPreviewInput>
 }
@@ -60,6 +63,9 @@ export interface PlacedFolderCluster {
   rawName: string
   label: string
   workCount: number
+  fullFolderPath?: string
+  publishedAt?: number
+  crawledAt?: number
   updatedAt?: number
   x: number
   y: number
@@ -265,6 +271,9 @@ export function layoutFolderClusters(
       rawName: folder.displayName,
       label,
       workCount: Number(folder.workCount || 0),
+      fullFolderPath: folder.fullFolderPath || undefined,
+      publishedAt: Number(folder.publishedAt || 0) || undefined,
+      crawledAt: Number(folder.crawledAt || 0) || undefined,
       updatedAt: Number(folder.updatedAt || 0) || undefined,
       x: bestX,
       y: placedY,

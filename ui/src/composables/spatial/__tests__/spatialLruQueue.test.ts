@@ -586,3 +586,64 @@ test('cache hit and in-flight deduplication avoid redundant work', async () => {
   assert.equal(rHit.value, 'shared')
   assert.equal(queue.getStats().hits, 1)
 })
+
+test('updateViewport preserves in-flight NEAR tasks when free slots cover VIEWPORT demand and preempts only farthest on deficit', async () => {
+  const aborted: string[] = []
+  const queue = createSpatialLruQueue<string>({ maxEntries: 16, maxConcurrency: 3, taskTimeoutMs: 0 })
+  const gates = new Map<string, Deferred<string>>()
+
+  const spawn = (key: string, rank: number) => {
+    const g = createDeferred<string>()
+    gates.set(key, g)
+    return queue.enqueue({
+      key,
+      priority: SPATIAL_PRIORITY.NEAR,
+      directionRank: rank,
+      run: (signal) => {
+        signal.addEventListener('abort', () => aborted.push(key))
+        return g.promise
+      },
+    })
+  }
+
+  // 1. 仅占 2/3 槽，有 1 个空槽足够容纳 1 个新视口任务 -> 不误杀在途 NEAR
+  const p1 = spawn('buf:10', 10)
+  const p2 = spawn('buf:20', 20)
+  queue.updateViewport(['vp:1'], ['buf:10', 'buf:20'], 1)
+  assert.deepEqual(aborted, [])
+
+  // 2. 占满 3/3 槽，此时新出现 1 个视口需求（缺口=1）-> 仅取消最远的 buf:50
+  const p3 = spawn('buf:50', 50)
+  queue.updateViewport(['vp:1'], ['buf:10', 'buf:20', 'buf:50'], 1)
+  assert.deepEqual(aborted, ['buf:50'])
+  assert.equal(queue.isInFlight('buf:10'), true)
+  assert.equal(queue.isInFlight('buf:20'), true)
+
+  // 3. cancelScope 支持 keepKeys，保留视口内任务并中止其余任务
+  const pScopeKeep = queue.enqueue({
+    key: 'sc:keep',
+    scopeId: 'folder-a',
+    priority: SPATIAL_PRIORITY.VIEWPORT,
+    run: () => createDeferred<string>().promise,
+  })
+  const pScopeDrop = queue.enqueue({
+    key: 'sc:drop',
+    scopeId: 'folder-a',
+    priority: SPATIAL_PRIORITY.NEAR,
+    run: () => createDeferred<string>().promise,
+  })
+  const cancelledCount = queue.cancelScope('folder-a', new Set(['sc:keep']))
+  assert.equal(cancelledCount, 1)
+  assert.equal((await pScopeDrop).status, 'cancelled')
+  assert.equal(queue.isQueued('sc:keep') || queue.isInFlight('sc:keep'), true)
+  queue.cancelScope('folder-a')
+  assert.equal((await pScopeKeep).status, 'cancelled')
+
+  gates.get('buf:10')!.resolve('10')
+  gates.get('buf:20')!.resolve('20')
+  gates.get('buf:50')!.resolve('50')
+  const [r1, r2, r3] = await Promise.all([p1, p2, p3])
+  assert.equal(r1.status, 'loaded')
+  assert.equal(r2.status, 'loaded')
+  assert.equal(r3.status, 'cancelled')
+})

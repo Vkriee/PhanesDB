@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { FavoriteFolderOption, UpdateStatus } from '../types'
 import FluentConfirmModal from './FluentConfirmModal.vue'
+import FolderContextMenu from './FolderContextMenu.vue'
+import FolderDeleteConfirmModal from './FolderDeleteConfirmModal.vue'
 import MoveFavoriteModal from './MoveFavoriteModal.vue'
 import SeriesActionDialogs from './SeriesActionDialogs.vue'
 
@@ -26,6 +28,8 @@ const emit = defineEmits<{
 
 <template>
   <SeriesActionDialogs />
+  <FolderContextMenu />
+  <FolderDeleteConfirmModal />
 
   <FluentConfirmModal
     :open="pendingTrashEmpty"

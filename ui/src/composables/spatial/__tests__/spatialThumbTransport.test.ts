@@ -241,3 +241,95 @@ test('shared thumb pool switches scopes 3 times, aborts old in-flight, preserves
   g1.resolve({ value: 'blob:late1', byteSize: 1 })
   g2.resolve({ value: 'blob:late2', byteSize: 1 })
 })
+
+function createMockThumbResponse(status: number, contentType: string): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(contentType ? { 'content-type': contentType } : undefined),
+    blob: async () =>
+      new Blob([new Uint8Array([1, 2, 3, 4])], {
+        type: contentType || 'application/octet-stream',
+      }),
+  } as unknown as Response
+}
+
+async function withMockedBrowserThumbEnv(
+  mockFetch: typeof fetch,
+  run: (getCreateCount: () => number) => Promise<void>,
+): Promise<void> {
+  const g = globalThis as Record<string, unknown>
+  const hadWindow = Object.prototype.hasOwnProperty.call(g, 'window')
+  const prevWindow = g.window
+  const hadDocument = Object.prototype.hasOwnProperty.call(g, 'document')
+  const prevDocument = g.document
+  const prevFetch = g.fetch
+  const prevCreateObjectUrl = URL.createObjectURL
+  let createCount = 0
+
+  g.window = {}
+  g.document = {}
+  g.fetch = mockFetch
+  URL.createObjectURL = () => {
+    createCount += 1
+    return `blob:mock-${createCount}`
+  }
+  try {
+    await run(() => createCount)
+  } finally {
+    if (hadWindow) g.window = prevWindow
+    else delete g.window
+    if (hadDocument) g.document = prevDocument
+    else delete g.document
+    g.fetch = prevFetch
+    URL.createObjectURL = prevCreateObjectUrl
+  }
+}
+
+test('fetchSpatialThumbWithSignal retries once with cache=reload when stale HTTP cache returns video/mp4', async () => {
+  const calls: Array<{ url: string; cache: RequestCache | undefined }> = []
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), cache: init?.cache })
+    if (calls.length === 1) {
+      return createMockThumbResponse(200, 'video/mp4')
+    }
+    assert.equal(init?.cache, 'reload')
+    return createMockThumbResponse(200, 'image/webp')
+  }) as typeof fetch
+
+  await withMockedBrowserThumbEnv(mockFetch, async (getCreateCount) => {
+    const res = await fetchSpatialThumbWithSignal(
+      '/api/thumb/2132644572241289625/0?h=420&source=twitter',
+      new AbortController().signal,
+      SPATIAL_PRIORITY.VIEWPORT,
+    )
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0].cache, undefined)
+    assert.equal(calls[1].cache, 'reload')
+    assert.equal(getCreateCount(), 1)
+    assert.equal(res.value, 'blob:mock-1')
+  })
+})
+
+test('fetchSpatialThumbWithSignal throws and never creates blob URL when response remains non-image', async () => {
+  let fetchCount = 0
+  const mockFetch = (async () => {
+    fetchCount += 1
+    return createMockThumbResponse(200, 'video/mp4')
+  }) as typeof fetch
+
+  await withMockedBrowserThumbEnv(mockFetch, async (getCreateCount) => {
+    await assert.rejects(
+      () =>
+        fetchSpatialThumbWithSignal(
+          '/api/thumb/2132644572241289625/0?h=420&source=twitter',
+          new AbortController().signal,
+          SPATIAL_PRIORITY.VIEWPORT,
+        ),
+      /non-image/,
+    )
+    assert.equal(fetchCount, 2)
+    assert.equal(getCreateCount(), 0)
+  })
+})
+

@@ -32,6 +32,11 @@ from .api_client import (
     inspect_douyin_cookies,
 )
 from .collects_sync import fetch_douyin_collects_via_cdp, parse_douyin_collects_page
+from .config import (
+    inspect_folder_config_link,
+    relink_folder_to_config,
+    unlink_folder_from_config,
+)
 from .parser import parse_self_profile
 from .online_actions import (
     DEFAULT_DOUYIN_PENDING_MOVE_PATH,
@@ -408,6 +413,52 @@ def resolve_folder_role(creator_detail: dict[str, Any], config: dict[str, Any]) 
     return {"is_likes_folder": is_likes}
 
 
+def link_folder_to_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """将现存抖音文件夹幂等加入创作者监控列表或重新开启收藏/收藏夹同步。"""
+    def _res(ok: bool, *, changed: bool = False, already: bool = False, patch: dict[str, Any] | None = None, summary: str = "", reason: str = "") -> dict[str, Any]:
+        out: dict[str, Any] = {"ok": ok, "changed": changed, "already_linked": already, "config_patch": patch or {}, "summary": summary}
+        if not ok:
+            out["reason"] = reason
+        return out
+
+    cfg = config if isinstance(config, dict) else {}
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    handle = str(creator_info.get("handle") or "").strip()
+    low = handle.lower()
+    label = str(creator_info.get("display_name") or handle).strip()
+
+    if low == "favorites":
+        if bool(crawler.get("crawl_uncategorized_favorites", True)):
+            return _res(True, already=True, summary="默认收藏已开启自动同步")
+        rl = relink_folder_to_config({"kind": "uncategorized_favorites", "disabled_uncategorized": True}, cfg)
+        ch = bool(rl.get("changed"))
+        return _res(True, changed=ch, already=not ch, patch=rl.get("config_patch"), summary="已开启默认收藏自动同步")
+
+    if low.startswith("favorites_"):
+        cid = handle[len("favorites_") :].strip()
+        if not cid:
+            return _res(False, reason="缺少有效的抖音收藏夹 ID，无法加入同步")
+        disabled = {str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()}
+        if cid not in disabled:
+            return _res(True, already=True, summary=f"收藏夹「{label or cid}」已在同步中")
+        rl = relink_folder_to_config({"kind": "collect", "collect_id": cid, "label": label}, cfg)
+        ch = bool(rl.get("changed"))
+        return _res(True, changed=ch, already=not ch, patch=rl.get("config_patch"), summary=f"已开启收藏夹「{label or cid}」同步")
+
+    sec_uid = extract_douyin_sec_user_id(str(creator_info.get("external_id") or "")) or extract_douyin_sec_user_id(handle)
+    if not sec_uid:
+        return _res(False, reason="缺少有效的抖音创作者 sec_user_id，无法加入监控列表")
+    keys = {k.lower() for k in (sec_uid, handle, str(creator_info.get("external_id") or "").strip()) if k}
+    for entry in (targets.get("creators") or []):
+        raw_e = str(entry or "").strip()
+        if raw_e.lower() in keys or (extract_douyin_sec_user_id(raw_e) or raw_e).lower() in keys:
+            return _res(True, already=True, summary=f"已在创作者监控列表 ({label})")
+    rl = relink_folder_to_config({"kind": "creator", "removed_entries": [sec_uid]}, cfg)
+    ch = bool(rl.get("changed"))
+    return _res(True, changed=ch, already=not ch, patch=rl.get("config_patch"), summary=f"已加入创作者监控列表 ({label})")
+
+
 async def sync_collects(
     config: dict[str, Any],
     plugin_dir: Path,
@@ -618,6 +669,8 @@ __all__ = [
     "format_cookie_status",
     "inspect_cookies",
     "inspect_crawl_readiness",
+    "inspect_folder_config_link",
+    "link_folder_to_config",
     "list_favorite_folders",
     "load_douyin_pending_moves",
     "load_douyin_pending_unfavorites",
@@ -625,6 +678,7 @@ __all__ = [
     "normalize_config",
     "normalize_douyin_target_list",
     "parse_douyin_collects_page",
+    "relink_folder_to_config",
     "resolve_douyin_target_input",
     "resolve_folder_role",
     "resolve_single_crawl_target",
@@ -632,5 +686,6 @@ __all__ = [
     "sync_collects",
     "unfavorite_douyin_work",
     "unfavorite_work",
+    "unlink_folder_from_config",
     "verify_cookies_online",
 ]

@@ -140,16 +140,18 @@ class _IngestMixin(_CreatorIngestMixin):
                     c_grp_name = str(item.get("creator_group_name") or "")
                     c_grp_type = str(item.get("creator_group_type") or "")
                     crow = conn.execute(
-                        "SELECT id, handle, folder_rel_path, display_name, group_type FROM creators WHERE source = ? AND handle = ?",
+                        "SELECT id, handle, folder_rel_path, display_name, group_type, trashed_at FROM creators WHERE source = ? AND handle = ?",
                         (source, creator_handle),
                     ).fetchone()
                     matched_by_folder = False
                     if crow is None and caps.match_favorites_by_folder and c_grp_type == "favorites" and folder_rel:
                         crow = conn.execute(
-                            "SELECT id, handle, folder_rel_path, display_name, group_type FROM creators WHERE source = ? AND folder_rel_path = ? ORDER BY id ASC LIMIT 1",
+                            "SELECT id, handle, folder_rel_path, display_name, group_type, trashed_at FROM creators WHERE source = ? AND folder_rel_path = ? ORDER BY id ASC LIMIT 1",
                             (source, folder_rel),
                         ).fetchone()
                         matched_by_folder = crow is not None
+                    if crow is not None and int(crow["trashed_at"] or 0) > 0:
+                        continue
                     effective_gt = (
                         c_grp_type or (str(crow["group_type"] or "") if crow is not None else "")
                     ).strip().lower()

@@ -8,6 +8,7 @@ import {
 } from '../../api/wallpaper'
 import type { WallpaperMediaKind, WallpaperPreferences } from '../../types'
 import { clampWallpaperDim, WALLPAPER_DIM_MAX } from '../../composables/spatial/topBarScrim'
+import { createLightAuroraRenderer, type LightAuroraRenderer } from '../../composables/spatial/lightAuroraRenderer'
 
 interface WebViewBridge {
   addEventListener?: (type: 'message', listener: (ev: { data?: unknown }) => void) => void
@@ -30,11 +31,16 @@ interface AuroraRibbon {
 }
 
 const RIBBON_SEGMENTS = 12
-const LIGHT_RIBBON_SEGMENTS = 18
 const SPRITE_SIZE = 128
 const SPRITE_HALF = SPRITE_SIZE / 2
 const STATIC_AURORA_TIME_MS = 18000
 const AURORA_COLOR_KEYS: readonly AuroraColorKey[] = ['canvas', 'primary', 'secondary', 'accent', 'accentLight', 'cool', 'ink']
+const AURORA_AMBIENT_GLOWS: readonly AuroraBlob[] = [
+  { cx: 0.22, cy: 0.26, rx: 0.86, ry: 0.72, dx: 0.08, dy: 0.06, sx: 0.00028, sy: 0.00023, rot: -0.18, rotSpeed: 0.00018, breathAmp: 0.08, breathSpeed: 0.00031, phase: 0.6, alpha: 0.14, color: 'primary' },
+  { cx: 0.78, cy: 0.30, rx: 0.84, ry: 0.70, dx: 0.08, dy: 0.07, sx: 0.00024, sy: 0.00030, rot: 0.22, rotSpeed: -0.00020, breathAmp: 0.09, breathSpeed: 0.00027, phase: 2.8, alpha: 0.13, color: 'secondary' },
+  { cx: 0.50, cy: 0.78, rx: 0.92, ry: 0.68, dx: 0.07, dy: 0.05, sx: 0.00021, sy: 0.00026, rot: -0.08, rotSpeed: 0.00016, breathAmp: 0.07, breathSpeed: 0.00029, phase: 4.9, alpha: 0.10, color: 'accent' },
+  { cx: 0.50, cy: 0.44, rx: 0.68, ry: 0.54, dx: 0.06, dy: 0.05, sx: 0.00032, sy: 0.00022, rot: 0.12, rotSpeed: -0.00019, breathAmp: 0.08, breathSpeed: 0.00035, phase: 1.5, alpha: 0.07, color: 'accentLight' },
+]
 const AURORA_BLOBS: readonly AuroraBlob[] = [
   { cx: 0.28, cy: 0.30, rx: 0.52, ry: 0.36, dx: 0.20, dy: 0.16, sx: 0.00062, sy: 0.00047, rot: -0.28, rotSpeed: 0.00038, breathAmp: 0.16, breathSpeed: 0.00056, phase: 0.0, alpha: 0.80, color: 'primary' },
   { cx: 0.72, cy: 0.34, rx: 0.50, ry: 0.38, dx: 0.19, dy: 0.18, sx: 0.00051, sy: 0.00068, rot: 0.34, rotSpeed: -0.00042, breathAmp: 0.18, breathSpeed: 0.00049, phase: 2.1, alpha: 0.76, color: 'secondary' },
@@ -47,23 +53,11 @@ const AURORA_RIBBONS: readonly AuroraRibbon[] = [
   { baseY: 0.58, tilt: 0.18, amp1: 0.12, amp2: 0.05, freq1: 3.9, freq2: 7.4, speed1: 0.00049, speed2: 0.00073, thickness: 0.15, breathAmp: 0.24, breathSpeed: 0.00055, phase: 2.5, alpha: 0.125, color: 'secondary' },
   { baseY: 0.46, tilt: -0.10, amp1: 0.085, amp2: 0.04, freq1: 5.1, freq2: 9.0, speed1: 0.00072, speed2: 0.00090, thickness: 0.08, breathAmp: 0.26, breathSpeed: 0.00080, phase: 4.7, alpha: 0.068, color: 'accentLight' },
 ]
-// 浅色模式专属：纯白画布上的通透粉彩水彩光斑与轻盈珍珠丝带
-const LIGHT_WATERCOLOR_BLOBS: readonly AuroraBlob[] = [
-  { cx: 0.20, cy: 0.22, rx: 0.50, ry: 0.44, dx: 0.14, dy: 0.11, sx: 0.00038, sy: 0.00031, rot: -0.22, rotSpeed: 0.00024, breathAmp: 0.12, breathSpeed: 0.00036, phase: 0.2, alpha: 0.62, color: 'primary' },
-  { cx: 0.80, cy: 0.24, rx: 0.48, ry: 0.42, dx: 0.15, dy: 0.12, sx: 0.00033, sy: 0.00041, rot: 0.28, rotSpeed: -0.00026, breathAmp: 0.14, breathSpeed: 0.00032, phase: 1.9, alpha: 0.56, color: 'secondary' },
-  { cx: 0.74, cy: 0.80, rx: 0.52, ry: 0.40, dx: 0.16, dy: 0.10, sx: 0.00029, sy: 0.00037, rot: -0.16, rotSpeed: 0.00022, breathAmp: 0.13, breathSpeed: 0.00039, phase: 3.6, alpha: 0.14, color: 'cool' },
-  { cx: 0.24, cy: 0.78, rx: 0.44, ry: 0.36, dx: 0.13, dy: 0.11, sx: 0.00044, sy: 0.00034, rot: 0.20, rotSpeed: -0.00030, breathAmp: 0.15, breathSpeed: 0.00043, phase: 0.9, alpha: 0.26, color: 'accentLight' },
-  { cx: 0.52, cy: 0.48, rx: 0.38, ry: 0.28, dx: 0.14, dy: 0.10, sx: 0.00049, sy: 0.00036, rot: -0.32, rotSpeed: 0.00028, breathAmp: 0.16, breathSpeed: 0.00047, phase: 4.8, alpha: 0.10, color: 'accent' },
-]
-const LIGHT_SILK_RIBBONS: readonly AuroraRibbon[] = [
-  { baseY: 0.34, tilt: -0.20, amp1: 0.085, amp2: 0.036, freq1: 4.2, freq2: 7.8, speed1: 0.00036, speed2: 0.00054, thickness: 0.085, breathAmp: 0.18, breathSpeed: 0.00040, phase: 0.5, alpha: 0.28, color: 'primary' },
-  { baseY: 0.64, tilt: 0.16, amp1: 0.095, amp2: 0.042, freq1: 3.7, freq2: 7.1, speed1: 0.00032, speed2: 0.00048, thickness: 0.095, breathAmp: 0.20, breathSpeed: 0.00035, phase: 2.6, alpha: 0.25, color: 'secondary' },
-  { baseY: 0.49, tilt: -0.08, amp1: 0.072, amp2: 0.032, freq1: 4.9, freq2: 8.6, speed1: 0.00045, speed2: 0.00060, thickness: 0.058, breathAmp: 0.22, breathSpeed: 0.00050, phase: 4.3, alpha: 0.085, color: 'cool' },
-]
 
 const props = withDefaults(defineProps<{ wallpaper: WallpaperPreferences; paused?: boolean; enableAnimations?: boolean; suppressScrim?: boolean }>(), { paused: false, enableAnimations: true, suppressScrim: false })
 const emit = defineEmits<{ (e: 'mediaError', detail: { path: string; kind: WallpaperMediaKind }): void; (e: 'mediaReady'): void }>()
 const canvasEl = ref<HTMLCanvasElement | null>(null)
+const lightCanvasEl = ref<HTMLCanvasElement | null>(null)
 const videoEl = ref<HTMLVideoElement | null>(null)
 const docHidden = ref(false)
 const hostHidden = ref(false)
@@ -74,6 +68,8 @@ let resizeObserver: ResizeObserver | null = null
 let mutationObserver: MutationObserver | null = null
 let webviewBridge: WebViewBridge | null = null
 let stopWallpaperReload: (() => void) | null = null
+let lightRenderer: LightAuroraRenderer | null = null
+let lightCoolToken = ''
 let palette: AuroraPalette = { bg: '', canvas: '', primary: '', secondary: '', accent: '', accentLight: '', cool: '', ink: '' }
 const glowSprites: Record<AuroraColorKey, HTMLCanvasElement | null> = {
   canvas: null,
@@ -84,7 +80,11 @@ const glowSprites: Record<AuroraColorKey, HTMLCanvasElement | null> = {
   cool: null,
   ink: null,
 }
-let isLightMode = false
+const readIsLightTheme = () =>
+  typeof document !== 'undefined'
+  && (document.documentElement.dataset.themeMode === 'light'
+    || document.documentElement.classList.contains('theme-light'))
+const isLightTheme = ref(readIsLightTheme())
 
 const clamp = (v: number, min: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min)
 const trimmedPath = computed(() => props.wallpaper.media_path.trim())
@@ -109,7 +109,7 @@ const mediaStyle = computed<CSSProperties>(() => {
   return blur > 0 ? { filter: `blur(${blur}px)`, transform: 'scale(1.04)' } : { filter: 'none', transform: 'none' }
 })
 const layerStyle = computed<CSSProperties>(() => ({
-  '--wp-dim-opacity': String(clampWallpaperDim(props.wallpaper.dim_opacity, WALLPAPER_DIM_MAX)),
+  '--wp-dim-opacity': String(isLightTheme.value ? 0 : clampWallpaperDim(props.wallpaper.dim_opacity, WALLPAPER_DIM_MAX)),
 }))
 
 function releaseSprite(key: AuroraColorKey) {
@@ -144,7 +144,7 @@ function buildGlowSprite(color: string): HTMLCanvasElement | null {
 
 function readPalette(): AuroraPalette {
   const root = document.documentElement
-  isLightMode = root.dataset.themeMode === 'light' || root.classList.contains('theme-light')
+  isLightTheme.value = readIsLightTheme()
   const cs = getComputedStyle(root)
   const get = (n: string) => cs.getPropertyValue(n).trim()
   const next: AuroraPalette = {
@@ -156,6 +156,15 @@ function readPalette(): AuroraPalette {
     accentLight: get('--pal-accent-light'),
     cool: get('--search-halo-3'),
     ink: get('--pal-ink'),
+  }
+  lightCoolToken = get('--spatial-aurora-cool')
+  if (lightRenderer) {
+    lightRenderer.setPalette({
+      canvas: next.canvas || next.bg,
+      primary: next.primary,
+      secondary: next.secondary,
+      cool: lightCoolToken || next.cool,
+    })
   }
   for (const key of AURORA_COLOR_KEYS) {
     const color = next[key]
@@ -169,7 +178,18 @@ function readPalette(): AuroraPalette {
   return next
 }
 
+function disposeLightRenderer() {
+  if (lightRenderer) { lightRenderer.dispose(); lightRenderer = null }
+}
+
 function resizeCanvas() {
+  if (isLightTheme.value) {
+    const el = lightCanvasEl.value
+    if (!el || !lightRenderer) return
+    const rect = el.getBoundingClientRect()
+    lightRenderer.resize(rect.width || window.innerWidth, rect.height || window.innerHeight)
+    return
+  }
   const canvas = canvasEl.value
   if (!canvas) return
   const rect = canvas.getBoundingClientRect()
@@ -198,79 +218,33 @@ function drawSoftEllipse(
   ctx.restore()
 }
 
-function renderLightWallpaperFrame(ctx: CanvasRenderingContext2D, w: number, h: number, timeMs: number) {
-  ctx.globalCompositeOperation = 'source-over'
-  for (const b of LIGHT_WATERCOLOR_BLOBS) {
-    const sprite = glowSprites[b.color]
-    if (!sprite) continue
-    const x = (b.cx + Math.sin(timeMs * b.sx + b.phase) * b.dx) * w
-    const y = (b.cy + Math.cos(timeMs * b.sy + b.phase * 1.2) * b.dy) * h
-    const breath = 1 + Math.sin(timeMs * b.breathSpeed + b.phase * 0.8) * b.breathAmp
-    const rx = b.rx * w * breath
-    const ry = b.ry * h * (1 + (1 - breath) * 0.55)
-    const angle = b.rot + Math.sin(timeMs * b.rotSpeed + b.phase) * 0.22
-    drawSoftEllipse(ctx, sprite, x, y, rx, ry, angle, b.alpha * 0.48)
-    drawSoftEllipse(ctx, sprite, x, y, rx * 0.62, ry * 0.62, angle * 0.55, b.alpha * 0.30)
-  }
-
-  // 轻盈珍珠丝带：沿正弦波绘制极细柔彩羽化光带与微亮白芯高光
-  const ribbonLen = w * 0.125
-  const pearlSprite = glowSprites.canvas
-  const stepU = 1 / (LIGHT_RIBBON_SEGMENTS - 1)
-  for (const r of LIGHT_SILK_RIBBONS) {
-    const sprite = glowSprites[r.color]
-    if (!sprite) continue
-    const baseThick = h * r.thickness * (1 + Math.sin(timeMs * r.breathSpeed + r.phase) * r.breathAmp)
-    for (let i = 0; i < LIGHT_RIBBON_SEGMENTS; i++) {
-      const u = i * stepU
-      const edgeFade = Math.sin(u * Math.PI)
-      if (edgeFade <= 0.04) continue
-      const sx = -0.06 + u * 1.12
-      const tiltOffset = (u - 0.5) * r.tilt
-      const wave1 = Math.sin(u * r.freq1 + timeMs * r.speed1 + r.phase) * r.amp1
-      const wave2 = Math.sin(u * r.freq2 - timeMs * r.speed2 + r.phase * 1.6) * r.amp2
-      const sy = r.baseY + tiltOffset + wave1 + wave2
-      const dWave = (
-        r.tilt
-        + Math.cos(u * r.freq1 + timeMs * r.speed1 + r.phase) * r.amp1 * r.freq1
-        + Math.cos(u * r.freq2 - timeMs * r.speed2 + r.phase * 1.6) * r.amp2 * r.freq2
-      ) * (h / Math.max(1, w * 1.12))
-      const angle = Math.atan(dWave)
-      const thick = baseThick * (0.5 + edgeFade * 0.65)
-      const alpha = r.alpha * (0.38 + edgeFade * 0.62)
-      const cx = sx * w
-      const cy = sy * h
-      drawSoftEllipse(ctx, sprite, cx, cy, ribbonLen, thick, angle, alpha)
-      if (pearlSprite) {
-        drawSoftEllipse(ctx, pearlSprite, cx - Math.sin(angle) * thick * 0.34, cy - Math.cos(angle) * thick * 0.34, ribbonLen * 0.9, thick * 0.52, angle, edgeFade * 0.22)
-      }
-    }
-  }
-  ctx.globalCompositeOperation = 'source-over'
-  ctx.globalAlpha = 1
-}
-
 function renderAuroraFrame(timeMs: number) {
+  if (isLightTheme.value) {
+    lightRenderer?.render(timeMs)
+    return
+  }
   const canvas = canvasEl.value
   const ctx = canvas?.getContext('2d')
   if (!canvas || !ctx || canvas.width <= 0 || canvas.height <= 0) return
   const { width: w, height: h } = canvas
   ctx.clearRect(0, 0, w, h)
-  const bgFill = isLightMode ? (palette.canvas || palette.bg) : palette.bg
-  if (bgFill) {
+  if (palette.bg) {
     ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
-    ctx.fillStyle = bgFill
+    ctx.fillStyle = palette.bg
     ctx.fillRect(0, 0, w, h)
   }
 
-  if (isLightMode) {
-    renderLightWallpaperFrame(ctx, w, h, timeMs)
-    return
-  }
-
-  // 主副大气光团：深色用 screen 发光叠加
+  // 深色广域环境光基底微弱辉光 + 主副大气光团：screen 发光叠加抬升暗部层次
   ctx.globalCompositeOperation = 'screen'
+  for (const g of AURORA_AMBIENT_GLOWS) {
+    const sprite = glowSprites[g.color]
+    if (!sprite) continue
+    const x = (g.cx + Math.sin(timeMs * g.sx + g.phase) * g.dx) * w
+    const y = (g.cy + Math.cos(timeMs * g.sy + g.phase * 1.1) * g.dy) * h
+    const breath = 1 + Math.sin(timeMs * g.breathSpeed + g.phase * 0.6) * g.breathAmp
+    drawSoftEllipse(ctx, sprite, x, y, g.rx * w * breath, g.ry * h * (1 + (1 - breath) * 0.5), g.rot + Math.sin(timeMs * g.rotSpeed + g.phase) * 0.16, g.alpha)
+  }
   for (const b of AURORA_BLOBS) {
     const sprite = glowSprites[b.color]
     if (!sprite) continue
@@ -391,7 +365,19 @@ watch(() => [showAurora.value, shouldAnimateAurora.value], syncAuroraLifecycle)
 watch(canvasEl, (el, prev) => {
   if (resizeObserver && prev) resizeObserver.unobserve(prev)
   if (resizeObserver && el) resizeObserver.observe(el)
-  if (el) { palette = readPalette(); syncAuroraLifecycle() } else stopAuroraLoop()
+  if (el) { palette = readPalette(); syncAuroraLifecycle() } else if (!lightCanvasEl.value) stopAuroraLoop()
+})
+watch(lightCanvasEl, (el, prev) => {
+  if (resizeObserver && prev) resizeObserver.unobserve(prev)
+  disposeLightRenderer()
+  if (resizeObserver && el) resizeObserver.observe(el)
+  if (el) {
+    lightRenderer = createLightAuroraRenderer(el)
+    palette = readPalette()
+    syncAuroraLifecycle()
+  } else if (!canvasEl.value) {
+    stopAuroraLoop()
+  }
 })
 watch(videoEl, (el, prev) => { if (prev && prev !== el) releaseVideo(prev); if (el) syncVideoPlayback() })
 watch(() => [props.wallpaper.muted, props.wallpaper.playback_rate, effectivePaused.value, showMedia.value, props.wallpaper.media_kind], syncVideoPlayback)
@@ -411,6 +397,11 @@ onMounted(() => {
       if (showAurora.value) { resizeCanvas(); renderAuroraFrame(getStaticDrawTime()) }
     })
     if (canvasEl.value) resizeObserver.observe(canvasEl.value)
+    if (lightCanvasEl.value) resizeObserver.observe(lightCanvasEl.value)
+  }
+  if (lightCanvasEl.value) {
+    lightRenderer = createLightAuroraRenderer(lightCanvasEl.value)
+    palette = readPalette()
   }
   if (typeof MutationObserver !== 'undefined') {
     mutationObserver = new MutationObserver(handleThemeMutation)
@@ -422,6 +413,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopAuroraLoop()
+  disposeLightRenderer()
   clearGlowSprites()
   resizeObserver?.disconnect(); resizeObserver = null
   mutationObserver?.disconnect(); mutationObserver = null
@@ -439,7 +431,8 @@ onBeforeUnmount(() => {
     :style="layerStyle"
     aria-hidden="true"
   >
-    <canvas v-if="showAurora" ref="canvasEl" class="wp-canvas" />
+    <canvas v-if="showAurora && !isLightTheme" ref="canvasEl" class="wp-canvas" />
+    <canvas v-if="showAurora && isLightTheme" ref="lightCanvasEl" class="wp-canvas" />
     <video
       v-if="showMedia && wallpaper.media_kind === 'video'"
       ref="videoEl"
@@ -466,7 +459,8 @@ onBeforeUnmount(() => {
       @load="handleMediaReady"
       @error="handleMediaError"
     />
-    <div v-if="showMedia || showAurora" class="wp-dim-scrim" />
+    <div v-if="(showMedia || showAurora) && !isLightTheme" class="wp-dim-scrim" />
+    <div v-if="showAurora && !isLightTheme" class="wp-aurora-bloom" :class="{ 'is-animated': shouldAnimateAurora }" />
     <div v-if="showMedia || showAurora" class="wp-vignette" />
   </div>
 </template>
@@ -484,6 +478,7 @@ onBeforeUnmount(() => {
 .wp-canvas,
 .wp-media,
 .wp-dim-scrim,
+.wp-aurora-bloom,
 .wp-vignette {
   position: absolute;
   inset: 0;
@@ -510,6 +505,26 @@ onBeforeUnmount(() => {
   transition: opacity 0.18s ease;
 }
 
+.theme-light .wp-dim-scrim {
+  display: none;
+}
+
+.wp-aurora-bloom {
+  background:
+    radial-gradient(ellipse 68% 58% at 24% 26%, color-mix(in srgb, var(--spatial-aurora-primary) 11%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 66% 56% at 78% 30%, color-mix(in srgb, var(--spatial-aurora-secondary) 10%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 74% 54% at 50% 78%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 74%),
+    radial-gradient(ellipse 52% 44% at 52% 46%, color-mix(in srgb, var(--pal-accent-light) 6%, transparent) 0%, transparent 68%);
+  mix-blend-mode: screen;
+  opacity: 0.9;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.wp-aurora-bloom.is-animated { animation: wp-aurora-bloom-breathe 22s ease-in-out infinite; will-change: transform; }
+@keyframes wp-aurora-bloom-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+.theme-light .wp-aurora-bloom { display: none; }
+
 .wp-vignette {
   background: radial-gradient(ellipse at 50% 48%, transparent 54%, var(--wallpaper-vignette) 100%);
   opacity: 0.65;
@@ -522,15 +537,23 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 
+.spatial-wallpaper-layer.is-scrim-suppressed .wp-aurora-bloom {
+  opacity: 0.32;
+}
+
 .spatial-wallpaper-layer.is-no-motion .wp-dim-scrim,
+.spatial-wallpaper-layer.is-no-motion .wp-aurora-bloom,
 .spatial-wallpaper-layer.is-no-motion .wp-vignette {
   transition: none;
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wp-dim-scrim,
+  .wp-aurora-bloom,
   .wp-vignette {
     transition: none;
+    animation: none;
   }
 }
 </style>

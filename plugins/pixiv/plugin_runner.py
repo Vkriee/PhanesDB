@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
 from typing import Any
 
@@ -18,7 +19,7 @@ for p in (PROJECT_ROOT, PLUGIN_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from plugins.pixiv.core_hooks import inspect_pixiv_cookies
+from plugins.pixiv.core_hooks import inspect_pixiv_cookies, normalize_pixiv_uid_list
 from core.creeper import Downloader, Engine, logger, settings as creeper_settings
 from core.plugin_sdk import (
     SlidingThroughputMeter,
@@ -29,6 +30,7 @@ from core.plugin_sdk import (
     resolve_plugin_library_path,
     start_stdin_control_loop,
 )
+from plugins.pixiv.dedup import DEFAULT_DEDUP_CACHE_PATH
 from plugins.pixiv.spider import (
     PixivBookmarksSpider,
     PixivDedupIndex,
@@ -38,8 +40,60 @@ from plugins.pixiv.spider import (
 )
 
 
+DEFAULT_CONFIG_PATH = os.path.join(PLUGIN_DIR, "config.json")
+
+
 def _load_cfg() -> dict[str, Any]:
     return load_plugin_config(PLUGIN_DIR)
+
+
+def _persist_following_uids_to_config(
+    new_uids: list[str],
+    *,
+    config_path: str | None = None,
+) -> int:
+    """将运行期新发现的关注画师 UID 幂等、原子回写到 config.json，绝不覆盖其它配置字段。"""
+    normalized_new = normalize_pixiv_uid_list(new_uids)
+    if not normalized_new:
+        return 0
+    path = config_path or DEFAULT_CONFIG_PATH
+    raw_cfg: dict[str, Any] = {}
+    if os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if not isinstance(loaded, dict):
+                logger.warning("PixivPlugin", "following", "config.json 根节点非对象，已跳过关注列表回写")
+                return 0
+            raw_cfg = loaded
+        except Exception as exc:
+            logger.warning("PixivPlugin", "following", f"读取 config.json 失败，已跳过关注列表回写: {exc}")
+            return 0
+
+    targets = raw_cfg.get("targets")
+    if not isinstance(targets, dict):
+        targets = {}
+        raw_cfg["targets"] = targets
+
+    existing = normalize_pixiv_uid_list(targets.get("artist_uids") or [])
+    existing_set = set(existing)
+    added = 0
+    for uid in normalized_new:
+        if uid not in existing_set:
+            existing_set.add(uid)
+            existing.append(uid)
+            added += 1
+    if added == 0:
+        return 0
+
+    targets["artist_uids"] = existing
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(raw_cfg, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp_path, path)
+    return added
 
 
 def parse_args() -> argparse.Namespace:
@@ -138,11 +192,8 @@ async def _run_round(args: argparse.Namespace, effective_mode: str, round_num: i
 
     library_path = resolve_plugin_library_path(PLUGIN_DIR, cfg)
     os.makedirs(library_path, exist_ok=True)
-    dedup = PixivDedupIndex()
-    await asyncio.to_thread(
-        dedup.load,
-        library_path,
-    )
+    dedup = PixivDedupIndex(cache_path=DEFAULT_DEDUP_CACHE_PATH)
+    top_dirs = await asyncio.to_thread(dedup.load_top_level, library_path)
 
     crawl_mode = "traverse" if effective_mode == "traverse" else "update"
     proxy_val = (cfg.get("downloader") or {}).get("proxy")
@@ -158,7 +209,31 @@ async def _run_round(args: argparse.Namespace, effective_mode: str, round_num: i
 
     spiders: list[Any] = []
     engine_started = False
+    dedup_cancel = threading.Event()
+    dedup_bg_task: asyncio.Task[Any] | None = None
     try:
+        if args.single_creator:
+            raw_sc = str(args.single_creator).strip()
+            if raw_sc.isdigit():
+                await asyncio.to_thread(dedup.load_creator_by_uid, library_path, raw_sc)
+            logger.info("PixivDedup", "single", f"single-creator 模式跳过全库跨目录去重扫描 ({raw_sc})")
+        else:
+            async def _run_bg_dedup() -> None:
+                try:
+                    await asyncio.to_thread(
+                        dedup.load_background,
+                        library_path,
+                        top_dirs=top_dirs,
+                        cache_path=DEFAULT_DEDUP_CACHE_PATH,
+                        cancel_event=dedup_cancel,
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("PixivDedup", "bg", f"后台构建 PID 去重索引异常: {exc}")
+
+            dedup_bg_task = asyncio.create_task(_run_bg_dedup())
+
         if args.single_creator:
             spiders.extend(
                 build_single_creator_spiders(
@@ -210,15 +285,27 @@ async def _run_round(args: argparse.Namespace, effective_mode: str, round_num: i
                         api_delay=api_delay,
                     )
                     added_following = 0
+                    new_following_uids: list[str] = []
                     for fuid in following_uids:
                         if fuid and fuid != my_uid and fuid not in seen_artist_uids:
                             seen_artist_uids.add(fuid)
                             artist_uids.append(fuid)
+                            new_following_uids.append(fuid)
                             added_following += 1
+                    persisted_count = 0
+                    if new_following_uids:
+                        try:
+                            persisted_count = await asyncio.to_thread(
+                                _persist_following_uids_to_config,
+                                new_following_uids,
+                            )
+                        except Exception as exc:
+                            logger.warning("PixivPlugin", "following", f"关注画师增量回写配置失败: {exc}")
                     logger.info(
                         "PixivPlugin",
                         "following",
-                        f"关注列表解析完成：共 {len(following_uids)} 位，去重后新增 {added_following} 位画师",
+                        f"关注列表解析完成：共 {len(following_uids)} 位，去重后新增 {added_following} 位画师"
+                        + (f"（已回写配置 {persisted_count} 位）" if persisted_count > 0 else ""),
                     )
                 else:
                     logger.warning("PixivPlugin", "following", "已开启「抓取关注列表」，但未能从 Cookies 解析出账号 UID，已跳过")
@@ -285,6 +372,14 @@ async def _run_round(args: argparse.Namespace, effective_mode: str, round_num: i
         agg["speed_mb_s"] = throughput.sample(agg["bytes"], now=now_end)
         return agg
     finally:
+        if dedup_bg_task is not None:
+            dedup_cancel.set()
+            if not dedup_bg_task.done():
+                dedup_bg_task.cancel()
+            try:
+                await dedup_bg_task
+            except (asyncio.CancelledError, Exception):
+                pass
         if not engine_started and not getattr(downloader, "is_closed", False):
             try:
                 await downloader.aclose()

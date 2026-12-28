@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 from .cover_prober import _CoverProberMixin
+from .helpers import normalize_gallery_sort_by
 from .rating_filter import rating_filter_exists_clause, rating_filter_join_and_where
 
 
@@ -133,7 +134,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
                 "video_count": int(net_row["video_count"] or 0),
                 "total_bytes": int(net_row["total_bytes"] or 0),
                 "favorite_count": self.get_favorite_works_count(source=source_key),
-                "trash_count": self.count_trash_items(source=source_key),
+                "trash_count": self.count_trash_items(source=source_key) + self._count_trash_folders_safe(source_key),
                 "tag_count": int(tag_cnt or 0),
                 "db_path": self.db_path,
                 "db_size_bytes": db_size,
@@ -155,7 +156,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
                     COALESCE(SUM(video_count), 0) AS video_count,
                     COALESCE(SUM(total_bytes), 0) AS total_bytes
                 FROM creators
-                WHERE source = ? AND (work_count > 0 OR folder_rel_path != '')
+                WHERE source = ? AND trashed_at = 0 AND (work_count > 0 OR folder_rel_path != '')
                 """,
                 (source_key,),
             ).fetchone()
@@ -163,7 +164,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
                 """
                 SELECT 1
                 FROM works
-                WHERE source = ?
+                WHERE source = ? AND trashed_at = 0
                 GROUP BY source, work_id
                 HAVING COUNT(*) > 1
                 LIMIT 1
@@ -181,13 +182,14 @@ class _GalleryQueryMixin(_CoverProberMixin):
                     COALESCE(SUM(video_count), 0) AS video_count,
                     COALESCE(SUM(total_bytes), 0) AS total_bytes
                 FROM creators
-                WHERE work_count > 0 OR folder_rel_path != ''
+                WHERE trashed_at = 0 AND (work_count > 0 OR folder_rel_path != '')
                 """
             ).fetchone()
             has_dup = conn.execute(
                 """
                 SELECT 1
                 FROM works
+                WHERE trashed_at = 0
                 GROUP BY source, work_id
                 HAVING COUNT(*) > 1
                 LIMIT 1
@@ -271,7 +273,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
             "video_count": video_count,
             "total_bytes": total_bytes,
             "favorite_count": self.get_favorite_works_count(source=source_key),
-            "trash_count": self.count_trash_items(source=source_key),
+            "trash_count": self.count_trash_items(source=source_key) + self._count_trash_folders_safe(source_key),
             "tag_count": int(tag_cnt or 0),
             "db_path": self.db_path,
             "db_size_bytes": db_size,
@@ -281,6 +283,10 @@ class _GalleryQueryMixin(_CoverProberMixin):
             if self._summary_cache_epoch == epoch:
                 self._summary_cache[source_key] = dict(result)
         return result
+
+    def _count_trash_folders_safe(self, source: str | None = None) -> int:
+        from .trash_folder_ops import count_trash_folders
+        return count_trash_folders(self, source=source)
 
     def list_creators_tree(self) -> dict[str, list[dict[str, Any]]]:
         """按来源站点分组返回所有画师/收藏夹目录，用于左侧『所有画师』两级下拉树。"""
@@ -316,6 +322,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
                        c.group_name, c.group_type, c.favcat, c.favcat_name, c.updated_at
                 FROM creators c
                 JOIN rf_stats ts ON ts.creator_id = c.id
+                WHERE c.trashed_at = 0
                 ORDER BY {order_clause}
                 """
             ).fetchall()
@@ -332,7 +339,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
                        folder_rel_path,
                        group_name, group_type, favcat, favcat_name, updated_at
                 FROM creators
-                WHERE work_count > 0 OR folder_rel_path != ''
+                WHERE trashed_at = 0 AND (work_count > 0 OR folder_rel_path != '')
                 ORDER BY {order_clause}
                 """
             ).fetchall()
@@ -346,7 +353,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
 
     def get_creator_detail(self, creator_id: int) -> dict[str, Any] | None:
         conn = self._get_conn()
-        r = conn.execute("SELECT * FROM creators WHERE id = ?", (creator_id,)).fetchone()
+        r = conn.execute("SELECT * FROM creators WHERE id = ? AND trashed_at = 0", (creator_id,)).fetchone()
         if r is None:
             return None
         d = dict(r)
@@ -413,6 +420,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
         source: str | None = None,
         fetch_previews: bool = True,
         preview_limit: int = 4,
+        creator_ids: list[int] | None = None,
     ) -> dict[str, Any]:
         """
         图库查询：返回分页创作者/文件夹列表，并按 preview_limit（1..12，默认 4）批量挂载最新预览作品。
@@ -420,14 +428,21 @@ class _GalleryQueryMixin(_CoverProberMixin):
         safe_offset = max(0, int(offset))
         safe_limit = max(1, min(10000, int(limit)))
         safe_preview_limit = max(1, min(12, int(preview_limit or 4)))
+        sort_by = normalize_gallery_sort_by(sort_by)
         conn = self._get_conn()
         allowed = getattr(self, "_allowed_ratings", None)
         filtered = allowed is not None
-        where_clauses = [] if filtered else ["(c.work_count > 0 OR c.folder_rel_path != '')"]
+        where_clauses = ["c.trashed_at = 0"] if filtered else ["c.trashed_at = 0", "(c.work_count > 0 OR c.folder_rel_path != '')"]
         params: list[Any] = []
         if source:
             where_clauses.append("c.source = ?")
             params.append(source)
+        if creator_ids is not None:
+            ids = list(dict.fromkeys(int(x) for x in creator_ids if int(x) > 0))
+            if not ids:
+                return {"total": 0, "offset": safe_offset, "limit": safe_limit, "items": []}
+            where_clauses.append(f"c.id IN ({','.join('?' * len(ids))})")
+            params.extend(ids)
         q = (search or "").strip()
         if q:
             like_q = f"%{q.lstrip('@')}%"
@@ -450,7 +465,8 @@ class _GalleryQueryMixin(_CoverProberMixin):
                        COALESCE(SUM(CASE WHEN mf.media_type = 'video' THEN 1 ELSE 0 END), 0) AS video_count,
                        COALESCE(SUM(mf.file_size), 0) AS total_bytes,
                        COALESCE(MAX(w.published_at), 0) AS latest_published_at,
-                       MAX(COALESCE(MAX(w.published_at), 0), COALESCE(MAX(w.crawled_at), 0)) AS latest_updated_at
+                       COALESCE(MAX(w.crawled_at), 0) AS latest_crawled_at,
+                       COALESCE(MAX(w.crawled_at), 0) AS latest_updated_at
                 FROM works w
                 {rf_join}
                 LEFT JOIN media_files mf ON mf.work_id = w.id
@@ -459,8 +475,9 @@ class _GalleryQueryMixin(_CoverProberMixin):
             )
             """
             order_sql = {
+                "published_desc": "ts.latest_published_at DESC, ts.work_count DESC, c.display_name COLLATE NOCASE ASC",
+                "crawled_desc": "ts.latest_crawled_at DESC, ts.work_count DESC, c.display_name COLLATE NOCASE ASC",
                 "works_desc": "ts.work_count DESC, c.display_name COLLATE NOCASE ASC",
-                "updated_desc": "ts.latest_updated_at DESC, ts.work_count DESC, c.display_name COLLATE NOCASE ASC",
                 "name_asc": "c.display_name COLLATE NOCASE ASC",
             }.get(sort_by, "ts.work_count DESC, c.display_name COLLATE NOCASE ASC")
             total = conn.execute(
@@ -476,7 +493,8 @@ class _GalleryQueryMixin(_CoverProberMixin):
                        ts.photo_count AS _rf_photo_count,
                        ts.video_count AS _rf_video_count,
                        ts.total_bytes AS _rf_total_bytes,
-                       ts.latest_published_at AS latest_published_at,
+                       ts.latest_published_at AS _rf_latest_published_at,
+                       ts.latest_crawled_at AS _rf_latest_crawled_at,
                        ts.latest_updated_at AS latest_updated_at
                 FROM creators c
                 JOIN rf_stats ts ON ts.creator_id = c.id
@@ -488,26 +506,16 @@ class _GalleryQueryMixin(_CoverProberMixin):
             ).fetchall()
         else:
             order_sql = {
+                "published_desc": "c.latest_published_at DESC, c.work_count DESC, c.display_name COLLATE NOCASE ASC",
+                "crawled_desc": "c.latest_crawled_at DESC, c.work_count DESC, c.display_name COLLATE NOCASE ASC",
                 "works_desc": "c.work_count DESC, c.display_name COLLATE NOCASE ASC",
-                "updated_desc": "latest_updated_at DESC, c.work_count DESC, c.display_name COLLATE NOCASE ASC",
                 "name_asc": "c.display_name COLLATE NOCASE ASC",
             }.get(sort_by, "c.work_count DESC, c.display_name COLLATE NOCASE ASC")
 
             total = conn.execute(f"SELECT COUNT(*) AS cnt FROM creators c WHERE {where_sql}", params).fetchone()["cnt"]
 
             c_rows = conn.execute(
-                f"""
-                SELECT c.*,
-                       COALESCE((SELECT MAX(w.published_at) FROM works w WHERE w.creator_id = c.id AND w.trashed_at = 0), 0) AS latest_published_at,
-                       MAX(
-                           COALESCE((SELECT MAX(w.published_at) FROM works w WHERE w.creator_id = c.id AND w.trashed_at = 0), 0),
-                           COALESCE((SELECT MAX(w.crawled_at) FROM works w WHERE w.creator_id = c.id AND w.trashed_at = 0), 0)
-                       ) AS latest_updated_at
-                FROM creators c
-                WHERE {where_sql}
-                ORDER BY {order_sql}
-                LIMIT ? OFFSET ?
-                """,
+                f"SELECT c.*, c.latest_crawled_at AS latest_updated_at FROM creators c WHERE {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?",
                 [*params, safe_limit, safe_offset],
             ).fetchall()
 
@@ -521,6 +529,8 @@ class _GalleryQueryMixin(_CoverProberMixin):
                 cd["photo_count"] = int(cd.pop("_rf_photo_count", 0) or 0)
                 cd["video_count"] = int(cd.pop("_rf_video_count", 0) or 0)
                 cd["total_bytes"] = int(cd.pop("_rf_total_bytes", 0) or 0)
+                cd["latest_published_at"] = int(cd.pop("_rf_latest_published_at", 0) or 0)
+                cd["latest_crawled_at"] = int(cd.pop("_rf_latest_crawled_at", 0) or 0)
             cd["library_root"] = cur_root
             try:
                 cd["external_urls"] = json.loads(cd.get("external_urls_json") or "[]")
@@ -569,7 +579,8 @@ class _GalleryQueryMixin(_CoverProberMixin):
                        COALESCE(SUM(CASE WHEN mf.media_type = 'video' THEN 1 ELSE 0 END), 0) AS video_count,
                        COALESCE(SUM(mf.file_size), 0) AS total_bytes,
                        COALESCE(MAX(w.published_at), 0) AS latest_published_at,
-                       MAX(COALESCE(MAX(w.published_at), 0), COALESCE(MAX(w.crawled_at), 0)) AS latest_updated_at
+                       COALESCE(MAX(w.crawled_at), 0) AS latest_crawled_at,
+                       COALESCE(MAX(w.crawled_at), 0) AS latest_updated_at
                 FROM works w
                 {rf_join}
                 LEFT JOIN media_files mf ON mf.work_id = w.id
@@ -585,29 +596,22 @@ class _GalleryQueryMixin(_CoverProberMixin):
                    ts.photo_count AS _rf_photo_count,
                    ts.video_count AS _rf_video_count,
                    ts.total_bytes AS _rf_total_bytes,
-                   ts.latest_published_at AS latest_published_at,
+                   ts.latest_published_at AS _rf_latest_published_at,
+                   ts.latest_crawled_at AS _rf_latest_crawled_at,
                    ts.latest_updated_at AS latest_updated_at
             FROM creators c
             JOIN rf_stats ts ON ts.creator_id = c.id
             """
             head_params: list[Any] = [src]
         else:
-            select_head = """
-            SELECT c.*,
-                   COALESCE((SELECT MAX(w.published_at) FROM works w WHERE w.creator_id = c.id AND w.trashed_at = 0), 0) AS latest_published_at,
-                   MAX(
-                       COALESCE((SELECT MAX(w.published_at) FROM works w WHERE w.creator_id = c.id AND w.trashed_at = 0), 0),
-                       COALESCE((SELECT MAX(w.crawled_at) FROM works w WHERE w.creator_id = c.id AND w.trashed_at = 0), 0)
-                   ) AS latest_updated_at
-            FROM creators c
-            """
+            select_head = "SELECT c.*, c.latest_crawled_at AS latest_updated_at FROM creators c"
             head_params = []
 
         if caps.gallery_order_by_favcat and not handles:
             c_rows = conn.execute(
                 f"""
                 {select_head}
-                WHERE c.source = ? AND c.favcat >= 0
+                WHERE c.source = ? AND c.trashed_at = 0 AND c.favcat >= 0
                 ORDER BY c.favcat ASC
                 """,
                 [*head_params, src],
@@ -616,7 +620,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
             c_rows = conn.execute(
                 f"""
                 {select_head}
-                WHERE c.source = ?
+                WHERE c.source = ? AND c.trashed_at = 0
                   AND (
                       c.group_type = 'favorites'
                       OR LOWER(c.handle) = 'favorites'
@@ -638,7 +642,7 @@ class _GalleryQueryMixin(_CoverProberMixin):
             c_rows = conn.execute(
                 f"""
                 {select_head}
-                WHERE c.source = ?
+                WHERE c.source = ? AND c.trashed_at = 0
                   AND (
                       LOWER(c.handle) IN (SELECT value FROM json_each(?))
                       OR (c.external_id != '' AND c.external_id IN (SELECT value FROM json_each(?)))
@@ -657,6 +661,8 @@ class _GalleryQueryMixin(_CoverProberMixin):
                 cd["photo_count"] = int(cd.pop("_rf_photo_count", 0) or 0)
                 cd["video_count"] = int(cd.pop("_rf_video_count", 0) or 0)
                 cd["total_bytes"] = int(cd.pop("_rf_total_bytes", 0) or 0)
+                cd["latest_published_at"] = int(cd.pop("_rf_latest_published_at", 0) or 0)
+                cd["latest_crawled_at"] = int(cd.pop("_rf_latest_crawled_at", 0) or 0)
             cd["library_root"] = cur_root
             try:
                 cd["external_urls"] = json.loads(cd.get("external_urls_json") or "[]")

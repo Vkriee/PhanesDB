@@ -10,7 +10,7 @@ import {
 import type { FolderExpandRect } from '../../composables/spatial/folderExpandTransition'
 import { DOCKED_RAIL_STAGE_PAD_LEFT, normalizeMindMapPanelHeight, resolveLibraryScrimState } from '../../composables/spatial/mindMapTreeCore'
 import { CLUSTER_FOLDER_PICKER_SOURCE, DEFAULT_FOLDER_PICKER_SOURCE } from '../../composables/spatial/spatialStageState'
-import { DEFAULT_WALLPAPER_DIM, WALLPAPER_DIM_MAX, computeTopBarScrim } from '../../composables/spatial/topBarScrim'
+import { DEFAULT_WALLPAPER_DIM } from '../../composables/spatial/topBarScrim'
 import { resetFolderClusterGallerySession } from '../../composables/spatial/useFolderClusterGallery'
 import { useSpatialStageState } from '../../composables/spatial/useSpatialStageState'
 import { SPATIAL_RAIL_UPDATE_KEY } from '../../composables/spatial/spatialDensity'
@@ -49,12 +49,12 @@ const props = withDefaults(
     currentStreamSortBy: string; currentStreamMediaType: 'all' | 'image' | 'video'
     streamScrollKey?: string; scrollPositions: Record<string, number>; favoriteSync?: FavoriteSyncEvent | null
     wallpaperPaused?: boolean; wallpaperPopoverOpen?: boolean
-    trashOpen?: boolean; settingsOpen?: boolean; overlayOpen?: boolean
+    trashOpen?: boolean; settingsOpen?: boolean; overlayOpen?: boolean; anyHunterRunning?: boolean
   }>(),
   {
     updateStatus: null, canGoForward: false, activeWorkChapterKey: null, activeWorkSeriesId: null, detailContext: null,
     aiPendingQuery: '', aiError: '', aiMeta: null, streamScrollKey: '', favoriteSync: null, activeSearchTab: 'works',
-    wallpaperPaused: false, wallpaperPopoverOpen: false, trashOpen: false, settingsOpen: false, overlayOpen: false,
+    wallpaperPaused: false, wallpaperPopoverOpen: false, trashOpen: false, settingsOpen: false, overlayOpen: false, anyHunterRunning: false,
   },
 )
 
@@ -71,6 +71,7 @@ const emit = defineEmits<{
   (e: 'openModelSettings'): void
   (e: 'updateNlSearchConfig', patch: { model?: string; reasoning_effort?: string }): void
   (e: 'applyUpdate'): void
+  (e: 'selectRunningPlugin', pluginId: string): void
   (e: 'update:searchInput', val: string): void
   (e: 'submitSearch', val: string, mediaType?: 'all' | 'image' | 'video', source?: string): void
   (e: 'searchAuthor', handle: string, displayLabel: string, source?: string): void
@@ -108,13 +109,9 @@ const emit = defineEmits<{
 
 const sourceFilter = ref('')
 const dockWrapRef = ref<HTMLElement | null>(null)
-const dockSafeBottomPx = ref(140)
 const dockShellHeightPx = ref(84)
 const dockAutoHidden = ref(false)
-const isLightTheme = ref(false)
 let dockResizeObserver: ResizeObserver | null = null
-let themeModeObserver: MutationObserver | null = null
-const syncThemeMode = () => { const el = document.documentElement; isLightTheme.value = el.dataset.themeMode === 'light' || el.classList.contains('theme-light') }
 const dockAutoHideCtrl = createDockAutoHideController({
   onChange: (state) => { dockAutoHidden.value = state.autoHidden },
 })
@@ -149,11 +146,10 @@ const resolvedStreamScrollKey = computed(() => {
 })
 
 const folderScrollKey = computed(() => {
+  if (ui.value.active_view === 'ai_failed') return 'ai_failed'
   if (ui.value.active_view === 'work_folder') {
     const base = `work_folder:${ui.value.active_work_source || ''}:${ui.value.active_work_id || 0}`
-    return props.activeWorkSeriesId && props.activeWorkSeriesId > 0
-      ? `${base}:s${props.activeWorkSeriesId}`
-      : base
+    return props.activeWorkSeriesId && props.activeWorkSeriesId > 0 ? `${base}:s${props.activeWorkSeriesId}` : base
   }
   return `artist:${ui.value.active_creator_source || ''}:${ui.value.active_creator_id || 0}`
 })
@@ -169,20 +165,13 @@ const activeArtistPlugin = computed<PluginItem | null>(() => {
 })
 
 const isDetailOpen = computed(() => Boolean(props.detailContext))
-const dockAutoHideActive = computed(() => isDetailOpen.value && dockAutoHidden.value)
+const dockAutoHideActive = computed(() => dockAutoHidden.value)
 const dockHiddenOffsetPx = computed(() => computeDockHiddenOffsetPx(
   dockShellHeightPx.value || dockWrapRef.value?.getBoundingClientRect().height || 0,
   { bottomOffsetPx: DOCK_BOTTOM_MARGIN_PX, peekPx: DOCK_PEEK_VISIBLE_PX },
 ))
-const topBarScrim = computed(() =>
-  computeTopBarScrim(resolvedWallpaper.value.dim_opacity, {
-    maxWallpaperDim: WALLPAPER_DIM_MAX,
-    suppressScrim: isDetailOpen.value,
-    mode: isLightTheme.value ? 'light' : 'dark',
-  }),
-)
 const shellStyle = computed(() => ({
-  '--spatial-dock-safe-bottom': `${dockSafeBottomPx.value}px`,
+  '--spatial-dock-safe-bottom': `${DOCK_DETAIL_SAFE_BOTTOM_PX}px`,
   '--spatial-detail-safe-bottom': `${DOCK_DETAIL_SAFE_BOTTOM_PX}px`,
   '--spatial-dock-offset-y': `${dockAutoHideActive.value ? dockHiddenOffsetPx.value : 0}px`,
   '--spatial-library-scrim-opacity': String(libraryScrim.value.opacity),
@@ -195,11 +184,12 @@ const wallpaperEffectivePaused = computed(() =>
 
 const {
   libraryOpen, isMindMapStage, isClusterStage, activePickerSource, folderReturnPickerSource, canGoBackToPicker,
-  pendingLibrarySource, pendingFolderExpand, stageView, homeStageVisible, homeStageActive,
+  canForwardToPicker, pendingLibrarySource, pendingFolderExpand, stageView, homeStageVisible, homeStageActive,
   isFolderStage, folderPaused, clusterPaused, trashPaused, showOrbs, closeLibrary: onCloseLibrary,
-  openFolderPicker, recordFolderPickerEntry, toggleLibrary: onToggleMindMap, resolveBack,
-  consumeReturnToPicker, prepareForward, openPluginLibrary: onOpenPluginFromRail,
-  triggerFolderExpand, consumeFolderExpand: onFolderExpandConsumed, resetForNavigation, clearFolderExpand,
+  closeLibraryForBack, consumeForwardToPicker, syncNavCursor, onNavBranchTruncated, openFolderPicker,
+  recordFolderPickerEntry, toggleLibrary: onToggleMindMap, resolveBack, consumeReturnToPicker, prepareForward,
+  openPluginLibrary: onOpenPluginFromRail, triggerFolderExpand, consumeFolderExpand: onFolderExpandConsumed,
+  captureSpatialSnapshot, applySpatialSnapshot, resetForNavigation, clearFolderExpand,
 } = useSpatialStageState({
   activeView: computed(() => ui.value.active_view),
   activeCreatorId: computed(() => ui.value.active_creator_id),
@@ -237,15 +227,15 @@ function onGoHome(): void {
 
 function onGoBack(): void {
   const action = resolveBack()
-  if (action === 'close_trash') { emit('closeTrash'); return }
-  if (action === 'close_library') { onCloseLibrary(); return }
+  if (action === 'close_trash') { emit('goBack'); return }
+  if (action === 'close_library') { closeLibraryForBack(); return }
   clearFolderExpand()
   emit('goBack')
 }
 
 function onGoForward(): void {
+  if (!props.trashOpen && consumeForwardToPicker()) return
   prepareForward()
-  if (props.trashOpen) emit('closeTrash')
   emit('goForward')
 }
 
@@ -260,62 +250,50 @@ function onClusterSelectCreator(creatorId: number, source: string, originRect?: 
 }
 
 function onDockSelectCreator(creatorId: number, source: string): void {
-  resetForNavigation()
+  resetForNavigation({ preserveFolderEntryStack: true })
   if (props.trashOpen) emit('closeTrash')
   emit('selectCreator', creatorId, source)
 }
 
 function onDockSubmitSearch(val: string, mt?: 'all' | 'image' | 'video', src?: string): void {
-  resetForNavigation()
+  resetForNavigation({ preserveFolderEntryStack: true })
   if (props.trashOpen) emit('closeTrash')
   emit('submitSearch', val, mt, src)
 }
 
 function onDockSearchAuthor(handle: string, label: string): void {
-  resetForNavigation()
+  resetForNavigation({ preserveFolderEntryStack: true })
   if (props.trashOpen) emit('closeTrash')
   emit('searchAuthor', handle, label, sourceFilter.value)
 }
 
 function onDockInteractionChange(snapshot: DockInteractionSnapshot): void { dockAutoHideCtrl.setInteraction(snapshot) }
+function onDockOutsideDismiss(): void { dockAutoHideCtrl.dismissOutside() }
 function onGlobalPointerMove(ev: PointerEvent): void {
-  if (!isDetailOpen.value) return
   dockAutoHideCtrl.setPointerInHotzone(isPointerInDockRevealHotzone(ev.clientY, window.innerHeight, DOCK_REVEAL_HOTZONE_PX))
 }
 function clearDockHotzone(): void { dockAutoHideCtrl.setPointerInHotzone(false) }
 
-function updateDockSafeBottom(height?: number): void {
-  const h = height ?? dockWrapRef.value?.getBoundingClientRect().height ?? 0
-  if (h > 0) dockSafeBottomPx.value = Math.max(136, Math.ceil(h + 24))
+function updateDockShellHeight(): void {
   const shellH = dockWrapRef.value?.querySelector<HTMLElement>('.ssd-shell')?.getBoundingClientRect().height ?? 0
   if (shellH > 0) dockShellHeightPx.value = shellH
 }
 
-watch(isDetailOpen, (open) => {
-  dockAutoHideCtrl.setDetailOpen(open)
-  if (open) nextTick(() => updateDockSafeBottom())
-})
 watch(() => props.aiLoading, (busy) => dockAutoHideCtrl.setAiBusy(busy))
 watch(() => Boolean(props.overlayOpen), (open) => dockAutoHideCtrl.setOverlayOpen(open))
 
 onMounted(() => {
   postHostMessage('lock_maximized:1')
-  syncThemeMode()
-  if (typeof MutationObserver !== 'undefined') {
-    themeModeObserver = new MutationObserver(syncThemeMode)
-    themeModeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme-mode'] })
-  }
-  updateDockSafeBottom()
+  updateDockShellHeight()
   dockAutoHideCtrl.setAiBusy(props.aiLoading)
   dockAutoHideCtrl.setOverlayOpen(Boolean(props.overlayOpen))
-  dockAutoHideCtrl.setDetailOpen(isDetailOpen.value)
+  // 全视图默认下沉：状态机的 detailOpen 开关在此恒为 true（语义即“启用自动下沉”）
+  dockAutoHideCtrl.setDetailOpen(true)
   window.addEventListener('pointermove', onGlobalPointerMove, { passive: true })
   window.addEventListener('blur', clearDockHotzone)
   document.documentElement.addEventListener('mouseleave', clearDockHotzone)
   if (typeof ResizeObserver !== 'undefined' && dockWrapRef.value) {
-    dockResizeObserver = new ResizeObserver((entries) => {
-      updateDockSafeBottom(dockWrapRef.value?.getBoundingClientRect().height ?? entries[0]?.contentRect.height)
-    })
+    dockResizeObserver = new ResizeObserver(() => { updateDockShellHeight() })
     dockResizeObserver.observe(dockWrapRef.value)
   }
 })
@@ -328,8 +306,6 @@ onBeforeUnmount(() => {
   document.documentElement.removeEventListener('mouseleave', clearDockHotzone)
   dockResizeObserver?.disconnect()
   dockResizeObserver = null
-  themeModeObserver?.disconnect()
-  themeModeObserver = null
 })
 
 function resetToHome(): void {
@@ -339,9 +315,9 @@ function resetToHome(): void {
 }
 
 defineExpose({
-  stageView, homeStageVisible, homeStageActive, activePickerSource, folderReturnPickerSource,
-  canGoBackToPicker, resolveBack, consumeReturnToPicker, prepareForward,
-  openFolderPicker, recordFolderPickerEntry, closeLibrary: onCloseLibrary, resetToHome,
+  stageView, homeStageVisible, homeStageActive, activePickerSource, folderReturnPickerSource, canGoBackToPicker, resolveBack,
+  consumeReturnToPicker, prepareForward, openFolderPicker, recordFolderPickerEntry, captureSpatialSnapshot, applySpatialSnapshot,
+  closeLibrary: onCloseLibrary, closeLibraryForBack, consumeForwardToPicker, syncNavCursor, onNavBranchTruncated, resetToHome,
 })
 </script>
 
@@ -370,7 +346,7 @@ defineExpose({
     <div class="spatial-topbar-wrap" :class="{ 'is-detail-open': isDetailOpen, 'is-no-motion': !prefs.enable_animations_and_tooltips }">
       <SpatialTopBar
         :can-go-back="canGoBack || Boolean(trashOpen) || libraryOpen || canGoBackToPicker"
-        :can-go-forward="Boolean(canGoForward)"
+        :can-go-forward="Boolean(canGoForward) || (!trashOpen && canForwardToPicker)"
         :mind-map-open="isMindMapStage"
         :cluster-open="isClusterStage"
         :in-folder-mode="stageView === 'folder'"
@@ -381,7 +357,9 @@ defineExpose({
         :trash-count="summary.trash_count || 0"
         :settings-open="Boolean(settingsOpen)"
         :update-status="updateStatus"
-        :scrim-opacity="topBarScrim.overlayOpacity"
+        :plugins="plugins"
+        :any-hunter-running="anyHunterRunning"
+        :enable-animations="prefs.enable_animations_and_tooltips"
         @go-home="onGoHome"
         @go-back="onGoBack"
         @go-forward="onGoForward"
@@ -392,6 +370,7 @@ defineExpose({
         @new-window="emit('newWindow')"
         @open-settings="emit('openSettings')"
         @apply-update="emit('applyUpdate')"
+        @select-running-plugin="emit('selectRunningPlugin', $event)"
       />
     </div>
 
@@ -469,7 +448,7 @@ defineExpose({
         />
 
         <SpatialFolderStage
-          :kind="ui.active_view === 'work_folder' ? 'work_folder' : 'artist'"
+          :kind="ui.active_view === 'work_folder' ? 'work_folder' : ui.active_view === 'ai_failed' ? 'ai_failed' : 'artist'"
           :creator-id="ui.active_creator_id"
           :creator-source="ui.active_creator_source"
           :plugin="activeArtistPlugin"
@@ -566,6 +545,7 @@ defineExpose({
         @update:source-filter="sourceFilter = $event"
         @update:media-type="emit('update:streamMediaType', $event)"
         @interaction-change="onDockInteractionChange"
+        @outside-dismiss="onDockOutsideDismiss"
       />
     </div>
 
@@ -579,13 +559,10 @@ defineExpose({
 <style scoped>
 .spatial-shell { --spatial-topbar-height: 44px; --spatial-dock-safe-bottom: 140px; --spatial-detail-safe-bottom: 56px; --spatial-library-scrim-width: min(620px, 100vw); --spatial-dock-scrim-width: 220px; --spatial-library-scrim-opacity: 0.72; position: relative; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 .spatial-topbar-wrap { position: fixed; top: 0; left: 0; right: 0; height: var(--spatial-topbar-height); z-index: 60; }
-.spatial-topbar-wrap.is-no-motion :deep(.spatial-topbar::before) { transition: none; }
 .spatial-library-scrim { position: fixed; top: 0; left: 0; bottom: 0; width: var(--spatial-library-scrim-width); z-index: 30; pointer-events: none; border-right: 1px solid var(--spatial-library-divider); }
 .spatial-library-scrim::before { content: ''; position: absolute; inset: 0; background: var(--pal-canvas); opacity: var(--spatial-library-scrim-opacity, 0.72); pointer-events: none; }
 .spatial-library-scrim.is-docked { width: var(--spatial-dock-scrim-width); z-index: 5; }
 .spatial-library-scrim.is-transparent { border-right-color: transparent; }
-.spatial-library-scrim + .spatial-topbar-wrap :deep(.spatial-topbar::before) { left: var(--spatial-library-scrim-width); }
-.spatial-library-scrim.is-docked + .spatial-topbar-wrap :deep(.spatial-topbar::before) { left: var(--spatial-dock-scrim-width); }
 .spatial-library-blank-hit { position: fixed; top: var(--spatial-topbar-height); left: var(--spatial-library-scrim-width); right: 0; bottom: 0; z-index: 32; pointer-events: auto; }
 .spatial-mindmap-overlay { position: fixed; top: var(--spatial-topbar-height); left: 0; bottom: var(--spatial-dock-safe-bottom); width: var(--spatial-library-scrim-width); z-index: 35; pointer-events: none; }
 @media (max-width: 1100px) { .spatial-shell { --spatial-library-scrim-width: min(554px, 100vw); --spatial-dock-scrim-width: 176px; } }
@@ -672,14 +649,14 @@ defineExpose({
   transform: translate3d(0, var(--spatial-dock-offset-y, 0px), 0);
 }
 
-.spatial-dock-wrap.is-detail-open { will-change: transform; }
-.spatial-dock-wrap.is-detail-open:not(.is-no-motion) { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.spatial-dock-wrap { will-change: transform; }
+.spatial-dock-wrap:not(.is-no-motion) { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 @media (prefers-reduced-motion: reduce) {
   .spatial-stage,
   .spatial-stage.is-detail-open,
   .spatial-orbs-slot,
   .spatial-orbs-slot.is-detail-open,
-  .spatial-dock-wrap.is-detail-open { transition: none; }
+  .spatial-dock-wrap { transition: none; }
 }
 
 .spatial-overlays-slot {

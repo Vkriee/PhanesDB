@@ -95,7 +95,8 @@ def _upsert_work_media_files(
         if not m_rel:
             continue
         m_url = str(m_item.get("original_url") or "")
-        m_type = str(m_item.get("media_type") or classify_media_ext(m_rel) or "image")
+        ext_type = classify_media_ext(m_rel)
+        m_type = "video" if ext_type == "video" else str(m_item.get("media_type") or ext_type or "image")
         m_w = int(m_item.get("width") or 0)
         m_h = int(m_item.get("height") or 0)
         m_dur = int(m_item.get("duration_ms") or 0)

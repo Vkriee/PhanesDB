@@ -445,3 +445,98 @@ def resolve_single_crawl_target(
                 "target_kind": "work",
             }
     return None
+
+
+def _extract_eh_favcat(creator_info: dict[str, Any]) -> int | None:
+    raw = creator_info.get("favcat")
+    if raw is not None and str(raw).strip().lstrip("-").isdigit():
+        c = int(raw)
+        if 0 <= c <= 9:
+            return c
+    m = re.fullmatch(r"favcat_([0-9])", str(creator_info.get("handle") or "").strip(), re.I)
+    return int(m.group(1)) if m else None
+
+
+def inspect_folder_config_link(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cat = _extract_eh_favcat(creator_info)
+    crawler = (config or {}).get("crawler") if isinstance(config, dict) else {}
+    raw_favs = (crawler or {}).get("favcats")
+    favcats = sorted({int(x) for x in raw_favs if str(x).strip().isdigit()}) if isinstance(raw_favs, list) else list(range(10))
+    if cat is not None and cat in favcats:
+        label = str(creator_info.get("display_name") or creator_info.get("favcat_name") or f"Favorites {cat}")
+        return {"in_target_list": True, "summary": f"收藏夹同步 ({label})", "kind": "favcat"}
+    return {"in_target_list": False, "summary": "", "kind": "none"}
+
+
+def unlink_folder_from_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cat = _extract_eh_favcat(creator_info)
+    crawler = (config or {}).get("crawler") if isinstance(config, dict) else {}
+    raw_favs = (crawler or {}).get("favcats")
+    favcats = sorted({int(x) for x in raw_favs if str(x).strip().isdigit()}) if isinstance(raw_favs, list) else list(range(10))
+    if cat is None or cat not in favcats:
+        return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+    new_favs = [x for x in favcats if x != cat]
+    label = str(creator_info.get("display_name") or creator_info.get("favcat_name") or f"Favorites {cat}")
+    return {
+        "changed": True,
+        "config_patch": {"crawler": {"favcats": new_favs}},
+        "restore_payload": {"kind": "favcat", "favcat": cat, "label": label},
+        "summary": f"已取消勾选收藏夹「{label}」同步",
+    }
+
+
+def relink_folder_to_config(restore_payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    rp = restore_payload if isinstance(restore_payload, dict) else {}
+    raw_cat = rp.get("favcat")
+    if raw_cat is None or not str(raw_cat).strip().isdigit():
+        return {"changed": False, "config_patch": {}, "summary": ""}
+    cat = int(raw_cat)
+    if not (0 <= cat <= 9):
+        return {"changed": False, "config_patch": {}, "summary": ""}
+    crawler = (config or {}).get("crawler") if isinstance(config, dict) else {}
+    raw_favs = (crawler or {}).get("favcats")
+    favcats = sorted({int(x) for x in raw_favs if str(x).strip().isdigit()}) if isinstance(raw_favs, list) else []
+    if cat in favcats:
+        return {"changed": False, "config_patch": {}, "summary": ""}
+    new_favs = sorted({*favcats, cat})
+    label = str(rp.get("label") or f"Favorites {cat}")
+    return {
+        "changed": True,
+        "config_patch": {"crawler": {"favcats": new_favs}},
+        "summary": f"已重新勾选收藏夹「{label}」同步",
+    }
+
+
+def link_folder_to_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """将现存 EHentai 收藏夹分组 (0~9) 幂等加入 favcats 同步列表。"""
+    cfg = config if isinstance(config, dict) else {}
+    cat = _extract_eh_favcat(creator_info)
+    if cat is None or not (0 <= cat <= 9):
+        return {
+            "ok": False,
+            "changed": False,
+            "already_linked": False,
+            "config_patch": {},
+            "summary": "",
+            "reason": "EHentai 仅支持关联 0~9 收藏夹分组，当前目录无法识别有效 favcat",
+        }
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    raw_favs = crawler.get("favcats")
+    favcats = sorted({int(x) for x in raw_favs if str(x).strip().isdigit()}) if isinstance(raw_favs, list) else list(range(10))
+    label = str(creator_info.get("display_name") or creator_info.get("favcat_name") or f"Favorites {cat}")
+    if cat in favcats:
+        return {
+            "ok": True,
+            "changed": False,
+            "already_linked": True,
+            "config_patch": {},
+            "summary": f"收藏夹「{label}」已在同步列表中",
+        }
+    relinked = relink_folder_to_config({"kind": "favcat", "favcat": cat, "label": label}, cfg)
+    return {
+        "ok": True,
+        "changed": bool(relinked.get("changed")),
+        "already_linked": not bool(relinked.get("changed")),
+        "config_patch": relinked.get("config_patch") or {},
+        "summary": f"已加入收藏夹「{label}」同步",
+    }

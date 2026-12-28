@@ -1,10 +1,10 @@
 <!-- @role: 沉浸空间极简顶栏（历史导航、分组导图、聚簇图库、壁纸回收站与窗控） -->
 <script setup lang="ts">
-import { computed, type CSSProperties } from 'vue'
+import { computed } from 'vue'
 import { postHostMessage } from '../../api'
-import { DEFAULT_TOPBAR_SCRIM_OPACITY } from '../../composables/spatial/topBarScrim'
+import { selectRunningCrawlerPills } from '../../composables/spatial/pluginOrbsCore'
 import { ICONS } from '../../icons'
-import type { UpdateStatus } from '../../types'
+import type { PluginItem, UpdateStatus } from '../../types'
 
 const props = defineProps<{
   canGoBack: boolean
@@ -19,7 +19,9 @@ const props = defineProps<{
   trashCount?: number
   settingsOpen?: boolean
   updateStatus?: UpdateStatus | null
-  scrimOpacity?: number
+  plugins?: PluginItem[]
+  anyHunterRunning?: boolean
+  enableAnimations?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -33,7 +35,12 @@ const emit = defineEmits<{
   (e: 'newWindow'): void
   (e: 'openSettings'): void
   (e: 'applyUpdate'): void
+  (e: 'selectRunningPlugin', pluginId: string): void
 }>()
+
+const runningCrawlerPills = computed(() =>
+  selectRunningCrawlerPills(props.plugins ?? [], Boolean(props.anyHunterRunning)),
+)
 
 const updateTooltip = computed(() => {
   const status = props.updateStatus
@@ -56,14 +63,6 @@ const clusterActive = computed(() =>
   Boolean((props.clusterOpen || (props.inFolderMode && props.activeFolderOrigin === 'cluster')) && !props.trashOpen),
 )
 
-const topBarStyle = computed<CSSProperties>(() => {
-  const raw = props.scrimOpacity
-  const opacity = typeof raw === 'number' && Number.isFinite(raw)
-    ? Math.min(1, Math.max(0, raw))
-    : DEFAULT_TOPBAR_SCRIM_OPACITY
-  return { '--topbar-scrim-opacity': String(opacity) }
-})
-
 function onMinimize(): void {
   postHostMessage('minimize')
 }
@@ -81,7 +80,6 @@ function onClose(): void {
       'is-mindmap-open': Boolean(mindMapOpen),
       'is-cluster-open': Boolean(clusterOpen),
     }"
-    :style="topBarStyle"
   >
     <div class="st-group st-left">
       <button
@@ -145,6 +143,29 @@ function onClose(): void {
     </div>
 
     <div class="st-group st-right">
+      <div
+        v-if="runningCrawlerPills.length"
+        class="st-running-crawlers"
+        :class="{ 'is-no-motion': enableAnimations === false }"
+        aria-label="运行中的爬虫"
+      >
+        <button
+          v-for="pill in runningCrawlerPills"
+          :key="pill.id"
+          type="button"
+          class="st-crawler-pill"
+          :data-tone="pill.tone"
+          data-no-drag
+          :data-tip="pill.tooltip"
+          :aria-label="pill.ariaLabel"
+          @click="emit('selectRunningPlugin', pill.id)"
+        >
+          <span class="st-crawler-dot" aria-hidden="true"></span>
+          <span class="st-crawler-name">{{ pill.name }}</span>
+          <span class="st-crawler-meta">{{ pill.meta }}</span>
+        </button>
+      </div>
+
       <button
         v-if="updateStatus?.has_update"
         type="button"
@@ -229,7 +250,6 @@ function onClose(): void {
 
 <style scoped>
 .spatial-topbar {
-  --topbar-scrim-opacity: 0.435;
   height: 44px;
   width: 100%;
   padding: 0 6px 0 12px;
@@ -242,31 +262,6 @@ function onClose(): void {
   z-index: 60;
   flex-shrink: 0;
   transition: border-color 0.18s ease;
-}
-
-.spatial-topbar::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: -8px;
-  background: linear-gradient(
-    to bottom,
-    var(--pal-canvas) 0,
-    var(--pal-canvas) 44px,
-    transparent 100%
-  );
-  opacity: var(--topbar-scrim-opacity);
-  pointer-events: none;
-  z-index: -1;
-  transition: opacity 0.18s ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spatial-topbar::before {
-    transition: none;
-  }
 }
 
 .spatial-topbar.is-detail-open,
@@ -296,8 +291,120 @@ function onClose(): void {
   min-width: 0;
 }
 
+.st-right {
+  min-width: 0;
+}
+
+.st-right > .st-icon-btn,
+.st-right > .st-update-pill,
+.st-right > .st-divider,
+.st-right > .st-win-controls {
+  flex-shrink: 0;
+}
+
+.st-running-crawlers {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(46vw, 480px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  margin-right: 2px;
+}
+
+.st-running-crawlers::-webkit-scrollbar {
+  display: none;
+}
+
+.st-crawler-pill {
+  --crawler-tone: var(--accent);
+  height: 26px;
+  max-width: 148px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  background: var(--surface-transparent);
+  color: var(--text-primary);
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
+  font-size: calc(11.5px * var(--font-scale));
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.st-crawler-pill[data-tone='info'] {
+  --crawler-tone: var(--status-info);
+}
+
+.st-crawler-pill[data-tone='warning'] {
+  --crawler-tone: var(--status-warning);
+}
+
+.st-crawler-pill[data-tone='danger'] {
+  --crawler-tone: var(--status-danger);
+}
+
+.st-crawler-pill[data-tone='purple'] {
+  --crawler-tone: var(--status-purple);
+}
+
+.st-crawler-pill:hover {
+  background: var(--bg-hover);
+}
+
+.st-crawler-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--crawler-tone);
+  box-shadow: 0 0 8px var(--crawler-tone);
+  animation: st-pulse 2s ease-in-out infinite;
+}
+
+.st-crawler-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-crawler-meta {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.st-running-crawlers.is-no-motion .st-crawler-pill {
+  transition: none;
+}
+
+.st-running-crawlers.is-no-motion .st-crawler-dot {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-crawler-pill {
+    transition: none;
+  }
+
+  .st-crawler-dot {
+    animation: none;
+  }
+}
+
 .st-left {
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .st-nav-pair {
@@ -394,6 +501,11 @@ function onClose(): void {
   background: var(--accent-soft);
   border-color: var(--border-transparent);
   color: var(--accent);
+}
+
+.theme-light .st-pill-btn,
+.theme-light .st-pill-btn.is-active {
+  color: var(--text-primary);
 }
 
 .st-update-pill {

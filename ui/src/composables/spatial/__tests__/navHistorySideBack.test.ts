@@ -4,44 +4,19 @@ import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { useNavHistory } from '../../useNavHistory.ts'
 import { buildCapabilitiesBySource, buildSearchScrollKey, extractQuerySourceFilter, formatSearchTabTitle, getSearchTabEmptyText, getSearchTabListTitle, getSearchTabLoadingText, isFolderSource, resolveDefaultSearchTab, SEARCH_RESULT_TABS, workKindForSearchTab, type SearchResultTab } from '../../search/searchResultTabs.ts'
-import {
-  DEFAULT_FOLDER_PICKER_SOURCE,
-  makeSpatialFolderEntryKey,
-  normalizeFolderPickerSource,
-  resolveSpatialBackAction,
-  type SpatialFolderEntryRecord,
-  type SpatialFolderPickerSource,
-} from '../spatialStageState.ts'
+import { DEFAULT_FOLDER_PICKER_SOURCE, makeSpatialFolderEntryKey, normalizeFolderPickerSource, resolveSpatialBackAction, type SpatialFolderEntryRecord, type SpatialFolderPickerSource } from '../spatialStageState.ts'
 import type { ActiveViewType, AppSettings, DetailContext, WorkItem } from '../../../types/index.ts'
 
 function createWork(id: number, source = 'twitter'): WorkItem {
   return {
-    id,
-    source,
-    creator_id: 1,
-    creator_name: 'tester',
-    creator_handle: 'tester',
-    text: `work-${id}`,
-    is_favorite: 0,
-    media_type: 'image',
-    photo_count: 1,
-    video_count: 0,
-    like_count: 0,
-    published_at: 1000 + id,
+    id, source, creator_id: 1, creator_name: 'tester', creator_handle: 'tester', text: `work-${id}`,
+    is_favorite: 0, media_type: 'image', photo_count: 1, video_count: 0, like_count: 0, published_at: 1000 + id,
   } as WorkItem
 }
 
 function createHarness(initialView: ActiveViewType = 'favorites') {
   const settings = ref({
-    ui_state: {
-      active_view: initialView,
-      active_plugin_id: '',
-      active_creator_id: null,
-      active_creator_source: '',
-      active_work_id: null,
-      active_work_source: '',
-      active_hunter_session_id: null,
-    },
+    ui_state: { active_view: initialView, active_plugin_id: '', active_creator_id: null, active_creator_source: '', active_work_id: null, active_work_source: '', active_hunter_session_id: null },
   } as AppSettings)
   const activePluginPageId = ref('logs')
   const activeCatsGlobalPageId = ref('plugins')

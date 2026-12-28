@@ -13,7 +13,7 @@ export type SpatialLruTaskStatus = 'hit' | 'loaded' | 'cancelled' | 'failed' | '
 
 export const DEFAULT_LRU_MAX_ENTRIES = 240
 export const DEFAULT_LRU_MAX_CONCURRENCY = 6
-export const DEFAULT_LRU_TASK_TIMEOUT_MS = 12_000
+export const DEFAULT_LRU_TASK_TIMEOUT_MS = 25_000
 
 export interface SpatialLruTimerApi {
   setTimeout: (fn: () => void, delayMs: number) => unknown
@@ -104,7 +104,7 @@ export interface SpatialLruQueueController<T = unknown> {
   isInFlight(key: string): boolean
   getPriority(key: string): SpatialLoadPriority | null
   cancelKey(key: string): boolean
-  cancelScope(scopeId: string): number
+  cancelScope(scopeId: string, keepKeys?: ReadonlySet<string>): number
   cancelOtherScopes(activeScopeId: string): number
   getGeneration(): number
   setGeneration(next: number): number

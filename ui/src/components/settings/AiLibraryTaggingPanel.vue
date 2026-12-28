@@ -1,23 +1,33 @@
 <!-- @role: 设置页全库现有图库 AI 打标进度监控与自动打标开关面板 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { formatNumber } from '../../api'
+import { api, formatNumber } from '../../api'
 import {
   cancelAiLibraryTagJob,
+  getAiLibraryFailedWorks,
   getAiLibraryTagStats,
   startAiLibraryTagJob,
 } from '../../api/aiLibraryTag'
-import { useAiLibraryRealtimeSignals } from '../../composables/useRealtimeSync'
+import { aiCoverageSyncTick, useAiLibraryRealtimeSignals } from '../../composables/useRealtimeSync'
 import { ICONS } from '../../icons'
-import type { AiLibraryTagJobState, AiLibraryTagStats } from '../../types'
+import type {
+  AiFailedWorkItem,
+  AiLibraryTagJobState,
+  AiLibraryTagStats,
+  AiPacingMode,
+} from '../../types'
+import FluentSelect from '../FluentSelect.vue'
+import AiFailedWorksStrip from './AiFailedWorksStrip.vue'
 
 const props = withDefaults(
   defineProps<{
     autoTagOnIngest: boolean
+    pacingMode?: AiPacingMode
     runtimeReady?: boolean
     busyDisabled?: boolean
   }>(),
   {
+    pacingMode: 'balanced',
     runtimeReady: true,
     busyDisabled: false,
   },
@@ -25,8 +35,27 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'toggleAutoTag', value: boolean): void
+  (e: 'pacingModeChange', value: AiPacingMode): void
+  (e: 'openFailedWorksFolder'): void
   (e: 'notify', message: string): void
 }>()
+
+const pacingOptions = [
+  { label: '低占用 · 后台静默', value: 'eco' },
+  { label: '平衡 · 推荐', value: 'balanced' },
+  { label: '高速优先', value: 'fast' },
+  { value: 'max', label: '极速 · 不限速' },
+]
+
+const localPacingMode = ref<AiPacingMode>(props.pacingMode)
+const savingPacing = ref(false)
+
+watch(
+  () => props.pacingMode,
+  (val) => {
+    localPacingMode.value = val || 'balanced'
+  },
+)
 
 const { lastAiLibraryTagEvent } = useAiLibraryRealtimeSignals()
 
@@ -40,9 +69,19 @@ const stats = ref<AiLibraryTagStats>({
 const job = ref<AiLibraryTagJobState | null>(null)
 const loadingStats = ref(false)
 const submitting = ref(false)
+const failedItems = ref<AiFailedWorkItem[]>([])
+const failedTotal = ref(0)
+const failedHasMore = ref(false)
+const loadingFailed = ref(false)
+const loadingMoreFailed = ref(false)
 
 let statsAbort: AbortController | null = null
 let requestGen = 0
+let failedAbort: AbortController | null = null
+let loadMoreAbort: AbortController | null = null
+let failedGen = 0
+let lastSeenFailedInRun = 0
+const FAILED_PAGE_SIZE = 60
 
 const isRunning = computed(() => {
   const s = job.value?.status
@@ -127,6 +166,55 @@ async function refreshStats() {
   }
 }
 
+async function refreshFailedWorks() {
+  failedAbort?.abort()
+  loadMoreAbort?.abort()
+  loadMoreAbort = null
+  loadingMoreFailed.value = false
+  const controller = new AbortController()
+  failedAbort = controller
+  const gen = ++failedGen
+  loadingFailed.value = true
+  try {
+    const res = await getAiLibraryFailedWorks(FAILED_PAGE_SIZE, 0, controller.signal)
+    if (gen !== failedGen) return
+    failedItems.value = Array.isArray(res.items) ? res.items : []
+    failedTotal.value = Math.max(0, Number(res.total || 0))
+    failedHasMore.value = Boolean(res.has_more)
+  } catch (e: any) {
+    if (e?.name === 'AbortError' || gen !== failedGen) return
+  } finally {
+    if (gen === failedGen) loadingFailed.value = false
+  }
+}
+
+async function loadMoreFailedWorks() {
+  if (loadingMoreFailed.value || !failedHasMore.value) return
+  loadMoreAbort?.abort()
+  const controller = new AbortController()
+  loadMoreAbort = controller
+  const gen = failedGen
+  loadingMoreFailed.value = true
+  try {
+    const res = await getAiLibraryFailedWorks(
+      FAILED_PAGE_SIZE,
+      failedItems.value.length,
+      controller.signal,
+    )
+    if (gen !== failedGen) return
+    const next = Array.isArray(res.items) ? res.items : []
+    const seen = new Set(failedItems.value.map((x) => `${x.source}:${x.work_id}`))
+    failedItems.value = [...failedItems.value, ...next.filter((x) => !seen.has(`${x.source}:${x.work_id}`))]
+    failedTotal.value = Math.max(0, Number(res.total || failedItems.value.length))
+    failedHasMore.value = Boolean(res.has_more)
+  } catch (e: any) {
+    if (e?.name !== 'AbortError') emit('notify', `加载更多失败作品异常：${e?.message || e}`)
+  } finally {
+    if (loadMoreAbort === controller) loadMoreAbort = null
+    if (gen === failedGen) loadingMoreFailed.value = false
+  }
+}
+
 async function onPrimaryAction() {
   if (submitting.value) return
   submitting.value = true
@@ -149,6 +237,26 @@ async function onPrimaryAction() {
   }
 }
 
+async function onPacingChange(rawMode: string) {
+  const nextMode = (rawMode || 'balanced') as AiPacingMode
+  if (savingPacing.value || nextMode === localPacingMode.value) return
+  const prevMode = localPacingMode.value
+  localPacingMode.value = nextMode
+  savingPacing.value = true
+  try {
+    const res = await api.aiTagSwitchModels({ pacing_mode: nextMode })
+    const applied = (res.config?.pacing_mode || nextMode) as AiPacingMode
+    localPacingMode.value = applied
+    emit('pacingModeChange', applied)
+    emit('notify', '已更新现有图库打标防卡顿档位')
+  } catch (e: any) {
+    localPacingMode.value = prevMode
+    emit('notify', `切换防卡顿档位失败：${e?.message || e}`)
+  } finally {
+    savingPacing.value = false
+  }
+}
+
 function handleToggleAutoTag() {
   if (props.busyDisabled) return
   emit('toggleAutoTag', !props.autoTagOnIngest)
@@ -157,6 +265,7 @@ function handleToggleAutoTag() {
 function onVisibilityChange() {
   if (document.visibilityState === 'visible') {
     void refreshStats()
+    void refreshFailedWorks()
   }
 }
 
@@ -170,25 +279,39 @@ watch(lastAiLibraryTagEvent, (ev) => {
     pending_images: ev.job.pending_images,
     percent: ev.job.percent,
   }
+  const curFailed = Number(ev.job.failed_in_run || 0)
+  if (curFailed > lastSeenFailedInRun) {
+    lastSeenFailedInRun = curFailed
+    void refreshFailedWorks()
+  }
   if (ev.type === 'ai_library_tag_done') {
+    lastSeenFailedInRun = 0
     if (ev.job.status === 'completed') {
-      emit('notify', `全库 AI 打标完成：本轮处理 ${formatNumber(ev.job.processed_in_run)} 张`)
+      emit('notify', `全库 AI 打标完成：本轮处理 ${formatNumber(ev.job.processed_in_run)} 项`)
     } else if (ev.job.status === 'cancelled') {
-      emit('notify', `全库 AI 打标已取消：本轮已处理 ${formatNumber(ev.job.processed_in_run)} 张`)
+      emit('notify', `全库 AI 打标已取消：本轮已处理 ${formatNumber(ev.job.processed_in_run)} 项`)
     } else if (ev.job.status === 'failed') {
       emit('notify', `全库 AI 打标失败：${ev.job.error || '未知错误'}`)
     }
     void refreshStats()
+    void refreshFailedWorks()
   }
+})
+
+watch(aiCoverageSyncTick, () => {
+  void refreshFailedWorks()
 })
 
 onMounted(() => {
   void refreshStats()
+  void refreshFailedWorks()
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onBeforeUnmount(() => {
   statsAbort?.abort()
+  failedAbort?.abort()
+  loadMoreAbort?.abort()
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
@@ -196,7 +319,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="ai-lib-wrap">
     <div class="s-card s-card-col">
-      <div class="s-row-top">
+      <div class="s-row-top" data-tip="仅处理尚未打标的图片与视频关键帧，可随时暂停并在下次继续">
         <div class="s-left">
           <div class="s-ico" v-html="ICONS.db"></div>
           <div class="s-info">
@@ -204,12 +327,11 @@ onBeforeUnmount(() => {
               现有图库打标
               <span class="ai-pill" :class="statusBadge.cls">{{ statusBadge.text }}</span>
             </div>
-            <div class="s-hint">
-              {{
-                loadingStats && displayTotal === 0
-                  ? '正在统计全库待打标图片…'
-                  : '仅增量处理尚未打标的图片，可随时暂停并在下次继续'
-              }}
+            <div v-if="loadingStats && displayTotal === 0" class="s-hint">
+              正在统计全库待打标图片与视频…
+            </div>
+            <div v-else class="s-hint info-detail-only">
+              仅处理尚未打标的图片与视频关键帧，可随时暂停并在下次继续
             </div>
           </div>
         </div>
@@ -220,7 +342,7 @@ onBeforeUnmount(() => {
           :disabled="buttonDisabled"
           @click="onPrimaryAction"
         >
-          {{ isRunning ? (submitting ? '停止中…' : '停止打标') : submitting ? '启动中…' : '现有图库打标' }}
+          {{ isRunning ? (submitting ? '停止中…' : '停止打标') : submitting ? '启动中…' : '开始打标' }}
         </button>
       </div>
 
@@ -235,23 +357,23 @@ onBeforeUnmount(() => {
 
         <div class="ai-metrics-grid">
           <div class="ai-metric-item">
-            <span class="ai-metric-label">总图片数</span>
+            <span class="ai-metric-label">总媒体</span>
             <span class="ai-metric-value">{{ formatNumber(displayTotal) }}</span>
           </div>
           <div class="ai-metric-item">
-            <span class="ai-metric-label">已打标数</span>
+            <span class="ai-metric-label">已打标</span>
             <span class="ai-metric-value">{{ formatNumber(displayTagged) }}</span>
           </div>
           <div class="ai-metric-item">
-            <span class="ai-metric-label">待打标数</span>
+            <span class="ai-metric-label">待打标</span>
             <span class="ai-metric-value">{{ formatNumber(displayPending) }}</span>
           </div>
           <div class="ai-metric-item">
-            <span class="ai-metric-label">百分比进度</span>
+            <span class="ai-metric-label">进度</span>
             <span class="ai-metric-value">{{ displayPercent.toFixed(1) }}%</span>
           </div>
           <div class="ai-metric-item">
-            <span class="ai-metric-label">打标速度</span>
+            <span class="ai-metric-label">速度</span>
             <span class="ai-metric-value">{{ speedText }}</span>
           </div>
         </div>
@@ -265,14 +387,49 @@ onBeforeUnmount(() => {
           错误信息：{{ job.error }}
         </div>
       </div>
+
+      <AiFailedWorksStrip
+        v-if="failedTotal > 0"
+        :items="failedItems"
+        :total="failedTotal"
+        :loading="loadingFailed"
+        :has-more="failedHasMore"
+        :loading-more="loadingMoreFailed"
+        @open-failed-folder="emit('openFailedWorksFolder')"
+        @load-more="loadMoreFailedWorks"
+      />
+
+      <div class="ai-lib-pacing" data-tip="仅作用于现有图库打标，单文件夹与新入库任务默认使用平衡档位">
+        <div class="ai-lib-pacing-info">
+          <div class="ai-lib-pacing-title">
+            <span class="ai-lib-pacing-ico" v-html="ICONS.bolt"></span>
+            <span>防卡顿档位</span>
+          </div>
+          <div class="s-hint info-detail-only">
+            仅作用于现有图库打标；单文件夹与新入库任务默认使用平衡档位
+          </div>
+          <div v-if="localPacingMode === 'max'" class="s-hint s-hint-warn">
+            最高速会占满显卡，期间界面可能明显卡顿
+          </div>
+          <div v-else class="s-hint s-hint-warn info-detail-only">
+            最高速会占满显卡，可能影响界面流畅度
+          </div>
+        </div>
+        <FluentSelect
+          :model-value="localPacingMode"
+          :options="pacingOptions"
+          min-width="210px"
+          @update:model-value="onPacingChange($event)"
+        />
+      </div>
     </div>
 
-    <div class="s-card" data-tip="等待单个作品下载完成后自动后台增量打标">
+    <div class="s-card" data-tip="单个作品下载完成后自动在后台打标">
       <div class="s-left">
         <div class="s-ico" v-html="ICONS.syncUpdate"></div>
         <div class="s-info">
-          <div class="s-name">新入库图片自动打标</div>
-          <div class="s-hint">等待单个作品下载完成后自动后台增量打标</div>
+          <div class="s-name">新入库自动打标</div>
+          <div class="s-hint info-detail-only">单个作品下载完成后自动在后台打标</div>
         </div>
       </div>
       <div class="s-ctrl">
@@ -451,6 +608,37 @@ onBeforeUnmount(() => {
 .ai-lib-meta.is-error {
   color: var(--status-danger);
 }
+.ai-lib-pacing {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ai-lib-pacing-info {
+  min-width: 0;
+}
+.ai-lib-pacing-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.ai-lib-pacing-ico {
+  color: var(--text-secondary);
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.s-hint-warn {
+  color: var(--status-warning);
+  line-height: 1.45;
+}
 .act-btn {
   background: var(--bg-active);
   border: 1px solid var(--border-strong);
@@ -489,6 +677,10 @@ onBeforeUnmount(() => {
 @media (max-width: 720px) {
   .ai-metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ai-lib-pacing {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 </style>

@@ -11,11 +11,12 @@ import type { SpatialSettingsSectionId } from '../../composables/spatial/setting
 import type { ToastAction } from '../../composables/useAppShellState'
 import type { WorkChapterGroup, WorkFolderSortBy } from '../../composables/useWorkFolderLoader'
 import type { ArtistMediaFilter, FavoriteSyncEvent, PluginItem, WorkItem } from '../../types'
+import SpatialAiFailedFolderBody from './SpatialAiFailedFolderBody.vue'
 import SpatialArtistFolderBody from './SpatialArtistFolderBody.vue'
 import SpatialWorkFolderBody from './SpatialWorkFolderBody.vue'
 
 const props = defineProps<{
-  kind: 'artist' | 'work_folder'
+  kind: 'artist' | 'work_folder' | 'ai_failed'
   creatorId?: number | null
   creatorSource?: string
   plugin?: PluginItem | null
@@ -192,6 +193,20 @@ onBeforeUnmount(() => {
       @go-back="emit('goBack')"
       @not-found="emit('notFound')"
       @select-creator="(cid, src) => emit('selectCreator', cid, src)"
+      @open-work-in-list="emit('openWorkInList', $event)"
+      @scroll-position-change="(left, key) => emit('scrollPositionChange', left, key)"
+    />
+
+    <SpatialAiFailedFolderBody
+      v-else-if="kind === 'ai_failed'"
+      key="ai_failed"
+      :target-row-height="targetRowHeight"
+      :enable-tooltips="enableTooltips"
+      :refresh-tick="refreshTick"
+      :initial-scroll-left="initialScrollLeft"
+      :paused="paused"
+      :favorite-sync="favoriteSync"
+      @go-back="emit('goBack')"
       @open-work-in-list="emit('openWorkInList', $event)"
       @scroll-position-change="(left, key) => emit('scrollPositionChange', left, key)"
     />

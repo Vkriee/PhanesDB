@@ -20,9 +20,22 @@ from typing import BinaryIO
 
 from PIL import Image
 
-_FFMPEG_BIN = shutil.which("ffmpeg")
+_ffmpeg_bin_cache: str | None = None
 _FFMPEG_DUR_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
 _FFMPEG_DIM_RE = re.compile(r"Stream\s+#\d+:\d+.*?Video:.*?,\s*(\d{2,5})x(\d{2,5})\b")
+
+
+def _get_ffmpeg_bin() -> str | None:
+    """惰性定位并缓存本机 ffmpeg 可执行文件路径（仅缓存有效路径，不永久锁定 None）。"""
+    global _ffmpeg_bin_cache
+    if _ffmpeg_bin_cache:
+        if os.path.isfile(_ffmpeg_bin_cache):
+            return _ffmpeg_bin_cache
+        _ffmpeg_bin_cache = None
+    found = shutil.which("ffmpeg")
+    if found:
+        _ffmpeg_bin_cache = found
+    return found
 
 
 @dataclass(slots=True)
@@ -36,7 +49,19 @@ class MediaProbeResult:
 
 _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".jfif"}
 _GIF_EXTS = {".gif"}
-_VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm"}
+_VIDEO_EXTS = {
+    ".mp4",
+    ".mov",
+    ".m4v",
+    ".webm",
+    ".mkv",
+    ".avi",
+    ".ts",
+    ".flv",
+    ".wmv",
+    ".mpg",
+    ".mpeg",
+}
 
 
 def classify_media_ext(filename: str) -> str | None:
@@ -322,13 +347,14 @@ def _parse_moov_bytes(moov: bytes) -> tuple[int, int, int]:
 
 
 def _probe_video_via_ffmpeg(path: str) -> tuple[int, int, int]:
-    """针对非标准 MP4 / WebM / 分片 MOV 容器的兜底元数据头探测。"""
-    if not _FFMPEG_BIN:
+    """针对非标准 MP4 / WebM / MKV / AVI / 分片 MOV 容器的兜底元数据头探测。"""
+    ffmpeg_bin = _get_ffmpeg_bin()
+    if not ffmpeg_bin:
         return 0, 0, 0
     try:
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.run(
-            [_FFMPEG_BIN, "-hide_banner", "-i", path],
+            [ffmpeg_bin, "-hide_banner", "-i", path],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=5,
@@ -391,7 +417,8 @@ def probe_media_file(path: str, media_type: str | None = None, file_size: int | 
     快速探测本地媒体文件的真实像素宽高与视频时长。
     绝不加载整张像素缓冲区，耗时约 0.03~0.15ms / 文件。
     """
-    mtype = media_type or classify_media_ext(path) or "image"
+    ext_type = classify_media_ext(path)
+    mtype = "video" if ext_type == "video" else (media_type or ext_type or "image")
     try:
         fsize = file_size if file_size is not None else os.path.getsize(path)
     except OSError:

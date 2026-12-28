@@ -12,6 +12,7 @@ from typing import Any
 
 from ..media_probe import _GIF_EXTS, _IMAGE_EXTS, _VIDEO_EXTS, classify_media_ext
 from ..plugin_sdk import DEFAULT_LIBRARY_ROOT_NAME
+from .creator_stats import refresh_creator_stats
 from .fts_batch import sync_works_fts_in_conn
 
 LOCAL_SOURCE_ID = "local"
@@ -257,21 +258,7 @@ def remove_local_folder_from_db(local_db: Any, abs_path: str) -> dict[str, int]:
 
 
 def _refresh_local_creator_stats(conn: Any, creator_id: int) -> None:
-    st = conn.execute(
-        """
-        SELECT COUNT(DISTINCT w.id) AS wc, COUNT(mf.id) AS mc,
-               COALESCE(SUM(CASE WHEN mf.id IS NOT NULL AND mf.media_type != 'video' THEN 1 ELSE 0 END), 0) AS pc,
-               COALESCE(SUM(CASE WHEN mf.media_type = 'video' THEN 1 ELSE 0 END), 0) AS vc,
-               COALESCE(SUM(mf.file_size), 0) AS tb
-        FROM works w LEFT JOIN media_files mf ON mf.work_id = w.id
-        WHERE w.creator_id = ? AND w.trashed_at = 0
-        """,
-        (creator_id,),
-    ).fetchone()
-    conn.execute(
-        "UPDATE creators SET work_count=?, media_count=?, photo_count=?, video_count=?, total_bytes=? WHERE id=?",
-        (int(st["wc"] or 0), int(st["mc"] or 0), int(st["pc"] or 0), int(st["vc"] or 0), int(st["tb"] or 0), creator_id),
-    )
+    refresh_creator_stats(conn, creator_id)
 
 
 def _upsert_local_creator(conn: Any, handle: str, abs_p: str, origin: str, now_ts: int) -> int:

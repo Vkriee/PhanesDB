@@ -102,7 +102,7 @@ def serialize_like_for_db(
                 "media_index": len(media_files),
                 "rel_path": f"{folder_name}/{fname}",
                 "original_url": url,
-                "media_type": meta.get("media_type", "video"),
+                "media_type": "video",
                 "width": int(meta.get("width") or 0),
                 "height": int(meta.get("height") or 0),
                 "duration_ms": int(meta.get("duration_ms") or 0),

@@ -9,12 +9,19 @@ import time
 
 from ..app_config import load_app_settings, mask_app_settings_for_display
 from ..autostart import reconcile_autostart_setting
+from ..db.helpers import normalize_gallery_sort_by
 from ..db.rating_filter import resolve_effective_allowed_ratings
 from ..llm.client import VALID_REASONING_EFFORTS
 from ..nl_search import NlTagSearchError
 from ..plugin_manager.hook_loader import OnlineActionError
 from ..tag_dict import default_tag_dict
 from .context import RequestContext
+from .folder_role import (
+    annotate_creators_list,
+    annotate_creators_tree,
+    annotate_single_creator,
+    handle_link_creator_config,
+)
 from .move_actions import handle_move_favorite_works
 from .work_actions import (
     execute_plugin_unfavorite,
@@ -27,6 +34,7 @@ from .work_actions import (
 _RE_WORK_FAV = re.compile(r"^/api/works/(\d+)/favorite$")
 _RE_WORK_ONLINE_UNFAV = re.compile(r"^/api/works/(\d+)/online-unfavorite$")
 _RE_WORK = re.compile(r"^/api/works/(\d+)$")
+_RE_CREATOR_LINK_CONFIG = re.compile(r"^/api/creators/(\d+)/link-config$")
 _RE_CREATOR = re.compile(r"^/api/creators/(\d+)$")
 _BOOTSTRAP_SNAPSHOT_REFRESH_DELAY_SEC = 1.5
 
@@ -54,7 +62,7 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
 
     if path == "/api/bootstrap" and method == "GET":
         srv.settings = reconcile_autostart_setting(load_app_settings())
-        gal_sort = str(srv.settings.get("ui_state", {}).get("gallery_sort_by") or "works_desc")
+        gal_sort = normalize_gallery_sort_by(srv.settings.get("ui_state", {}).get("gallery_sort_by"))
         prefs = srv.settings.get("preferences") or {}
         filter_active = (
             resolve_effective_allowed_ratings(
@@ -70,7 +78,7 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
             tree = snap.get("creators_tree") or {}
             init_gal = (
                 snap.get("initial_gallery")
-                if snap.get("gallery_sort_by") == gal_sort
+                if normalize_gallery_sort_by(snap.get("gallery_sort_by")) == gal_sort
                 else None
             )
             from_snapshot = True
@@ -86,6 +94,11 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
             tree = snap["creators_tree"]
             init_gal = snap["initial_gallery"]
             from_snapshot = False
+
+        tree = await asyncio.to_thread(annotate_creators_tree, tree, srv)
+        if isinstance(init_gal, dict) and isinstance(init_gal.get("items"), list):
+            annotated_init_items = await asyncio.to_thread(annotate_creators_list, init_gal["items"], srv)
+            init_gal = {**init_gal, "items": annotated_init_items}
 
         await ctx.send_json(
             {
@@ -117,6 +130,7 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
             asyncio.to_thread(srv.db.list_creators_tree),
             asyncio.to_thread(srv.thumbs.get_cache_stats),
         )
+        tree = await asyncio.to_thread(annotate_creators_tree, tree, srv)
         srv._cached_cache_stats = cache_stats
         if getattr(srv, "_bootstrap_snapshot_dirty", False) and hasattr(
             srv, "schedule_bootstrap_snapshot_refresh"
@@ -134,19 +148,79 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
 
     if path == "/api/gallery" and method == "GET":
         src_param = ctx.q_str("source", "").strip().lower() or None
+        preview_limit = min(12, max(1, ctx.q_int("preview_limit", 4)))
+        if "creator_ids" in ctx.qs:
+            if not src_param:
+                await ctx.send_json({"error": "定向查询 creator_ids 必须提供 source 参数"}, status=400)
+                return True
+            raw_cids = ctx.q_str("creator_ids", "").strip()
+            parsed_cids: list[int] = []
+            seen_cids: set[int] = set()
+            for tok in raw_cids.split(","):
+                tok = tok.strip()
+                if not tok:
+                    continue
+                if tok.lstrip("-").isdigit():
+                    val = int(tok)
+                    if val > 0 and val not in seen_cids:
+                        seen_cids.add(val)
+                        parsed_cids.append(val)
+                        if len(parsed_cids) >= 100:
+                            break
+            if not parsed_cids:
+                await ctx.send_json(
+                    {
+                        "items": [],
+                        "total": 0,
+                        "offset": 0,
+                        "limit": 0,
+                        "has_more": False,
+                        "targeted": True,
+                    }
+                )
+                return True
+            try:
+                target_db = srv.db.get_db(src_param)
+            except KeyError:
+                await ctx.send_json({"error": f"未知数据源: {src_param}"}, status=404)
+                return True
+            data = await asyncio.to_thread(
+                target_db.query_gallery_creators,
+                offset=0,
+                limit=len(parsed_cids),
+                sort_by=normalize_gallery_sort_by(ctx.q_str("sort_by", "works_desc")),
+                source=src_param,
+                preview_limit=preview_limit,
+                creator_ids=parsed_cids,
+            )
+            items = data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), list) else []
+            items = await asyncio.to_thread(annotate_creators_list, items, srv)
+            await ctx.send_json(
+                {
+                    "items": items,
+                    "total": len(items),
+                    "offset": 0,
+                    "limit": len(parsed_cids),
+                    "has_more": False,
+                    "targeted": True,
+                }
+            )
+            return True
         try:
             data = await asyncio.to_thread(
                 srv.db.query_gallery_creators,
                 offset=max(0, ctx.q_int("offset", 0)),
                 limit=min(200, max(1, ctx.q_int("limit", 40))),
                 search=ctx.q_str("search", ""),
-                sort_by=ctx.q_str("sort_by", "works_desc"),
+                sort_by=normalize_gallery_sort_by(ctx.q_str("sort_by", "works_desc")),
                 source=src_param,
-                preview_limit=min(12, max(1, ctx.q_int("preview_limit", 4))),
+                preview_limit=preview_limit,
             )
         except KeyError:
             await ctx.send_json({"error": f"未知数据源: {src_param}"}, status=404)
             return True
+        if isinstance(data, dict) and isinstance(data.get("items"), list):
+            data = {**data, "items": await asyncio.to_thread(annotate_creators_list, data["items"], srv)}
         await ctx.send_json(data)
         return True
 
@@ -389,6 +463,11 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
             await ctx.send_json(res)
             return True
 
+    m_creator_link = _RE_CREATOR_LINK_CONFIG.match(path)
+    if m_creator_link and method == "POST":
+        await handle_link_creator_config(ctx, int(m_creator_link.group(1)))
+        return True
+
     m_creator = _RE_CREATOR.match(path)
     if m_creator and method == "GET":
         cid = int(m_creator.group(1))
@@ -398,7 +477,8 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
             await ctx.send_json({"error": "画师不存在"}, status=404)
         else:
             caps = resolve_creator_folder_capabilities(srv, detail)
-            await ctx.send_json({**detail, **caps})
+            role_ann = await asyncio.to_thread(annotate_single_creator, srv, detail)
+            await ctx.send_json({**detail, **caps, **role_ann})
         return True
 
     if path == "/api/tag-translations" and method == "GET":

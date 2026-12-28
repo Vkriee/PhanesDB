@@ -49,6 +49,7 @@ export function makeSpatialFolderEntryKey(
     const base = `work_folder:${src}:${input.workId}`
     return input.seriesId && input.seriesId > 0 ? `${base}:s${input.seriesId}` : base
   }
+  if (input.activeView === 'ai_failed') return 'ai_failed'
   return null
 }
 
@@ -100,7 +101,7 @@ export function resolveSpatialStageView(input: {
   const showClusterStage =
     input.clusterOpen !== undefined ? Boolean(input.clusterOpen) : Boolean(input.libraryOpen)
   if (showClusterStage) return 'library'
-  if (input.activeView === 'artist' || input.activeView === 'work_folder') return 'folder'
+  if (input.activeView === 'artist' || input.activeView === 'work_folder' || input.activeView === 'ai_failed') return 'folder'
   return 'home'
 }
 

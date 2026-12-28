@@ -2,10 +2,13 @@
 import { computed, ref, toRef, watch } from 'vue'
 import { formatBytes, formatNumber } from '../api'
 import { useTrashLoader } from '../composables/useTrashLoader'
+import { useWorkActionBus } from '../composables/workActionBus'
 import { ICONS } from '../icons'
-import type { TrashActionType, TrashItem, WorkItem } from '../types'
+import type { TrashActionFilter, TrashActionType, TrashItem, WorkItem } from '../types'
+import FluentConfirmModal from './FluentConfirmModal.vue'
 import FluentSelect from './FluentSelect.vue'
 import JustifiedGrid from './JustifiedGrid.vue'
+import TrashFolderCard from './trash/TrashFolderCard.vue'
 
 const props = defineProps<{
   targetRowHeight: number
@@ -36,15 +39,20 @@ type TrashSortKey =
 const EMPTY_IDS = new Set<number>()
 const EMPTY_TIMELINE: [] = []
 
-const actionFilter = ref<'all' | TrashActionType>('all')
+const actionFilter = ref<TrashActionFilter>('all')
+const workActions = useWorkActionBus()
 const sortBy = ref<TrashSortKey>('trashed_desc')
 const selectMode = ref(false)
 const selectedKeys = ref<Set<string>>(new Set())
 
-const { items, total, loading, loadError, reload } = useTrashLoader({
-  actionFilter,
-  refreshTick: toRef(props, 'refreshTick'),
-})
+const {
+  items, folders, total, folderCount, trashCount, loading, loadError, getFolderPendingAction,
+  activeFolder, activeFolderItems, activeFolderTotal, activeFolderHasMore, activeFolderLoading, activeFolderLoadingMore, activeFolderError,
+  openFolder, loadMoreActiveFolder, retryActiveFolder, closeActiveFolder,
+  pendingPurgeFolder, purgeRetryForceLocal, purgeRetryMessage, requestPurgeFolder, cancelPurgeFolder, restoreFolder, confirmPurgeFolder, reload,
+} = useTrashLoader({ actionFilter, refreshTick: toRef(props, 'refreshTick') })
+const showFolders = computed(() => (actionFilter.value === 'all' || actionFilter.value === 'folder') && folders.value.length > 0)
+const showWorks = computed(() => actionFilter.value !== 'folder' && !(actionFilter.value === 'all' && folders.value.length > 0 && sortedItems.value.length === 0))
 
 const sortOptions = [
   { label: '移入最新', value: 'trashed_desc' },
@@ -55,12 +63,13 @@ const sortOptions = [
   { label: '最高点赞', value: 'likes_desc' },
 ]
 
-const actionFilterOptions = [
+const actionFilterOptions = computed(() => [
   { label: '全部', value: 'all' },
+  { label: folderCount.value > 0 ? `文件夹 (${folderCount.value})` : '文件夹', value: 'folder' },
   { label: '删除', value: 'delete' },
   { label: '取消收藏', value: 'unfavorite' },
   { label: '黑名单', value: 'blacklist' },
-]
+])
 
 const rowHeightOptions = [
   { label: '紧凑视图', value: 170 },
@@ -128,7 +137,7 @@ function formatCnDate(ts: number): string {
 }
 
 const dateRangeLabel = computed(() => {
-  const prefix = actionFilter.value === 'all' ? '' : `${actionLabel(actionFilter.value)} · `
+  const prefix = actionFilter.value === 'all' ? '' : `${actionFilter.value === 'folder' ? '文件夹' : actionLabel(actionFilter.value)} · `
   const { minTs, maxTs } = stats.value
   if (minTs <= 0 || maxTs <= 0) {
     return prefix ? `${prefix}全部条目` : '全部已移入条目'
@@ -198,6 +207,9 @@ function onOpenWork(index: number) {
   })
 }
 
+function onOpenFolderWork(index: number) { const f = activeFolder.value; emit('openWorkInList', { listTitle: f ? `回收站 / ${f.display_name || f.handle}` : '回收站', items: activeFolderItems.value, index }) }
+function onNeedMoreFolder(idx: number) { if (activeFolderHasMore.value && idx >= activeFolderItems.value.length - 12) loadMoreActiveFolder() }
+
 function onBatchRestore() {
   if (selectedTargets.value.length === 0) return
   emit('restoreItems', selectedTargets.value)
@@ -224,21 +236,25 @@ function formatRemaining(days: number): string {
 }
 
 const emptyText = computed(() =>
-  actionFilter.value === 'all' ? '回收站为空' : '当前筛选下暂无作品',
+  actionFilter.value === 'all' ? '回收站为空' : actionFilter.value === 'folder' ? '暂无已移入回收站的文件夹' : '当前筛选下暂无作品',
 )
 </script>
 
 <template>
   <div class="pane-padded trash-view">
     <div class="pinned-artist-header">
-      <div class="pa-left">
+      <div v-if="activeFolder" class="pa-left">
+        <button type="button" class="tb-pill" data-tip="返回回收站" @click="closeActiveFolder"><span class="tb-ico-svg" v-html="ICONS.arrowLeft"></span><span>返回回收站</span></button>
+        <div class="pa-info"><div class="pa-name-row"><span class="pa-name">{{ activeFolder.display_name || activeFolder.handle || `#${activeFolder.creator_id}` }}</span></div><div class="pa-stats"><span>{{ formatNumber(activeFolderTotal || activeFolder.work_count) }} 件作品</span><span v-if="activeFolder.total_bytes > 0">本地占用 {{ formatBytes(activeFolder.total_bytes) }}</span><span>{{ formatRemaining(activeFolder.remaining_days) }}</span></div></div>
+      </div>
+      <div v-else class="pa-left">
         <div class="trash-avatar" v-html="ICONS.trash"></div>
         <div class="pa-info">
           <div class="pa-name-row">
             <span class="pa-name">回收站</span>
           </div>
           <div class="pa-stats">
-            <span>{{ formatNumber(total) }} 件作品</span>
+            <span>{{ formatNumber(total) }} 件作品<template v-if="folderCount > 0"> · {{ formatNumber(folderCount) }} 个文件夹</template></span>
             <span v-if="items.length > 0 || total === 0">
               {{ formatNumber(stats.photos) }} 张照片,
               {{ formatNumber(stats.videos) }} 个视频
@@ -251,7 +267,8 @@ const emptyText = computed(() =>
         </div>
       </div>
 
-      <div class="pa-right">
+      <div v-if="activeFolder" class="pa-right"><div class="toolbar"><button type="button" class="tb-pill trash-restore-btn" :disabled="busy" @click="restoreFolder(activeFolder, workActions.notify)"><span class="tb-ico-svg" v-html="ICONS.restore"></span><span>还原文件夹</span></button><button type="button" class="tb-danger" :disabled="busy" @click="requestPurgeFolder(activeFolder)"><span class="tb-ico-svg" v-html="ICONS.trash"></span><span>彻底删除</span></button></div></div>
+      <div v-else class="pa-right">
         <div class="toolbar">
           <button
             type="button"
@@ -327,7 +344,7 @@ const emptyText = computed(() =>
           <button
             type="button"
             class="tb-icon trash-empty-icon-btn"
-            :disabled="total === 0 || busy"
+            :disabled="trashCount === 0 || busy"
             data-tip="清空回收站"
             @click="emit('requestEmptyTrash')"
             v-html="ICONS.trash"
@@ -336,7 +353,11 @@ const emptyText = computed(() =>
       </div>
     </div>
 
-    <div class="sub-date">
+    <div v-if="activeFolder" class="sub-date">
+      <span>回收站 / {{ activeFolder.display_name || activeFolder.handle }}</span>
+      <span class="sub-note">{{ activeFolderLoading ? '正在加载作品...' : activeFolderError ? '加载失败' : `共 ${formatNumber(activeFolderTotal)} 条作品（已载入 ${formatNumber(activeFolderItems.length)} 条）` }}<button v-if="activeFolderError" type="button" class="sub-retry-btn" @click="retryActiveFolder">重试</button></span>
+    </div>
+    <div v-else class="sub-date">
       <span>{{ dateRangeLabel }}</span>
       <span class="sub-note">
         <template v-if="loading && items.length === 0">正在加载作品...</template>
@@ -351,12 +372,21 @@ const emptyText = computed(() =>
       </span>
     </div>
 
-    <div v-if="loading && items.length === 0" class="trash-state-wrap">
+    <template v-if="activeFolder">
+      <div v-if="activeFolderLoading && activeFolderItems.length === 0" class="trash-state-wrap"><div class="trash-spinner"></div></div>
+      <div v-else-if="activeFolderError && activeFolderItems.length === 0" class="trash-state-wrap"><span>{{ activeFolderError }}</span><button type="button" class="sub-retry-btn" @click="retryActiveFolder">重试</button></div>
+      <JustifiedGrid v-else :items="activeFolderItems" :timeline="EMPTY_TIMELINE" :target-row-height="targetRowHeight" :enable-tooltips="enableTooltips" :select-mode="false" :selected-ids="EMPTY_IDS" :total-count="activeFolderTotal" :loading-more="activeFolderLoadingMore" :paused="paused" :show-heart="false" disable-context-menu empty-text="该文件夹内暂无可显示作品" @open-work="onOpenFolderWork" @need-more-for-index="onNeedMoreFolder" @reach-bottom="loadMoreActiveFolder" />
+    </template>
+    <div v-else-if="loading && items.length === 0 && folders.length === 0" class="trash-state-wrap">
       <div class="trash-spinner"></div>
     </div>
-
-    <JustifiedGrid
-      v-else
+    <template v-else>
+      <div v-if="showFolders" class="trash-folder-grid">
+        <TrashFolderCard v-for="f in folders" :key="`${f.source}:${f.id}`" :item="f" :busy="busy" :pending-action="getFolderPendingAction(f.source, f.id)" @open="openFolder($event, workActions.notify)" @restore="restoreFolder($event, workActions.notify)" @purge="requestPurgeFolder" />
+      </div>
+      <div v-if="actionFilter === 'folder' && !loadError && folders.length === 0" class="trash-state-wrap">{{ emptyText }}</div>
+      <JustifiedGrid
+        v-else-if="showWorks"
       :items="sortedItems"
       :timeline="EMPTY_TIMELINE"
       :target-row-height="targetRowHeight"
@@ -423,7 +453,11 @@ const emptyText = computed(() =>
           {{ formatRemaining(asTrash(item).remaining_days) }}
         </span>
       </template>
-    </JustifiedGrid>
+      </JustifiedGrid>
+    </template>
+    <FluentConfirmModal :open="Boolean(pendingPurgeFolder)" :title="`彻底删除文件夹「${pendingPurgeFolder?.display_name || pendingPurgeFolder?.handle || ''}」？`" :confirm-text="purgeRetryForceLocal ? '仅彻底删除本地' : '确认彻底删除'" tone="danger" @cancel="cancelPurgeFolder" @confirm="confirmPurgeFolder(workActions.notify)">
+      {{ purgeRetryMessage || `将永久删除该文件夹内的全部本地文件与记录${pendingPurgeFolder?.online_unfavorite ? '，并同步取消对应的在线收藏' : ''}，删除后无法恢复。` }}
+    </FluentConfirmModal>
   </div>
 </template>
 
@@ -704,4 +738,5 @@ const emptyText = computed(() =>
 .trash-view :deep(.media-badge) {
   transition: opacity 0.14s ease;
 }
+.trash-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; margin-bottom: 12px; flex-shrink: 0; }
 </style>

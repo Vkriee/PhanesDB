@@ -39,6 +39,8 @@ export interface FolderClusterRulerInput {
   rawName?: string
   workCount?: number
   y: number
+  publishedAt?: number
+  crawledAt?: number
   updatedAt?: number
 }
 
@@ -50,7 +52,13 @@ export interface MindMapCreatorRulerInput {
   work_count?: number
 }
 
-export type FolderClusterRulerSortBy = 'works_desc' | 'updated_desc' | 'name_asc' | (string & {})
+export type FolderClusterRulerSortBy =
+  | 'published_desc'
+  | 'crawled_desc'
+  | 'works_desc'
+  | 'updated_desc'
+  | 'name_asc'
+  | (string & {})
 
 const DEFAULT_MAJOR_MIN_GAP_PX = 40
 const DEFAULT_DOT_MIN_GAP_PX = 12
@@ -211,7 +219,7 @@ export function computeVerticalRulerLayout(
   return { majors, dots }
 }
 
-/** 为图库聚簇视图生成垂直标尺标记（支持作品数/最近更新/名称三种排序） */
+/** 为图库聚簇视图生成垂直标尺标记（支持最近更新/最近入库/作品数/名称排序） */
 export function buildFolderClusterRulerMarkers(
   placedClusters: readonly FolderClusterRulerInput[],
   maxScrollY: number,
@@ -231,8 +239,11 @@ export function buildFolderClusterRulerMarkers(
     let isMajor = false
     let detail = `${name} · ${workCount} 作品`
 
-    if (sortBy === 'updated_desc') {
-      const tsMs = normalizeRulerTimestampMs(cluster.updatedAt)
+    if (sortBy === 'published_desc' || sortBy === 'crawled_desc' || sortBy === 'updated_desc') {
+      const rawTs = sortBy === 'published_desc'
+        ? cluster.publishedAt
+        : (cluster.crawledAt ?? cluster.updatedAt)
+      const tsMs = normalizeRulerTimestampMs(rawTs)
       if (tsMs > 0) {
         const d = new Date(tsMs)
         const year = String(d.getFullYear())

@@ -24,6 +24,7 @@ import AiTagDataPurgeSection from './AiTagDataPurgeSection.vue'
 
 const emit = defineEmits<{
   (e: 'notify', msg: string): void
+  (e: 'openFailedWorksFolder'): void
 }>()
 
 const { modelDownloads, thresholdsFtsProgress, setModelDownloadState, seedModelDownloads } =
@@ -38,13 +39,6 @@ const applyingThresh = ref(false)
 
 const generalThresh = ref(0.45)
 const charThresh = ref(0.85)
-
-const pacingOptions = [
-  { label: '极静默 (eco)', value: 'eco' },
-  { label: '平衡推荐 (balanced)', value: 'balanced' },
-  { label: '高速优先 (fast)', value: 'fast' },
-  { value: 'max', label: '最高速 · 满载 GPU 不限速' },
-]
 
 const tagLanguageOptions: Array<{ value: AiTagLanguage; label: string }> = [
   { value: 'zh', label: '中文' },
@@ -65,7 +59,7 @@ function formatProfileOption(p: ModelProfileInfo, recId?: string): string {
   const flags: string[] = []
   if (p.model_id === recId) flags.push('推荐')
   if (!p.installed) flags.push('未下载')
-  return flags.length > 0 ? `${p.display_name} (${flags.join(' · ')})` : p.display_name
+  return flags.length > 0 ? `${p.display_name} · ${flags.join(' · ')}` : p.display_name
 }
 
 const wdSelectOptions = computed(() =>
@@ -91,9 +85,20 @@ const hardwareSummary = computed(() => {
   if (!hw) return '尚未探测硬件'
   const gpuName = hw.selected_gpu?.name || 'CPU 模式'
   const vram = hw.vram_gb > 0 ? `${hw.vram_gb.toFixed(1)} GB` : '共享/无独显'
-  const tierText = hw.tier === 'quality' || hw.tier === 'high' ? '高质量档 (≥8GB)' : '轻量档 (<8GB)'
-  return `${gpuName} (${vram}) · Provider: ${hw.provider} · 推荐${tierText}`
+  const tierText = hw.tier === 'quality' || hw.tier === 'high' ? '高质量档' : '轻量档'
+  return `${gpuName} · ${vram} · 推荐${tierText}`
 })
+
+const hardwareDetail = computed(() => {
+  const hw = runtime.value?.hardware
+  if (!hw) return ''
+  const threshold = hw.tier === 'quality' || hw.tier === 'high' ? '≥8 GB 显存' : '<8 GB 显存'
+  return `执行后端 ${hw.provider} · 档位门槛 ${threshold}`
+})
+
+const hardwareTooltip = computed(() =>
+  hardwareDetail.value ? `${hardwareSummary.value} · ${hardwareDetail.value}` : hardwareSummary.value,
+)
 
 const coverageSummary = computed(() => {
   const g = coverage.value?.global
@@ -223,6 +228,12 @@ function selectTagLanguage(lang: AiTagLanguage) {
   )
 }
 
+function onPacingModeChanged(mode: AiPacingMode) {
+  if (runtime.value?.config) {
+    runtime.value.config = { ...runtime.value.config, pacing_mode: mode }
+  }
+}
+
 async function patchSwitch(payload: Parameters<typeof api.aiTagSwitchModels>[0], toastMsg?: string) {
   if (switching.value) return
   switching.value = true
@@ -247,7 +258,7 @@ function toggleFp16() {
   const nextVal = !Boolean(runtime.value.config.fp16_enabled)
   void patchSwitch(
     { fp16_enabled: nextVal },
-    nextVal ? '已开启 FP16 半精度加速（首次运行自动校验缓存）' : '已切换回原版 FP32 精度',
+    nextVal ? '已开启 FP16 半精度加速，首次运行将自动校验缓存' : '已切换回原版 FP32 精度',
   )
 }
 
@@ -279,7 +290,7 @@ async function applyThresholds() {
       refresh_fts: true,
     })
     if (runtime.value) runtime.value.config.tag_thresholds = res.tag_thresholds
-    emit('notify', '展示阈值已即时生效（0 GPU 重跑）')
+    emit('notify', '展示阈值已生效，无需重新运行模型')
   } catch (e: any) {
     emit('notify', `应用阈值失败：${e?.message || e}`)
   } finally {
@@ -316,17 +327,23 @@ onBeforeUnmount(() => {
   <div>
     <div class="s-group-title">本地 AI 自动打标</div>
     <div class="s-list">
-      <div class="s-card">
+      <div class="s-card" :data-tip="loading && !runtime ? undefined : hardwareTooltip">
         <div class="s-left">
           <div class="s-ico" v-html="ICONS.sparkle"></div>
           <div class="s-info">
             <div class="s-name">
               推理环境与硬件探测
               <span v-if="runtime" class="ai-pill" :class="runtime.ai_venv_ready ? 'ok' : 'warn'">
-                {{ runtime.ai_venv_ready ? '推理环境就绪' : '推理环境未就绪' }}
+                {{ runtime.ai_venv_ready ? '已就绪' : '未就绪' }}
               </span>
             </div>
-            <div class="s-hint">{{ loading && !runtime ? '正在检测硬件与环境…' : hardwareSummary }}</div>
+            <div class="s-hint">
+              <template v-if="loading && !runtime">正在检测硬件与环境…</template>
+              <template v-else>
+                <span>{{ hardwareSummary }}</span>
+                <span v-if="hardwareDetail" class="info-detail-only"> · {{ hardwareDetail }}</span>
+              </template>
+            </div>
           </div>
         </div>
         <button type="button" class="act-btn" :disabled="checking" @click="loadAll(true)">
@@ -336,14 +353,17 @@ onBeforeUnmount(() => {
 
       <AiLibraryTaggingPanel
         :auto-tag-on-ingest="Boolean(runtime?.config.auto_tag_on_ingest)"
+        :pacing-mode="runtime?.config.pacing_mode || 'balanced'"
         :runtime-ready="Boolean(runtime?.ai_venv_ready)"
         :busy-disabled="(loading && !runtime) || switching"
+        @pacing-mode-change="onPacingModeChanged"
         @toggle-auto-tag="
           patchAiConfig(
             { auto_tag_on_ingest: $event },
             $event ? '已开启新入库自动打标' : '已关闭新入库自动打标',
           )
         "
+        @open-failed-works-folder="emit('openFailedWorksFolder')"
         @notify="emit('notify', $event)"
       />
 
@@ -372,30 +392,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="s-card" data-tip="控制批间让步与显卡占用，确保后台打标时刷图零卡顿">
-        <div class="s-left">
-          <div class="s-ico" v-html="ICONS.bolt"></div>
-          <div class="s-info">
-            <div class="s-name">批打标防卡顿档位 (Pacing)</div>
-            <div class="s-hint info-detail-only">控制批间让步与显卡占用，确保后台打标时刷图零卡顿</div>
-            <div class="s-hint s-hint-warn">最高速仅推荐进行长时间大量图片打标时使用，且会明显感到UI交互卡顿，日常使用建议平衡档位</div>
-          </div>
-        </div>
-        <FluentSelect
-          :model-value="runtime?.config.pacing_mode || 'balanced'"
-          :options="pacingOptions"
-          min-width="210px"
-          @update:model-value="patchSwitch({ pacing_mode: $event as AiPacingMode }, '已更新防卡顿档位')"
-        />
-      </div>
-
-      <div class="s-card" data-tip="仅对独立 GPU（DirectML/CUDA）生效，首次开启自动生成并校验 model.fp16.onnx">
+      <div class="s-card" data-tip="仅对独立显卡生效；首次开启会自动生成并校验加速缓存，异常时自动回退 FP32 精度">
         <div class="s-left">
           <div class="s-ico" v-html="ICONS.sparkle"></div>
           <div class="s-info">
             <div class="s-name">FP16 半精度加速</div>
-            <div class="s-hint">
-              仅对独立 GPU（DirectML/CUDA）生效；首次开启会在本地基于原版模型一次性生成 <code>model.fp16.onnx</code> 缓存并自动完成 FP32/FP16 一致性校验，原版模型不动，异常自动回退 FP32 保障打标质量。
+            <div class="s-hint info-detail-only">
+              仅对独立显卡生效。首次开启会自动生成并校验加速缓存，不改动原版模型，异常时自动回退至 FP32 精度
             </div>
           </div>
         </div>
@@ -416,17 +419,17 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="s-card s-card-col">
-        <div class="s-left" data-tip="支持断点下载与按文件夹增量升级打标模型">
+        <div class="s-left" data-tip="支持断点下载与按文件夹升级打标模型">
           <div class="s-ico" v-html="ICONS.sliders"></div>
           <div class="s-info">
             <div class="s-name">模型配置与下载</div>
             <div v-if="coverageSummary" class="s-hint">{{ coverageSummary }}</div>
-            <div v-else class="s-hint info-detail-only">支持断点下载与按文件夹增量升级打标模型</div>
+            <div v-else class="s-hint info-detail-only">支持断点下载与按文件夹升级打标模型</div>
           </div>
         </div>
         <div class="ai-stack">
           <div class="ai-row spread">
-            <span class="ai-label">打标模型 (WD14)</span>
+            <span class="ai-label">打标模型</span>
             <div class="ai-ctrl-inline">
               <FluentSelect
                 :model-value="runtime?.config.active_wd_model || ''"
@@ -440,7 +443,7 @@ onBeforeUnmount(() => {
                   class="act-btn"
                   @click="cancelDownload(runtime.config.active_wd_model)"
                 >
-                  取消 ({{ Math.round(modelDownloads[runtime.config.active_wd_model]?.percent || 0) }}%)
+                  取消 {{ Math.round(modelDownloads[runtime.config.active_wd_model]?.percent || 0) }}%
                 </button>
               </template>
               <button
@@ -454,7 +457,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="ai-row spread">
-            <span class="ai-label">人脸检测模型 (SCRFD)</span>
+            <span class="ai-label">人脸检测模型</span>
             <div class="ai-ctrl-inline">
               <FluentSelect
                 :model-value="runtime?.config.active_face_model || ''"
@@ -468,7 +471,7 @@ onBeforeUnmount(() => {
                   class="act-btn"
                   @click="cancelDownload(runtime.config.active_face_model)"
                 >
-                  取消 ({{ Math.round(modelDownloads[runtime.config.active_face_model]?.percent || 0) }}%)
+                  取消 {{ Math.round(modelDownloads[runtime.config.active_face_model]?.percent || 0) }}%
                 </button>
               </template>
               <button
@@ -494,12 +497,12 @@ onBeforeUnmount(() => {
       />
 
       <div class="s-card s-card-col">
-        <div class="s-row-top" data-tip="拖动即时调整过滤门槛，免重新运行模型">
+        <div class="s-row-top" data-tip="拖动即时调整标签显示门槛，无需重新运行模型">
           <div class="s-left">
             <div class="s-ico" v-html="ICONS.target"></div>
             <div class="s-info">
               <div class="s-name">
-                展示阈值调节（0 GPU 重跑）
+                标签展示阈值
                 <span v-if="thresholdsFtsProgress?.status === 'running'" class="ai-pill warn">
                   {{
                     thresholdsFtsProgress.total > 0
@@ -511,7 +514,7 @@ onBeforeUnmount(() => {
                   索引已同步
                 </span>
               </div>
-              <div class="s-hint info-detail-only">拖动即时调整过滤门槛，免重新运行模型</div>
+              <div class="s-hint info-detail-only">拖动即时调整标签显示门槛，无需重新运行模型</div>
             </div>
           </div>
           <button type="button" class="act-btn act-btn-primary" :disabled="applyingThresh" @click="applyThresholds">
@@ -520,24 +523,24 @@ onBeforeUnmount(() => {
         </div>
         <div class="ai-stack">
           <label class="ai-row">
-            <span class="ai-label">WD14 通用标签阈值</span>
+            <span class="ai-label">通用标签阈值</span>
             <input v-model.number="generalThresh" type="range" min="0.20" max="0.90" step="0.01" class="ai-range" />
             <span class="ai-val">{{ generalThresh.toFixed(2) }}</span>
           </label>
           <label class="ai-row">
-            <span class="ai-label">WD14 角色标签阈值</span>
+            <span class="ai-label">角色标签阈值</span>
             <input v-model.number="charThresh" type="range" min="0.40" max="0.95" step="0.01" class="ai-range" />
             <span class="ai-val">{{ charThresh.toFixed(2) }}</span>
           </label>
         </div>
       </div>
 
-      <div class="s-card" data-tip="关闭时归入 R15；开启后从严归入 R18">
+      <div class="s-card" data-tip="关闭时将 questionable 归入 R15，开启后从严归入 R18">
         <div class="s-left">
           <div class="s-ico" v-html="ICONS.shield"></div>
           <div class="s-info">
-            <div class="s-name">将 questionable 归类为 R18</div>
-            <div class="s-hint info-detail-only">关闭时归入 R15；开启后从严归入 R18</div>
+            <div class="s-name">将可疑内容归入 R18</div>
+            <div class="s-hint info-detail-only">关闭时将 questionable 归入 R15，开启后从严归入 R18</div>
           </div>
         </div>
         <div class="s-ctrl">
@@ -576,7 +579,6 @@ onBeforeUnmount(() => {
 .s-ico { color: var(--text-secondary); width: 22px; display: flex; justify-content: center; flex-shrink: 0; }
 .s-name { font-size: 13.5px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .s-hint { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.s-hint-warn { color: var(--status-warning); line-height: 1.45; }
 .s-ctrl { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-secondary); flex-shrink: 0; }
 .ai-pill { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .ai-pill.ok { color: var(--status-success); background: var(--status-success-bg); border: 1px solid var(--status-success-border); }
@@ -618,7 +620,8 @@ onBeforeUnmount(() => {
 .ai-val { min-width: 38px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .act-btn {
   background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px;
-  padding: 6px 12px; font-size: 12px; color: var(--text-primary); cursor: pointer; transition: background 0.14s ease;
+  padding: 6px 12px; font-size: 12px; color: var(--text-primary); cursor: pointer;
+  white-space: nowrap; flex-shrink: 0; transition: background 0.14s ease;
 }
 .act-btn:hover:not(:disabled) { background: var(--bg-hover); }
 .act-btn:disabled { opacity: 0.55; cursor: default; }

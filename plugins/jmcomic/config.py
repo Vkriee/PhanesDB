@@ -563,3 +563,98 @@ def atomic_remove_album_target(
             pass
         raise
     return True
+
+
+def inspect_jmcomic_folder_config_link(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cfg = config if isinstance(config, dict) else {}
+    handle = str(creator_info.get("handle") or "").strip()
+    low = handle.lower()
+    folder_rel = str(creator_info.get("folder_rel_path") or "").replace("\\", "/").strip("/")
+    group_type = str(creator_info.get("group_type") or "").strip().lower()
+    if low == LOCAL_FAV_HANDLE or folder_rel == LOCAL_FAV_DIR_NAME:
+        return {"in_target_list": False, "summary": "", "kind": "local_favorites"}
+    if group_type == "author":
+        targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+        keys = {str(creator_info.get(k) or "").strip().lower() for k in ("handle", "display_name", "external_id") if str(creator_info.get(k) or "").strip()}
+        for entry in (targets.get("authors") or []):
+            s = str(entry or "").strip()
+            if s and s.lower() in keys:
+                return {"in_target_list": True, "summary": f"作者监控列表 ({creator_info.get('display_name') or handle})", "kind": "author"}
+        return {"in_target_list": False, "summary": "", "kind": "none"}
+    if low.startswith("fav_"):
+        fid = handle[4:].strip()
+        crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+        disabled = {str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()}
+        active = bool(fid and fid not in disabled)
+        return {"in_target_list": active, "summary": f"收藏夹同步 ({creator_info.get('display_name') or fid})" if active else "", "kind": "collect" if active else "none"}
+    return {"in_target_list": False, "summary": "", "kind": "none"}
+
+
+def unlink_jmcomic_folder_from_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cfg = config if isinstance(config, dict) else {}
+    handle = str(creator_info.get("handle") or "").strip()
+    low = handle.lower()
+    folder_rel = str(creator_info.get("folder_rel_path") or "").replace("\\", "/").strip("/")
+    group_type = str(creator_info.get("group_type") or "").strip().lower()
+    if low == LOCAL_FAV_HANDLE or folder_rel == LOCAL_FAV_DIR_NAME:
+        return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+    if group_type == "author":
+        targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+        keys = {str(creator_info.get(k) or "").strip().lower() for k in ("handle", "display_name", "external_id") if str(creator_info.get(k) or "").strip()}
+        kept: list[str] = []
+        removed: list[str] = []
+        for entry in (targets.get("authors") or []):
+            s = str(entry or "").strip()
+            if not s:
+                continue
+            if s.lower() in keys:
+                removed.append(s)
+            else:
+                kept.append(s)
+        if not removed:
+            return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+        return {
+            "changed": True,
+            "config_patch": {"targets": {"authors": kept}},
+            "restore_payload": {"kind": "author", "removed_entries": removed},
+            "summary": f"已从作者监控列表移除 {creator_info.get('display_name') or handle}",
+        }
+    if low.startswith("fav_"):
+        fid = handle[4:].strip()
+        if not fid:
+            return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+        crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+        disabled = [str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()]
+        if fid in disabled:
+            return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+        disabled.append(fid)
+        return {
+            "changed": True,
+            "config_patch": {"crawler": {"disabled_collects_ids": disabled}},
+            "restore_payload": {"kind": "collect", "collect_id": fid, "label": str(creator_info.get("display_name") or "")},
+            "summary": f"已取消勾选收藏夹「{creator_info.get('display_name') or fid}」同步",
+        }
+    return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+
+
+def relink_jmcomic_folder_to_config(restore_payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    rp = restore_payload if isinstance(restore_payload, dict) else {}
+    cfg = config if isinstance(config, dict) else {}
+    kind = str(rp.get("kind") or "").strip().lower()
+    if kind == "collect" or rp.get("collect_id"):
+        fid = str(rp.get("collect_id") or "").strip()
+        crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+        disabled = [str(x).strip() for x in (crawler.get("disabled_collects_ids") or []) if str(x).strip()]
+        if not fid or fid not in disabled:
+            return {"changed": False, "config_patch": {}, "summary": ""}
+        return {"changed": True, "config_patch": {"crawler": {"disabled_collects_ids": [x for x in disabled if x != fid]}}, "summary": f"已重新勾选收藏夹「{rp.get('label') or fid}」同步"}
+    entries = [str(x).strip() for x in (rp.get("removed_entries") or []) if str(x).strip()]
+    if entries:
+        targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+        cur = [str(x).strip() for x in (targets.get("authors") or []) if str(x).strip()]
+        existing = {x.lower() for x in cur}
+        added = [e for e in entries if e.lower() not in existing and not existing.add(e.lower())]
+        if added:
+            cur.extend(added)
+            return {"changed": True, "config_patch": {"targets": {"authors": cur}}, "summary": f"已重新加入作者监控列表 ({len(added)} 项)"}
+    return {"changed": False, "config_patch": {}, "summary": ""}

@@ -10,6 +10,7 @@ import traceback
 from typing import Any
 
 from ..app_config import DATA_DIR, PROJECT_ROOT, load_app_settings
+from ..db.helpers import normalize_gallery_sort_by
 from ..db.scanner_local import (
     LOCAL_SOURCE_ID,
     discover_local_folders,
@@ -41,9 +42,10 @@ class _PrewarmAndScanMixin:
         gallery_sort_by: str,
         initial_gallery: dict[str, Any],
     ) -> dict[str, Any]:
+        norm_sort = normalize_gallery_sort_by(gallery_sort_by)
         payload = {
             "version": 1,
-            "gallery_sort_by": gallery_sort_by,
+            "gallery_sort_by": norm_sort,
             "summary": summary,
             "creators_tree": tree,
             "initial_gallery": initial_gallery,
@@ -59,6 +61,7 @@ class _PrewarmAndScanMixin:
         return payload
 
     async def _build_live_bootstrap_data(self, gallery_sort_by: str) -> dict[str, Any]:
+        norm_sort = normalize_gallery_sort_by(gallery_sort_by)
         summary, tree, gal_page1 = await asyncio.gather(
             asyncio.to_thread(self.db.get_summary_counts),
             asyncio.to_thread(self.db.list_creators_tree),
@@ -66,15 +69,15 @@ class _PrewarmAndScanMixin:
                 self.db.query_gallery_creators,
                 offset=0,
                 limit=20,
-                sort_by=gallery_sort_by,
+                sort_by=norm_sort,
             ),
         )
-        initial_gallery = {"sort_by": gallery_sort_by, **gal_page1}
+        initial_gallery = {"sort_by": norm_sort, **gal_page1}
         snap = await asyncio.to_thread(
             self._save_bootstrap_snapshot_sync,
             summary,
             tree,
-            gallery_sort_by,
+            norm_sort,
             initial_gallery,
         )
         self._bootstrap_snapshot = snap
@@ -94,7 +97,7 @@ class _PrewarmAndScanMixin:
                     await asyncio.sleep(delay_sec)
                 if self._stop_event.is_set():
                     return
-                gal_sort = str((self.settings.get("ui_state") or {}).get("gallery_sort_by") or "works_desc")
+                gal_sort = normalize_gallery_sort_by((self.settings.get("ui_state") or {}).get("gallery_sort_by"))
                 await self._build_live_bootstrap_data(gal_sort)
             except asyncio.CancelledError:
                 raise
@@ -119,7 +122,7 @@ class _PrewarmAndScanMixin:
         if not getattr(self, "_bootstrap_snapshot_dirty", False):
             return
         try:
-            gal_sort = str((self.settings.get("ui_state") or {}).get("gallery_sort_by") or "works_desc")
+            gal_sort = normalize_gallery_sort_by((self.settings.get("ui_state") or {}).get("gallery_sort_by"))
             await asyncio.wait_for(self._build_live_bootstrap_data(gal_sort), timeout=3.0)
         except Exception:
             pass
@@ -154,7 +157,7 @@ class _PrewarmAndScanMixin:
         cfg = await asyncio.to_thread(load_app_settings)
         ui_cfg = cfg.get("ui_state", {})
         prefs_cfg = cfg.get("preferences", {})
-        gal_sort = str(ui_cfg.get("gallery_sort_by") or "works_desc")
+        gal_sort = normalize_gallery_sort_by(ui_cfg.get("gallery_sort_by"))
 
         # 1. 预热本地多语言标签词典
         await asyncio.to_thread(lambda: default_tag_dict().get_stats())
@@ -445,7 +448,7 @@ class _PrewarmAndScanMixin:
                     }
                     return self.scan_state
 
-                gal_sort = str((self.settings.get("ui_state") or {}).get("gallery_sort_by") or "works_desc")
+                gal_sort = normalize_gallery_sort_by((self.settings.get("ui_state") or {}).get("gallery_sort_by"))
                 snap = await self._build_live_bootstrap_data(gal_sort)
                 final_summary = snap["summary"]
                 self.scan_state = {

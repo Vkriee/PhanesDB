@@ -183,24 +183,6 @@ class _SqliteBlobCache:
         db_file_size = os.path.getsize(self.db_path) if os.path.isfile(self.db_path) else 0
         return {"count": cnt, "payload_bytes": total, "db_file_bytes": db_file_size}
 
-    def clear_kind(self, kind: str = "thumb") -> dict[str, int]:
-        with self._write_lock:
-            conn = self._get_conn()
-            row = conn.execute(
-                "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM cache_entries WHERE kind = ?",
-                (kind,),
-            ).fetchone()
-            removed = int(row[0] if row else 0)
-            freed = int(row[1] if row else 0)
-            conn.execute("DELETE FROM cache_entries WHERE kind = ?", (kind,))
-            conn.commit()
-            try:
-                conn.execute("PRAGMA incremental_vacuum")
-                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            except sqlite3.OperationalError:
-                pass
-            return {"removed": removed, "freed_bytes": freed}
-
     def close(self) -> None:
         with self._conns_lock:
             conns = list(self._all_conns)

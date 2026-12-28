@@ -61,6 +61,18 @@ async def handle_ai_tagger_library_routes(
         await ctx.send_json({"ok": True, **status})
         return True
 
+    if path == "/api/ai-tag/library-failed" and method == "GET":
+        mgr = getattr(ctx.server, "ai_library_tagger", None)
+        if mgr is None:
+            await ctx.send_json({"ok": False, "error": "全库 AI 打标服务尚未就绪"}, status=503)
+            return True
+        limit = max(1, min(200, ctx.q_int("limit", 60)))
+        offset = max(0, ctx.q_int("offset", 0))
+        source = ctx.q_str("source", "").strip().lower() or None
+        data = await mgr.get_failed_works_async(limit=limit, offset=offset, source=source)
+        await ctx.send_json({"ok": True, **data})
+        return True
+
     if path == "/api/ai-tag/library-job" and method == "POST":
         mgr = getattr(ctx.server, "ai_library_tagger", None)
         if mgr is None:

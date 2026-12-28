@@ -1,17 +1,22 @@
 // @role: 快速拖动方向预测、方向性前瞻缓冲与落点急载状态机单测（node --test）
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { computed, ref } from 'vue'
 import {
   BACKWARD_DIRECTION_RANK_OFFSET,
   computeCardDirectionRank,
   computeDirectionalBufferWindow,
   createFastScrollTracker,
+  DEFAULT_FAST_SCROLL_CONFIG,
   estimateLandingNeedMoreIndex,
   estimateTargetIndexForRatio,
   partitionDirectionalCards,
   sliceDirectionalRailCards,
 } from '../spatialFastScrollCore.ts'
 import { createSpatialLruQueue, SPATIAL_PRIORITY } from '../spatialLruQueueCore.ts'
+import { createSpatialThumbPool } from '../spatialThumbTransport.ts'
+import { useRailFastScrollBridge } from '../useRailFastScrollBridge.ts'
+import { useSpatialLruQueue } from '../useSpatialLruQueue.ts'
 import { computeSpatialRailLayout } from '../spatialRailLayoutCore.ts'
 import type { WorkItem } from '../../../types/media.ts'
 
@@ -487,4 +492,129 @@ test('rapid 5-step jump A -> B -> C -> D -> E synchronously aborts stale in-flig
   const eResults = await Promise.all([...ePromises, ...eBufPromises])
   assert.equal(eResults.every((r) => r.status === 'loaded'), true)
   assert.deepEqual(startedE.slice(0, 4), eVpKeys)
+})
+
+test('cold-start wheel notch and moderate browsing never trigger fastScrolling; hysteresis exits on deceleration', () => {
+  const tracker = createFastScrollTracker()
+  // 冷启动首下滚轮不得按 16ms 假算出高速尖峰
+  const first = tracker.recordScroll(100, 1000, { viewportWidth: 1920, source: 'wheel' })
+  assert.equal(first.snapshot.fastScrolling, false)
+  assert.equal(first.snapshot.velocityPxPerSec, 0)
+
+  // 正常浏览速度（100px/50ms = 2000px/s < 2600）连续滚轮不误触发快滚
+  for (let i = 1; i <= 5; i++) {
+    const r = tracker.recordScroll(100 + i * 100, 1000 + i * 50, {
+      viewportWidth: 1920,
+      source: 'wheel',
+    })
+    assert.equal(r.snapshot.fastScrolling, false)
+  }
+
+  // 真正高速甩动进入快滚
+  const fast1 = tracker.recordScroll(900, 1270, { viewportWidth: 1920, source: 'drag' })
+  const fast2 = tracker.recordScroll(1200, 1290, { viewportWidth: 1920, source: 'drag' })
+  assert.equal(fast1.snapshot.fastScrolling || fast2.snapshot.fastScrolling, true)
+  const velBeforeDup = tracker.getSnapshot().velocityPxPerSec
+
+  // 紧邻的零位移重复 scroll 事件不得削减速度或误退快滚
+  const dup = tracker.recordScroll(1200, 1292, { viewportWidth: 1920, source: 'scroll' })
+  assert.equal(dup.snapshot.fastScrolling, true)
+  assert.equal(dup.snapshot.velocityPxPerSec, velBeforeDup)
+
+  // 减速至低速区后需持续超过 fastExitHoldMs 才平滑退出（保留方向）
+  const calm1 = tracker.recordScroll(1210, 1320, { viewportWidth: 1920, source: 'inertia' })
+  assert.equal(calm1.exitedFast, false)
+  let exited = false
+  let t = 1320
+  let left = 1210
+  for (let i = 0; i < 12; i++) {
+    t += 20
+    left += 8
+    const step = tracker.recordScroll(left, t, { viewportWidth: 1920, source: 'inertia' })
+    if (step.exitedFast) {
+      exited = true
+      break
+    }
+  }
+  assert.equal(exited, true)
+  assert.equal(tracker.getSnapshot().fastScrolling, false)
+  assert.equal(tracker.getSnapshot().lastDirection, 1)
+
+  // timelineScrubbing 期间 tryExitFastScrolling 必须保持静默；普通快滚停手后允许自动退出
+  tracker.setTimelineScrubbing(true, left, t + 10)
+  assert.equal(tracker.tryExitFastScrolling(t + 500).exitedFast, false)
+  tracker.setTimelineScrubbing(false, left, t + 510)
+  tracker.recordScroll(left + 1200, t + 530, { viewportWidth: 1920, source: 'drag' })
+  assert.equal(tracker.getSnapshot().fastScrolling, true)
+  assert.equal(tracker.tryExitFastScrolling(t + 560).exitedFast, false)
+  assert.equal(tracker.tryExitFastScrolling(t + 530 + DEFAULT_FAST_SCROLL_CONFIG.fastExitHoldMs).exitedFast, true)
+
+  // 初始方向为 0 时提供更宽的对称预加载窗口
+  const neutral = computeDirectionalBufferWindow({ scrollLeft: 1000, viewportWidth: 1920, direction: 0 })
+  assert.equal(neutral.leftPx, neutral.rightPx)
+  assert.ok(neutral.rightPx >= 960)
+})
+
+test('rail bridge preserves viewport fetches on fast scroll, cancels all on ruler scrub, and resumes during coasting', async () => {
+  const items = ref(Array.from({ length: 120 }, (_, i) => makeWorkItem(i)))
+  const viewportWidth = ref(1200)
+  const scrollLeft = ref(0)
+  const layout = computed(() =>
+    computeSpatialRailLayout(items.value, {}, { viewportWidth: viewportWidth.value, viewportHeight: 600, density: 'active' }),
+  )
+  const maxScrollLeft = computed(() => Math.max(0, layout.value.totalWidth - viewportWidth.value))
+  const pool = createSpatialThumbPool({ maxEntries: 128, maxConcurrency: 4, taskTimeoutMs: 0 })
+  const startedUrls: string[] = []
+  const abortedUrls: string[] = []
+  const gates = new Map<string, ReturnType<typeof deferred<{ value: string; byteSize: number }>>>()
+  const lruQueue = useSpatialLruQueue({
+    externalQueue: pool,
+    scopeId: 'folder-bridge-test',
+    fetchThumb: (url, signal) => {
+      startedUrls.push(url)
+      const g = deferred<{ value: string; byteSize: number }>()
+      gates.set(url, g)
+      signal.addEventListener('abort', () => abortedUrls.push(url))
+      return g.promise
+    },
+  })
+  const bridge = useRailFastScrollBridge({
+    scrollLeft, viewportWidth, maxScrollLeft, layout, items,
+    resolveThumbUrl: (item) => `/api/thumb/${item.id}/0?h=420&source=${item.source}`,
+    lruQueue,
+    fastScrollConfig: { fastVelocityPxPerSec: 2000, slowExitVelocityPxPerSec: 900, fastExitHoldMs: 40 },
+  })
+  bridge.syncViewportQueue()
+  const firstVp = partitionDirectionalCards({ layout: layout.value, scrollLeft: 0, viewportWidth: 1200, direction: 0 })
+  const initialStarted = [...startedUrls]
+  assert.equal(initialStarted.length, 4)
+
+  // 非标尺快滚：保留仍在当前视口内的在途请求，仅拒绝新增路过任务
+  const countBeforeJump = startedUrls.length
+  bridge.recordScrollEvent(0, 1000)
+  bridge.recordScrollEvent(30, 1016)
+  bridge.recordScrollEvent(120, 1032)
+  assert.equal(bridge.isFastScrolling.value, true)
+  const vpUrlSet = new Set(firstVp.viewportCards.map((c) => `/api/thumb/${c.item.id}/0?h=420&source=${c.item.source}`))
+  assert.equal(abortedUrls.every((u) => !vpUrlSet.has(u)), true)
+  assert.equal(startedUrls.length, countBeforeJump)
+
+  // 滑行中减速（仍处于 inertiaCoasting）无需等 notifyInertiaEnd 即可恢复加载
+  bridge.notifyInertiaStart(0.5, 120)
+  scrollLeft.value = 120
+  bridge.recordScrollEvent(125, 1090)
+  bridge.recordScrollEvent(130, 1140)
+  assert.equal(bridge.isFastScrolling.value, false)
+
+  // 拖时间轴标尺：立即清空本作用域全部在途任务；松手后优先加载落点视口
+  bridge.setTimelineScrubbing(true)
+  assert.ok(abortedUrls.length > 0)
+  const targetLeft = Math.round(maxScrollLeft.value * 0.65)
+  startedUrls.length = 0
+  bridge.setTimelineScrubbing(false, 0.65, () => { scrollLeft.value = targetLeft })
+  const landedPart = partitionDirectionalCards({ layout: layout.value, scrollLeft: targetLeft, viewportWidth: 1200, direction: 1 })
+  const landedVpSet = new Set(landedPart.viewportCards.map((c) => `/api/thumb/${c.item.id}/0?h=420&source=${c.item.source}`))
+  assert.equal(startedUrls.slice(0, 4).every((u) => landedVpSet.has(u)), true)
+  bridge.clearSettleTimer()
+  pool.dispose()
 })

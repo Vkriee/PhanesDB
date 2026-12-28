@@ -84,6 +84,11 @@ export function appendThumbPriorityParam(
   return `${base}?${queryParts.join('&')}${hash}`
 }
 
+function isInvalidThumbContentType(resp: Response): string | null {
+  const ct = (resp.headers?.get?.('content-type') || '').trim().toLowerCase()
+  return ct && !ct.startsWith('image/') ? ct : null
+}
+
 /** 通过 fetch + AbortSignal 拉取缩略图并转成受控 blob: URL；纯 Node 环境安全回退 */
 export async function fetchSpatialThumbWithSignal(
   url: string,
@@ -110,9 +115,20 @@ export async function fetchSpatialThumbWithSignal(
     priority: priority === SPATIAL_PRIORITY.VIEWPORT ? 'high' : 'low',
   } as RequestInit
 
-  const resp = await fetch(reqUrl, fetchInit)
+  let resp = await fetch(reqUrl, fetchInit)
   if (!resp.ok) {
     throw new Error(`Thumb fetch failed (${resp.status}): ${url}`)
+  }
+  if (isInvalidThumbContentType(resp)) {
+    if (signal.aborted) throw createAbortError(`Thumb fetch aborted: ${url}`)
+    resp = await fetch(reqUrl, { ...fetchInit, cache: 'reload' })
+    if (!resp.ok) {
+      throw new Error(`Thumb fetch failed (${resp.status}): ${url}`)
+    }
+    const retryInvalidCt = isInvalidThumbContentType(resp)
+    if (retryInvalidCt) {
+      throw new Error(`Thumb fetch returned non-image (${retryInvalidCt}): ${url}`)
+    }
   }
   const blob = await resp.blob()
   // 二次检查 abort：防止 fetch 已完成但等待 blob 期间任务已被抢占取消而泄漏 blob URL

@@ -134,3 +134,30 @@ def apply_synced_cookies(cfg: dict[str, Any], cookie_str: str, meta: dict[str, A
         if not existing_user:
             cfg_patch["sources"] = {"danbooru_username": str(meta["account_name"])}
     return cfg_patch
+
+
+def inspect_folder_config_link(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    del creator_info, config
+    return {"in_target_list": False, "summary": "", "kind": "none"}
+
+
+def unlink_folder_from_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    del creator_info, config
+    return {"changed": False, "config_patch": {}, "restore_payload": {}, "summary": ""}
+
+
+def relink_folder_to_config(restore_payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    del restore_payload, config
+    return {"changed": False, "config_patch": {}, "summary": ""}
+
+
+def link_folder_to_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    del creator_info, config
+    return {
+        "ok": False,
+        "changed": False,
+        "already_linked": False,
+        "config_patch": {},
+        "summary": "",
+        "reason": "哈基米捕猎图集不支持加入长期同步目标",
+    }

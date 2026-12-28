@@ -10,6 +10,7 @@ from .capabilities import SourceCapabilities, db_matches_work_kind, normalize_wo
 from .database import MediaDatabase
 from .helpers import can_match_source, parse_search_query
 from .rating_filter import resolve_effective_allowed_ratings
+from .trash_folder_hub import TrashFolderHubMixin
 from .hub_merge import (
     build_summary_counts_payload,
     merge_search_suggestions_results,
@@ -19,7 +20,7 @@ from .hub_merge import (
 )
 
 
-class MultiSourceDatabaseHub:
+class MultiSourceDatabaseHub(TrashFolderHubMixin):
     """
     多爬虫独立数据库联邦调度器：
     - 每个 Cats 爬虫插件在自身专属目录维护独立的 SQLite + FTS5 数据库（如 plugins/twitter/data/twitter.db）

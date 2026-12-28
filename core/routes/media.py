@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+from typing import Any
 
+from ..db.queries_audio import resolve_trashed_folder_audio_path
+from ..media_probe import classify_media_ext
 from .context import RequestContext
 
 _RE_THUMB = re.compile(r"^/api/thumb/(\d+)(?:/(\d+))?$")
@@ -53,6 +56,36 @@ async def _resolve_audio_guarded(srv: object, wid: int, src_param: str | None):
     return info
 
 
+def _is_video_thumb_target(info: dict[str, Any]) -> bool:
+    return info.get("media_type") == "video" or classify_media_ext(str(info.get("full_path") or "")) == "video"
+
+
+async def _send_video_fallback_poster(
+    ctx: RequestContext, srv: object, info: dict[str, Any], *,
+    wid: int, midx: int, src_param: str | None,
+    allowed_at_start: frozenset[str] | None, method: str,
+) -> bool:
+    if ctx.is_disconnected():
+        return True
+    if _get_allowed_ratings(srv.db) != allowed_at_start:  # type: ignore[attr-defined]
+        if await _resolve_media_guarded(srv, wid, midx, src_param) is None:
+            await ctx.send_json({"error": "媒体不存在"}, status=404)
+            return True
+    poster_fn = getattr(srv.thumbs, "make_video_fallback_poster", None)  # type: ignore[attr-defined]
+    fallback_bytes = (
+        await asyncio.to_thread(poster_fn, int(info.get("width") or 1280), int(info.get("height") or 720))
+        if callable(poster_fn) else b""
+    )
+    if not fallback_bytes:
+        return False
+    await ctx.send_response(
+        200, fallback_bytes, content_type="image/webp",
+        extra_headers={"Cache-Control": "no-store, max-age=0", "X-Phanes-Thumb-Fallback": "1"},
+        head_only=(method == "HEAD"),
+    )
+    return True
+
+
 async def handle_media_routes(ctx: RequestContext) -> bool:
     srv = ctx.server
     path = ctx.path
@@ -74,35 +107,102 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
         if info is None:
             await ctx.send_json({"error": "媒体不存在"}, status=404)
             return True
+        is_fallback = False
         try:
-            thumb_bytes = await srv.thumbs.ensure_thumbnail_bytes(
-                info["full_path"],
-                media_type=info["media_type"],
-                target_height=target_h,
-                width=info["width"],
-                height=info["height"],
-                file_size=info.get("file_size"),
-                file_mtime=info.get("file_mtime"),
-                priority=priority,
-                abort_check=ctx.is_disconnected,
-            )
+            thumb_result_fn = getattr(srv.thumbs, "ensure_thumbnail_result", None)
+            if callable(thumb_result_fn):
+                thumb_bytes, is_fallback = await thumb_result_fn(
+                    info["full_path"],
+                    media_type=info["media_type"],
+                    target_height=target_h,
+                    width=info["width"],
+                    height=info["height"],
+                    file_size=info.get("file_size"),
+                    file_mtime=info.get("file_mtime"),
+                    priority=priority,
+                    abort_check=ctx.is_disconnected,
+                )
+            else:
+                thumb_bytes = await srv.thumbs.ensure_thumbnail_bytes(
+                    info["full_path"],
+                    media_type=info["media_type"],
+                    target_height=target_h,
+                    width=info["width"],
+                    height=info["height"],
+                    file_size=info.get("file_size"),
+                    file_mtime=info.get("file_mtime"),
+                    priority=priority,
+                    abort_check=ctx.is_disconnected,
+                )
         except FileNotFoundError:
             if ctx.is_disconnected():
                 return True
-            await ctx.send_json({"error": "媒体不存在"}, status=404)
-            return True
+            fallback_fn = getattr(srv.db, "resolve_trashed_folder_media_path", None)
+            trashed_info = (
+                await asyncio.to_thread(fallback_fn, wid, midx, source=src_param)
+                if callable(fallback_fn)
+                else None
+            )
+            if trashed_info and trashed_info.get("full_path") != info.get("full_path"):
+                try:
+                    info = trashed_info
+                    if callable(thumb_result_fn):
+                        thumb_bytes, is_fallback = await thumb_result_fn(
+                            info["full_path"],
+                            media_type=info["media_type"],
+                            target_height=target_h,
+                            width=info["width"],
+                            height=info["height"],
+                            file_size=info.get("file_size"),
+                            file_mtime=info.get("file_mtime"),
+                            priority=priority,
+                            abort_check=ctx.is_disconnected,
+                        )
+                    else:
+                        thumb_bytes = await srv.thumbs.ensure_thumbnail_bytes(
+                            info["full_path"],
+                            media_type=info["media_type"],
+                            target_height=target_h,
+                            width=info["width"],
+                            height=info["height"],
+                            file_size=info.get("file_size"),
+                            file_mtime=info.get("file_mtime"),
+                            priority=priority,
+                            abort_check=ctx.is_disconnected,
+                        )
+                except FileNotFoundError:
+                    await ctx.send_json({"error": "媒体不存在"}, status=404)
+                    return True
+                except (asyncio.CancelledError, ConnectionResetError):
+                    return True
+                except Exception:
+                    full_p = str(info.get("full_path") or "")
+                    if _is_video_thumb_target(info) and full_p and await asyncio.to_thread(os.path.isfile, full_p):
+                        if await _send_video_fallback_poster(
+                            ctx, srv, info, wid=wid, midx=midx, src_param=src_param,
+                            allowed_at_start=allowed_at_start, method=method,
+                        ):
+                            return True
+                    if ctx.is_disconnected():
+                        return True
+                    await ctx.send_json({"error": "缩略图生成失败"}, status=404)
+                    return True
+            else:
+                await ctx.send_json({"error": "媒体不存在"}, status=404)
+                return True
         except (asyncio.CancelledError, ConnectionResetError):
             return True
         except Exception:
             if ctx.is_disconnected():
                 return True
-            # 缩略图编码失败（如浏览器原生支持但 Pillow 缺解码器的格式，或文件异常）时，
-            # 绝不抛出未捕获异常冲断 HTTP/1.1 Keep-Alive 连接；若原文件可读且为合理大小的非视频文件则尝试直出
+            # 缩略图编码失败时绝不抛出未捕获异常冲断 HTTP/1.1 Keep-Alive 连接；
+            # 非视频合理大小文件尝试直出；磁盘上真实存在的视频文件返回无缓存兜底占位图，绝不返回 404
             full_p = str(info.get("full_path") or "")
+            file_exists = bool(full_p and await asyncio.to_thread(os.path.isfile, full_p))
+            is_video_media = _is_video_thumb_target(info)
             if (
-                info.get("media_type") != "video"
-                and full_p
-                and await asyncio.to_thread(os.path.isfile, full_p)
+                not is_video_media
+                and file_exists
                 and int(info.get("file_size") or 0) <= 25 * 1024 * 1024
             ):
                 if ctx.is_disconnected():
@@ -117,6 +217,12 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
                     cache_control="public, max-age=3600",
                 )
                 return True
+            if is_video_media and file_exists:
+                if await _send_video_fallback_poster(
+                    ctx, srv, info, wid=wid, midx=midx, src_param=src_param,
+                    allowed_at_start=allowed_at_start, method=method,
+                ):
+                    return True
             if ctx.is_disconnected():
                 return True
             await ctx.send_json({"error": "缩略图生成失败"}, status=404)
@@ -127,11 +233,18 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
             if await _resolve_media_guarded(srv, wid, midx, src_param) is None:
                 await ctx.send_json({"error": "媒体不存在"}, status=404)
                 return True
+        if is_fallback:
+            extra_headers = {
+                "Cache-Control": "no-store, max-age=0",
+                "X-Phanes-Thumb-Fallback": "1",
+            }
+        else:
+            extra_headers = {"Cache-Control": "public, max-age=31536000, immutable"}
         await ctx.send_response(
             200,
             thumb_bytes,
             content_type="image/webp",
-            extra_headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            extra_headers=extra_headers,
             head_only=(method == "HEAD"),
         )
         return True
@@ -167,12 +280,35 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
         wid = int(m_media.group(1))
         midx = int(m_media.group(2) or 0)
         src_param = ctx.q_str("source", "") or None
+        allowed_at_start = _get_allowed_ratings(srv.db)
         info = await _resolve_media_guarded(srv, wid, midx, src_param)
-        if info is None or not await asyncio.to_thread(os.path.isfile, info["full_path"]):
+        if info is None:
             await ctx.send_json({"error": "媒体原文件不存在"}, status=404)
             return True
+        full_p = str(info.get("full_path") or "")
+        if not full_p or not await asyncio.to_thread(os.path.isfile, full_p):
+            fallback_fn = getattr(srv.db, "resolve_trashed_folder_media_path", None)
+            trashed_info = (
+                await asyncio.to_thread(fallback_fn, wid, midx, source=src_param)
+                if callable(fallback_fn)
+                else None
+            )
+            if (
+                trashed_info
+                and trashed_info.get("full_path") != full_p
+                and await asyncio.to_thread(os.path.isfile, str(trashed_info.get("full_path") or ""))
+            ):
+                info = trashed_info
+                full_p = str(trashed_info["full_path"])
+            else:
+                await ctx.send_json({"error": "媒体原文件不存在"}, status=404)
+                return True
+        if _get_allowed_ratings(srv.db) != allowed_at_start:
+            if await _resolve_media_guarded(srv, wid, midx, src_param) is None:
+                await ctx.send_json({"error": "媒体原文件不存在"}, status=404)
+                return True
         await ctx.stream_file(
-            info["full_path"],
+            full_p,
             head_only=(method == "HEAD"),
             cache_control="public, max-age=31536000",
         )
@@ -182,12 +318,39 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
     if m_audio and method in ("GET", "HEAD"):
         wid = int(m_audio.group(1))
         src_param = ctx.q_str("source", "") or None
+        allowed_at_start = _get_allowed_ratings(srv.db)
         info = await _resolve_audio_guarded(srv, wid, src_param)
-        if info is None or not await asyncio.to_thread(os.path.isfile, info["full_path"]):
+        if info is None:
             await ctx.send_json({"error": "伴随音频不存在"}, status=404)
             return True
+        full_p = str(info.get("full_path") or "")
+        if not full_p or not await asyncio.to_thread(os.path.isfile, full_p):
+            fallback_fn = getattr(srv.db, "resolve_trashed_folder_media_path", None)
+            trashed_media = (
+                await asyncio.to_thread(fallback_fn, wid, 0, source=src_param)
+                if callable(fallback_fn)
+                else None
+            )
+            if trashed_media:
+                remapped = await asyncio.to_thread(
+                    resolve_trashed_folder_audio_path,
+                    info,
+                    folder_rel_path=str(trashed_media.get("folder_rel_path") or ""),
+                    trashed_rel_path=str(trashed_media.get("trashed_rel_path") or ""),
+                    library_root=str(trashed_media.get("library_root") or ""),
+                )
+                if remapped:
+                    info = remapped
+                    full_p = str(remapped["full_path"])
+        if not full_p or not await asyncio.to_thread(os.path.isfile, full_p):
+            await ctx.send_json({"error": "伴随音频不存在"}, status=404)
+            return True
+        if _get_allowed_ratings(srv.db) != allowed_at_start:
+            if await _resolve_audio_guarded(srv, wid, src_param) is None:
+                await ctx.send_json({"error": "伴随音频不存在"}, status=404)
+                return True
         await ctx.stream_file(
-            info["full_path"],
+            full_p,
             head_only=(method == "HEAD"),
             cache_control="public, max-age=31536000",
         )

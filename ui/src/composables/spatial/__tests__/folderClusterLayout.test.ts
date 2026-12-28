@@ -404,3 +404,167 @@ test('computeZoomAnchorScrollTop keeps hovered cluster anchored across zoom refl
     200,
   )
 })
+
+test('Scene A: useFolderClusterGallery preserves deep scrollTop across refreshTick, guards scrollTop=0, and caps auto-paging', async () => {
+  const { registerHooks } = await import('node:module')
+  const { effectScope, nextTick, ref } = await import('vue')
+
+  const totalCreators = 800
+  const calls: Array<{ offset: number; limit: number }> = []
+  let mockItems = Array.from({ length: totalCreators }, (_, i) => ({
+    id: i + 1,
+    source: 'pixiv',
+    handle: `artist_${i + 1}`,
+    display_name: `Artist ${i + 1}`,
+    work_count: 10,
+    media_count: 10,
+    photo_count: 10,
+    video_count: 0,
+    total_bytes: 1000,
+    updated_at: 1000 + i,
+    preview_works: [
+      {
+        id: i * 10 + 1,
+        source: 'pixiv',
+        work_id: i * 10 + 1,
+        title: `w_${i}`,
+        cover_rel_path: '',
+        cover_type: 'image',
+        cover_width: 1000,
+        cover_height: 1000,
+        cover_duration_ms: 0,
+        media_count: 1,
+        has_video: false,
+        is_favorite: false,
+      },
+    ],
+  }))
+
+  const apiMockUrl = 'data:text/javascript;base64,' + Buffer.from('export const api = { gallery: (params, signal) => globalThis.__clusterTestApiGallery(params, signal) };').toString('base64')
+  const pluginRegMockUrl = 'data:text/javascript;base64,' + Buffer.from('export const getAllSourceMeta = () => ({}); export const getSourceMeta = () => null; export const getSourceSortOrder = () => 0;').toString('base64')
+
+  ;(globalThis as Record<string, unknown>).__clusterTestApiGallery = async (params: {
+    offset: number
+    limit: number
+  }) => {
+    calls.push({ offset: params.offset, limit: params.limit })
+    const slice = mockItems.slice(params.offset, params.offset + params.limit)
+    return { items: slice, total: mockItems.length }
+  }
+
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.includes('useFolderClusterGallery.ts')) {
+        if (specifier === '../../api') return { url: apiMockUrl, shortCircuit: true }
+        if (specifier === '../../utils/pluginRegistry') return { url: pluginRegMockUrl, shortCircuit: true }
+        if (specifier.startsWith('./') && !/\.[cm]?[jt]s$/.test(specifier)) {
+          return nextResolve(`${specifier}.ts`, context)
+        }
+      }
+      return nextResolve(specifier, context)
+    },
+  })
+
+  try {
+    const mod = await import('../useFolderClusterGallery.ts')
+    const { MAX_RESTORE_AUTO_PAGES, resetFolderClusterGallerySession, useFolderClusterGallery } = mod
+    const flush = async () => {
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve()
+        await nextTick()
+      }
+    }
+
+    resetFolderClusterGallerySession()
+
+    // Session 1：加载 120 项并滚动到深位置 3200
+    const refreshTick1 = ref(1)
+    const scope1 = effectScope()
+    const g1 = scope1.run(() =>
+      useFolderClusterGallery({
+        plugins: ref([]),
+        creatorsTree: ref({}),
+        refreshTick: refreshTick1,
+        containerWidth: ref(1280),
+        viewportHeight: ref(720),
+      }),
+    )!
+    g1.ensureInitialLoaded()
+    await flush()
+    assert.equal(g1.items.value.length, 48)
+
+    // 滚动触发分页加载到 96 项，再继续到深位置 3200
+    g1.loadMoreIfNeeded(g1.layout.value.canvasHeight - 800, 720)
+    await flush()
+    assert.equal(g1.items.value.length, 96)
+    const savedScroll = 3200
+    g1.loadMoreIfNeeded(savedScroll, 720)
+    await flush()
+    assert.equal(g1.scrollTop.value, savedScroll)
+    const loadedBeforeLeave = g1.items.value.length
+    assert.ok(loadedBeforeLeave >= 96)
+
+    // 卸载前同步 snapshot（在文件夹内 refreshTick 自增到 2）
+    scope1.stop()
+    calls.length = 0
+
+    // Session 2：模拟在文件夹内触发收藏/删除/WS刷新导致 refreshTick 递增后再回图库
+    const refreshTick2 = ref(2)
+    const scope2 = effectScope()
+    const g2 = scope2.run(() =>
+      useFolderClusterGallery({
+        plugins: ref([]),
+        creatorsTree: ref({}),
+        refreshTick: refreshTick2,
+        containerWidth: ref(1280),
+        viewportHeight: ref(720),
+      }),
+    )!
+
+    // 初始必须保留深 scrollTop 与恢复保护态（不能清零，也不能丢掉旧列表高度）
+    assert.equal(g2.scrollTop.value, savedScroll)
+    assert.equal(g2.isRestoringScroll.value, true)
+    assert.equal(g2.items.value.length, loadedBeforeLeave)
+
+    // 恢复完成前首帧 scrollTop=0 绝不能覆写 savedScroll
+    g2.loadMoreIfNeeded(0, 720)
+    assert.equal(g2.scrollTop.value, savedScroll)
+
+    // 静默重拉必须按 preserveCount = loadedBeforeLeave（而非 48）拉取
+    g2.ensureInitialLoaded()
+    await flush()
+    assert.ok(calls.length >= 1)
+    assert.ok(calls[0].limit >= loadedBeforeLeave, `expected limit >= ${loadedBeforeLeave}, got ${calls[0].limit}`)
+    assert.equal(g2.scrollTop.value, savedScroll)
+    assert.ok(g2.items.value.length >= loadedBeforeLeave)
+
+    // 恢复目标远大于当前画布高度时，自动补页受 MAX_RESTORE_AUTO_PAGES 上限保护
+    calls.length = 0
+    g2.beginScrollRestore(999999)
+    assert.equal(g2.isRestoringScroll.value, true)
+    for (let i = 0; i < MAX_RESTORE_AUTO_PAGES + 5; i++) {
+      const triggered = g2.requestRestoreMorePages(720)
+      await flush()
+      if (i < MAX_RESTORE_AUTO_PAGES) {
+        assert.equal(triggered, true, `auto-page ${i + 1} should trigger`)
+      } else {
+        assert.equal(triggered, false, 'auto-page must stop at MAX_RESTORE_AUTO_PAGES')
+      }
+    }
+    assert.equal(g2.hasExhaustedRestorePages(), true)
+    assert.equal(g2.scrollTop.value, 999999)
+
+    // 用户主动滚动取消恢复后，loadMoreIfNeeded 恢复正常更新 scrollTop
+    g2.cancelScrollRestore(450)
+    assert.equal(g2.isRestoringScroll.value, false)
+    assert.equal(g2.scrollTop.value, 450)
+    g2.loadMoreIfNeeded(600, 720)
+    assert.equal(g2.scrollTop.value, 600)
+
+    scope2.stop()
+    resetFolderClusterGallerySession()
+  } finally {
+    hooks.deregister()
+    delete (globalThis as Record<string, unknown>).__clusterTestApiGallery
+  }
+})

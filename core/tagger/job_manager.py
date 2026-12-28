@@ -287,11 +287,9 @@ class AiTaggingJobManager:
                     rt.progress_dirty = True
                     self._schedule_throttled_flush(rt)
 
-                latest_cfg = self._resolve_ai_settings()
                 run_ai_cfg = dict(ai_cfg)
-                latest_pacing = latest_cfg.get("pacing_mode")
-                if latest_pacing:
-                    run_ai_cfg["pacing_mode"] = latest_pacing
+                run_ai_cfg["pacing_mode"] = "balanced"
+                run_ai_cfg["allow_live_pacing_switch"] = False
 
                 result: PipelineResult = await self._pipeline_runner(
                     db=db,

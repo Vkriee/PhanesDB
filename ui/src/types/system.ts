@@ -6,6 +6,7 @@ export type ActiveViewType =
   | 'cat'
   | 'artist'
   | 'work_folder'
+  | 'ai_failed'
   | 'settings'
   | 'search'
   | 'hunter_session'
@@ -17,6 +18,7 @@ export type WallpaperMode = 'aurora' | 'media' | 'none'
 export type WallpaperMediaKind = 'image' | 'video'
 export type SpatialRailLayoutMode = 'interlocked' | 'separated'
 export type ContentFilterRating = 'all_ages' | 'r15' | 'r18' | 'r18g' | 'unrated'
+export type GallerySortBy = 'published_desc' | 'crawled_desc' | 'works_desc' | 'name_asc'
 
 export interface SpatialRailPreferences {
   rows: number
@@ -75,6 +77,28 @@ export interface CacheStats {
   file_count: number
   size_bytes: number
   size_mb: number
+}
+
+export interface MigrationBackupItem {
+  backup_id: string
+  version: string
+  label: string
+  migrations: string[]
+  dir_names: string[]
+  file_count: number
+  size_bytes: number
+  created_at: number
+  remaining_days: number
+}
+
+export interface MigrationBackupsResponse {
+  ok: boolean
+  backups: MigrationBackupItem[]
+  total_count: number
+  total_bytes: number
+  deleted_dirs?: number
+  freed_bytes?: number
+  error?: string
 }
 
 export interface UpdateCommitItem {
@@ -223,7 +247,8 @@ export interface AppSettings {
     artists_expanded: boolean
     expanded_artist_sources: string[]
     expanded_artist_groups?: string[]
-    gallery_sort_by: 'works_desc' | 'updated_desc' | 'name_asc'
+    gallery_source?: string
+    gallery_sort_by: GallerySortBy
     favorites_sort_by: string
     favorites_media_type: 'all' | 'image' | 'video'
     artist_sort_by: string
@@ -270,6 +295,43 @@ export interface AiLibraryTagStats {
   pending_images: number
   percent: number
   active_wd_model: string
+  failed_works_count?: number
+}
+
+export interface AiFailedWorkItem {
+  source: string
+  work_id: number
+  work_external_id: string
+  creator_id: number
+  creator_name: string
+  creator_handle?: string
+  title: string
+  cover_rel_path?: string
+  cover_type: string
+  cover_width: number
+  cover_height: number
+  cover_duration_ms?: number
+  media_index: number
+  media_count?: number
+  has_video?: boolean | number
+  is_favorite?: boolean
+  rating_level?: string
+  published_at?: number
+  crawled_at?: number
+  is_gallery: boolean
+  failed_media_count: number
+  error_message: string
+  failed_at: number
+}
+
+export interface AiLibraryFailedWorksResponse {
+  ok?: boolean
+  items: AiFailedWorkItem[]
+  total: number
+  limit: number
+  offset: number
+  has_more: boolean
+  available_sources?: string[]
 }
 
 export interface AiLibraryTagJobState {

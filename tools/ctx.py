@@ -7,6 +7,8 @@
 3. 提供 probe-role 真实运行时探针，直接调用 PluginManager 与 core_hooks 验证能力判定结果。
 
 用法：
+  python tools/ctx.py file "[关键词]" [--scope all|core|ui|plugins|tools|tests|host|root] [--regex] [--red|--warn] [--limit 40]
+  python tools/ctx.py outline "<文件路径>" [--filter <词>] [--regex] [--limit 80]
   python tools/ctx.py ui-text "<精确文案>" [--limit 40] [--ignore-case] [--regex]
   python tools/ctx.py symbol "<符号名>" [--scope all|core|ui|plugins|tools|tests] [--limit 40]
   python tools/ctx.py component "<组件名>" [--limit 40] [--file <子串>]
@@ -28,6 +30,15 @@ from types import SimpleNamespace
 from typing import Any, Iterable
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+if __package__:
+    from .ctx_file_index import dispatch_file, format_file_index_output, register_file_subparser
+    from .ctx_outline import dispatch_outline, register_outline_subparser
+else:
+    if str(PROJECT_ROOT) not in sys.path:
+        sys.path.insert(0, str(PROJECT_ROOT))
+    from tools.ctx_file_index import dispatch_file, format_file_index_output, register_file_subparser
+    from tools.ctx_outline import dispatch_outline, register_outline_subparser
 
 DEFAULT_LIMIT = 40
 DEFAULT_MAX_LINE_LEN = 160
@@ -258,29 +269,28 @@ def _sanitize_value(obj: Any) -> Any:
 # ============================================================================
 
 def search_ui_text(
-    root: Path,
-    query: str,
-    *,
-    limit: int = DEFAULT_LIMIT,
-    ignore_case: bool = False,
-    use_regex: bool = False,
-    template_only: bool = False,
+    root: Path, query: str, *, limit: int = DEFAULT_LIMIT, ignore_case: bool = False,
+    use_regex: bool = False, template_only: bool = False, scope: str = "ui", file_filter: str = "",
 ) -> tuple[list[str], int]:
-    """仅检索 ui/src/ 中的模板与文案，返回 (展示行列表, 总命中数)。"""
+    """检索模板与文案（默认 ui/src/，可按 --scope/--file 过滤），返回 (展示行列表, 总命中数)。"""
     if not query:
         return [], 0
-
-    flags = re.IGNORECASE if ignore_case else 0
-    pattern = re.compile(query if use_regex else re.escape(query), flags)
+    pattern = re.compile(query if use_regex else re.escape(query), re.IGNORECASE if ignore_case else 0)
     root_resolved = root.resolve()
-
+    scope_norm = (scope or "ui").strip().lower()
+    if scope_norm in {"ui", "all"}:
+        scan_dirs, exts = ("ui/src",), UI_TEXT_EXTENSIONS
+    else:
+        scan_dirs, exts = _resolve_scope_dirs(scope), UI_TEXT_EXTENSIONS | {".py", ".cs"}
+    file_needle = file_filter.lower()
     hits: list[str] = []
-    for fpath in iter_source_files(root_resolved, ("ui/src",), UI_TEXT_EXTENSIONS):
+    for fpath in iter_source_files(root_resolved, scan_dirs, exts):
+        rel = _rel_posix(fpath, root_resolved)
+        if file_needle and file_needle not in rel.lower():
+            continue
         text = _read_text_safe(fpath)
         if text is None:
             continue
-
-        rel = _rel_posix(fpath, root_resolved)
         if template_only and fpath.suffix.lower() == ".vue":
             tpl = _extract_vue_template(text)
             if tpl is None:
@@ -288,36 +298,24 @@ def search_ui_text(
             scan_text, start_line = tpl
         else:
             scan_text, start_line = text, 1
-
         for offset, line in enumerate(scan_text.splitlines()):
             if pattern.search(line):
                 hits.append(f"{rel}:{start_line + offset} | {_trim_line(line)}")
-
     total = len(hits)
-    shown = hits if limit <= 0 else hits[:limit]
-    return shown, total
+    return (hits if limit <= 0 else hits[:limit]), total
 
 
 def format_ui_text_output(
-    root: Path,
-    query: str,
-    *,
-    limit: int = DEFAULT_LIMIT,
-    ignore_case: bool = False,
-    use_regex: bool = False,
-    template_only: bool = False,
+    root: Path, query: str, *, limit: int = DEFAULT_LIMIT, ignore_case: bool = False,
+    use_regex: bool = False, template_only: bool = False, scope: str = "ui", file_filter: str = "",
 ) -> tuple[str, int]:
     try:
         shown, total = search_ui_text(
-            root,
-            query,
-            limit=limit,
-            ignore_case=ignore_case,
-            use_regex=use_regex,
-            template_only=template_only,
+            root, query, limit=limit, ignore_case=ignore_case, use_regex=use_regex,
+            template_only=template_only, scope=scope, file_filter=file_filter,
         )
-    except re.error as exc:
-        return f"[ui-text] ERROR: 非法正则表达式: {exc}", 2
+    except (re.error, ValueError) as exc:
+        return f"[ui-text] ERROR: {exc}", 2
     lines = list(shown)
     truncated = max(0, total - len(shown))
     summary = f"[ui-text] query={query!r} total={total} shown={len(shown)}"
@@ -334,32 +332,40 @@ def format_ui_text_output(
 _CONTROL_KEYWORDS = frozenset({"if", "for", "while", "switch", "catch", "return", "else", "elif"})
 
 
-def _build_symbol_patterns(symbol: str, *, substring: bool) -> tuple[re.Pattern[str], dict[str, list[re.Pattern[str]]]]:
-    esc = re.escape(symbol)
-    if substring:
-        match_pat = re.compile(esc)
+def _build_symbol_patterns(
+    symbol: str, *, substring: bool, use_regex: bool = False, ignore_case: bool = False,
+) -> tuple[re.Pattern[str], dict[str, list[re.Pattern[str]]]]:
+    flags = re.IGNORECASE if ignore_case else 0
+    if use_regex:
+        core_expr = f"(?:{symbol})"
+        match_pat = re.compile(core_expr, flags)
+        sym_expr = core_expr
+    elif substring:
+        esc = re.escape(symbol)
+        match_pat = re.compile(esc, flags)
         sym_expr = rf"[A-Za-z0-9_]*{esc}[A-Za-z0-9_]*"
     else:
-        match_pat = re.compile(rf"(?<![A-Za-z0-9_]){esc}(?![A-Za-z0-9_])")
+        esc = re.escape(symbol)
+        match_pat = re.compile(rf"(?<![A-Za-z0-9_]){esc}(?![A-Za-z0-9_])", flags)
         sym_expr = rf"{esc}(?![A-Za-z0-9_])"
 
     py_defs = [
-        re.compile(rf"^\s*(?:async\s+)?def\s+{sym_expr}\s*\("),
-        re.compile(rf"^\s*class\s+{sym_expr}\b"),
+        re.compile(rf"^\s*(?:async\s+)?def\s+{sym_expr}\s*\(", flags),
+        re.compile(rf"^\s*class\s+{sym_expr}\b", flags),
         # 顶层/单层类常量或类型别名赋值
-        re.compile(rf"^(?:    )?{sym_expr}\s*(?::[^=\n]+)?=(?!=)"),
+        re.compile(rf"^(?:    )?{sym_expr}\s*(?::[^=\n]+)?=(?!=)", flags),
     ]
     ts_defs = [
-        re.compile(rf"^\s*(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:async\s+)?function\s+{sym_expr}\s*[<(]"),
-        re.compile(rf"^\s*(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:abstract\s+)?class\s+{sym_expr}\b"),
-        re.compile(rf"^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum)\s+{sym_expr}\b"),
-        re.compile(rf"^\s*(?:export\s+)?(?:const|let|var)\s+{sym_expr}\b"),
+        re.compile(rf"^\s*(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:async\s+)?function\s+{sym_expr}\s*[<(]", flags),
+        re.compile(rf"^\s*(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:abstract\s+)?class\s+{sym_expr}\b", flags),
+        re.compile(rf"^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum)\s+{sym_expr}\b", flags),
+        re.compile(rf"^\s*(?:export\s+)?(?:const|let|var)\s+{sym_expr}\b", flags),
         # 类/对象方法简写（如 foo(a: string) {）
-        re.compile(rf"^\s*(?:public|private|protected|static|readonly|async|\s)*{sym_expr}\s*\([^)]*\)\s*(?::[^{{]+)?\{{"),
+        re.compile(rf"^\s*(?:public|private|protected|static|readonly|async|\s)*{sym_expr}\s*\([^)]*\)\s*(?::[^{{]+)?\{{", flags),
     ]
     cs_defs = [
-        re.compile(rf"^\s*(?:public|private|protected|internal|static|sealed|abstract|partial|\s)*(?:class|struct|interface|enum|record)\s+{sym_expr}\b"),
-        re.compile(rf"^\s*(?:public|private|protected|internal|static|async|override|virtual|readonly|\s)+[^\n=;()]+\b{sym_expr}\s*\("),
+        re.compile(rf"^\s*(?:public|private|protected|internal|static|sealed|abstract|partial|\s)*(?:class|struct|interface|enum|record)\s+{sym_expr}\b", flags),
+        re.compile(rf"^\s*(?:public|private|protected|internal|static|async|override|virtual|readonly|\s)+[^\n=;()]+\b{sym_expr}\s*\(", flags),
     ]
     return match_pat, {"py": py_defs, "ts": ts_defs, "cs": cs_defs}
 
@@ -396,34 +402,29 @@ def _resolve_scope_dirs(scope: str) -> list[str]:
 
 
 def search_symbol(
-    root: Path,
-    symbol: str,
-    *,
-    scope: str = "all",
-    limit: int = DEFAULT_LIMIT,
-    substring: bool = False,
+    root: Path, symbol: str, *, scope: str = "all", limit: int = DEFAULT_LIMIT,
+    substring: bool = False, use_regex: bool = False, ignore_case: bool = False, file_filter: str = "",
 ) -> dict[str, Any]:
     """区分定义行与引用行检索符号，优先保障定义行不被高频引用淹没。"""
     if not symbol:
-        return {
-            "definitions": [],
-            "references": [],
-            "def_total": 0,
-            "ref_total": 0,
-        }
-
+        return {"definitions": [], "references": [], "def_total": 0, "ref_total": 0}
     scope_dirs = _resolve_scope_dirs(scope)
-    match_pat, def_patterns = _build_symbol_patterns(symbol, substring=substring)
+    match_pat, def_patterns = _build_symbol_patterns(
+        symbol, substring=substring, use_regex=use_regex, ignore_case=ignore_case
+    )
     root_resolved = root.resolve()
+    file_needle = file_filter.lower()
 
     definitions: list[str] = []
     references: list[str] = []
 
     for fpath in iter_source_files(root_resolved, scope_dirs, SYMBOL_EXTENSIONS):
+        rel = _rel_posix(fpath, root_resolved)
+        if file_needle and file_needle not in rel.lower():
+            continue
         text = _read_text_safe(fpath)
         if text is None or not match_pat.search(text):
             continue
-        rel = _rel_posix(fpath, root_resolved)
         lang = _lang_for_suffix(fpath.suffix)
         pats = def_patterns[lang]
 
@@ -464,16 +465,15 @@ def search_symbol(
 
 
 def format_symbol_output(
-    root: Path,
-    symbol: str,
-    *,
-    scope: str = "all",
-    limit: int = DEFAULT_LIMIT,
-    substring: bool = False,
+    root: Path, symbol: str, *, scope: str = "all", limit: int = DEFAULT_LIMIT,
+    substring: bool = False, use_regex: bool = False, ignore_case: bool = False, file_filter: str = "",
 ) -> tuple[str, int]:
     try:
-        res = search_symbol(root, symbol, scope=scope, limit=limit, substring=substring)
-    except ValueError as exc:
+        res = search_symbol(
+            root, symbol, scope=scope, limit=limit, substring=substring,
+            use_regex=use_regex, ignore_case=ignore_case, file_filter=file_filter,
+        )
+    except (ValueError, re.error) as exc:
         return f"[symbol] ERROR: {exc}", 2
 
     lines: list[str] = []
@@ -958,8 +958,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    register_file_subparser(sub, default_limit=DEFAULT_LIMIT)
+    register_outline_subparser(sub)
+
     p_ui = sub.add_parser("ui-text", help="仅检索 ui/src/ 中的模板与文案")
     p_ui.add_argument("query", help="要检索的精确文案（默认字面匹配）")
+    p_ui.add_argument("--scope", default="ui", help="范围：默认 ui（ui/src），支持 all|ui|core|plugins|tools|tests|host 逗号组合")
+    p_ui.add_argument("--file", default="", help="按相对路径子串过滤")
     p_ui.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="最大输出行数（默认 40，0 为不限）")
     p_ui.add_argument("-i", "--ignore-case", action="store_true", help="忽略大小写")
     p_ui.add_argument("-r", "--regex", action="store_true", help="将 query 按正则表达式解析")
@@ -967,16 +972,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sym = sub.add_parser("symbol", help="区分定义行与引用行检索符号")
     p_sym.add_argument("name", help="符号名（函数/类/常量/接口等）")
-    p_sym.add_argument(
-        "--scope",
-        default="all",
-        help="范围：all|core|ui|plugins|tools|tests|host，支持逗号分隔（默认 all）",
-    )
+    p_sym.add_argument("--scope", default="all", help="范围：all|core|ui|plugins|tools|tests|host，支持逗号分隔（默认 all）")
+    p_sym.add_argument("--file", default="", help="按相对路径子串过滤")
     p_sym.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="最大输出总条数（默认 40，优先保留定义行）")
     p_sym.add_argument("--substring", action="store_true", help="允许子串匹配（默认按完整标识符词边界匹配）")
+    p_sym.add_argument("-r", "--regex", action="store_true", help="将 name 按正则表达式解析")
+    p_sym.add_argument("-i", "--ignore-case", action="store_true", help="忽略大小写")
 
     p_comp = sub.add_parser("component", help="精准提取 Vue 组件跨行挂载块（只打 props/events/directives/slots）")
     p_comp.add_argument("name", help="组件名（支持 PascalCase 或 kebab-case）")
+    p_comp.add_argument("--scope", default="ui", help="兼容参数（仅扫描 ui/src，接受 ui/all）")
     p_comp.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="最大输出行数（默认 40，0 为不限）")
     p_comp.add_argument("--file", default="", help="按相对路径子串过滤指定 Vue 文件")
     p_comp.add_argument("--include-style", action="store_true", help="保留 class/style 属性（默认过滤降噪）")
@@ -1013,31 +1018,28 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
 
-    if args.command == "ui-text":
+    if args.command == "file":
+        output, code = dispatch_file(root, args)
+    elif args.command == "outline":
+        output, code = dispatch_outline(root, args)
+    elif args.command == "ui-text":
         output, code = format_ui_text_output(
-            root,
-            args.query,
-            limit=args.limit,
-            ignore_case=args.ignore_case,
-            use_regex=args.regex,
-            template_only=args.template_only,
+            root, args.query, limit=args.limit, ignore_case=args.ignore_case,
+            use_regex=args.regex, template_only=args.template_only,
+            scope=args.scope, file_filter=args.file,
         )
     elif args.command == "symbol":
         output, code = format_symbol_output(
-            root,
-            args.name,
-            scope=args.scope,
-            limit=args.limit,
-            substring=args.substring,
+            root, args.name, scope=args.scope, limit=args.limit, substring=args.substring,
+            use_regex=args.regex, ignore_case=args.ignore_case, file_filter=args.file,
         )
     elif args.command == "component":
-        output, code = format_component_output(
-            root,
-            args.name,
-            limit=args.limit,
-            file_filter=args.file,
-            include_style=args.include_style,
-        )
+        if args.scope.strip().lower() not in {"", "ui", "all"}:
+            output, code = "[component] ERROR: component 仅支持 --scope ui/all", 2
+        else:
+            output, code = format_component_output(
+                root, args.name, limit=args.limit, file_filter=args.file, include_style=args.include_style,
+            )
     elif args.command == "probe-role":
         output, code = format_probe_role_output(
             root,

@@ -36,6 +36,7 @@ from core.db import (
     parse_creator_folder_name,
     twitter_snowflake_to_unix,
 )
+from core.db.creator_stats import backfill_creators_latest_timestamps
 from core.media_probe import probe_media_file
 from core.plugin_manager import PluginManager
 from core.server import PhanesDBCoreServer
@@ -895,6 +896,7 @@ emit("status", {"state": "stopped", "mode": "update", "tweets": 1})
                     conn_u = db._get_conn()
                     conn_u.execute("UPDATE works SET crawled_at = 1700000000 WHERE work_id = '900001'")
                     conn_u.execute("UPDATE works SET crawled_at = 1799000000 WHERE work_id = '900002'")
+                    backfill_creators_latest_timestamps(conn_u)
                     conn_u.commit()
                     gal_sorted = db.query_gallery_creators(sort_by="updated_desc")
                     self.assertEqual(gal_sorted["items"][0]["handle"], "new_crawl")

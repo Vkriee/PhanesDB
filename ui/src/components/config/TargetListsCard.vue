@@ -10,7 +10,8 @@ import type {
   PluginTargetItemFilter,
   PluginTargetRef,
 } from '../../types'
-import { getPluginManifest } from '../../utils/pluginRegistry'
+import { getPluginManifest, isLocalFolderSource } from '../../utils/pluginRegistry'
+import { requestRemoveTargetWithFolderOption } from '../../composables/useFolderDelete'
 import { formatTargetDisplay, normalizeTargetKey } from '../../utils/targetExtractor'
 import AutoCrawlTogglePill from './AutoCrawlTogglePill.vue'
 import SingleCrawlActionBtn from './SingleCrawlActionBtn.vue'
@@ -308,7 +309,7 @@ async function addTargets() {
   emit('save', buildPatch(targetKey.value, next), props.section.id, msg, autoRefs)
 }
 
-function removeTarget(target: string) {
+function commitRemoveTarget(target: string) {
   if (!targetKey.value) return
   const keyToRemove = itemKey(target)
   const next = targets.value.filter((t) => itemKey(t) !== keyToRemove)
@@ -330,6 +331,44 @@ function removeTarget(target: string) {
     }
   }
   emit('save', patch, props.section.id, `已移除 ${label}`)
+}
+
+function removeTarget(target: string) {
+  if (!targetKey.value) return
+  const creator = creatorForTarget(target)
+  const hasLocalFolder = Boolean(
+    showPreviews.value &&
+      creator &&
+      creator.id > 0 &&
+      !isLocalFolderSource(creator.source || props.source) &&
+      (creator.work_count > 0 || Boolean(creator.folder_rel_path || creator.full_folder_path)),
+  )
+  if (!hasLocalFolder || !creator) {
+    commitRemoveTarget(target)
+    return
+  }
+  const removedFilter = itemFilter.value ? getItemFilterValue(target) : undefined
+  requestRemoveTargetWithFolderOption(
+    {
+      source: creator.source || props.source,
+      creatorId: creator.id,
+      displayName: rowTitle(target),
+      fullFolderPath: creator.full_folder_path || creator.folder_rel_path,
+    },
+    () => commitRemoveTarget(target),
+    {
+      removedTargetPayload: {
+        list_key: targetKey.value,
+        target,
+        ...(removedFilter !== undefined && itemFilter.value
+          ? { filter_key: itemFilter.value.key, filter_value: removedFilter }
+          : {}),
+      },
+      onDeleted: () => {
+        void loadPreviews()
+      },
+    },
+  )
 }
 </script>
 

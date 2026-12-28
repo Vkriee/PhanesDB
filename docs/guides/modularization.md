@@ -45,8 +45,8 @@
 
 ## 三、单文件 `@role` 职责标注规范（供机器索引提取）
 
-新增或修改源码文件时，在文件顶部写明 1 句 ≤30 字的职责摘要，供 `tools/gen_code_map.py` 自动提取至 `docs/generated/file_index.md`：
+新增或修改源码文件时，在文件顶部写明 1 句完整职责摘要（单行展示，建议 ≤80 字，索引按 120 字符上限自动提取并清洗换行符），供 `tools/gen_code_map.py` 自动提取至 `docs/generated/file_index.md`：
 - **Python (`.py`)**：使用标准模块 docstring 首行（如 `"""跨收藏夹本地目录与 DB 原子迁移协作模块。"""`）。
-- **TypeScript / JavaScript / C# (`.ts`, `.js`, `.cs`)**：文件首行写 `// @role: <≤30字核心职责>`。
-- **Vue 单文件 (`.vue`)**：文件首行写 `<!-- @role: <≤30字核心职责> -->`。
+- **TypeScript / JavaScript / C# (`.ts`, `.js`, `.cs`)**：文件首行写 `// @role: <核心职责摘要>`。
+- **Vue 单文件 (`.vue`)**：文件首行写 `<!-- @role: <核心职责摘要> -->`。
 - **存量兜底表消减（`tools/file_roles_legacy.json`）**：该表仅用于为 118 个尚未补写原生标注的历史文件兜底（`docs/generated/file_index.md` 因而显示 `Missing role: 0`），只允许缩减不允许新增；凡修改到表中列出的历史文件时可顺手补写原生 docstring/`@role` 并从表中删除该条（可用 `python tools/lint_arch.py --strict-roles` 校验）。

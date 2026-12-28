@@ -113,6 +113,7 @@ class PhanesDBCoreServer(_LifecycleMixin, _PrewarmAndScanMixin, _HttpProtocolMix
             extra_env_provider=self._plugin_extra_env,
             on_library_changed=self.schedule_bootstrap_snapshot_refresh,
             cdp_status_provider=self.cdp_hub.has_connected_upstream,
+            cdp_connector=self.cdp_hub.acquire_upstream,
         )
         # 若测试环境下无任何插件目录，兜底注册 storage.db_path
         if not self.db.all_dbs():

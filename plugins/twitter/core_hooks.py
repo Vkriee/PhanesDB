@@ -571,3 +571,119 @@ def resolve_single_crawl_target(
         "display_label": display_name,
         "target_kind": "creator",
     }
+
+
+def _match_twitter_media_link(creator_info: dict[str, Any], config: dict[str, Any]) -> tuple[str, str, bool]:
+    cfg = config if isinstance(config, dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    handle_norm = _normalize_handle(creator_info.get("handle"))
+    medias = [str(m).strip() for m in (targets.get("medias") or []) if str(m).strip()]
+    media_types = targets.get("media_types") if isinstance(targets.get("media_types"), dict) else {}
+    matched_entry = ""
+    matched_type = ""
+    for m in medias:
+        if _normalize_handle(m) == handle_norm and handle_norm:
+            matched_entry = m
+            for mk, mv in media_types.items():
+                if _normalize_handle(mk) == handle_norm:
+                    matched_type = str(mv or "")
+                    break
+            break
+    is_likes = bool(resolve_folder_role(creator_info, cfg).get("is_likes_folder"))
+    likes_linked = is_likes and bool(crawler.get("crawl_likes", True))
+    return matched_entry, matched_type, likes_linked
+
+
+def inspect_folder_config_link(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    matched_entry, _, likes_linked = _match_twitter_media_link(creator_info, config)
+    parts: list[str] = []
+    if matched_entry:
+        parts.append(f"监控列表 @{matched_entry.lstrip('@')}")
+    if likes_linked:
+        parts.append("喜欢(Likes)自动同步")
+    kind = "media_and_likes" if (matched_entry and likes_linked) else ("likes" if likes_linked else ("media" if matched_entry else "none"))
+    return {"in_target_list": bool(parts), "summary": "、".join(parts), "kind": kind}
+
+
+def unlink_folder_from_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    cfg = config if isinstance(config, dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    handle_norm = _normalize_handle(creator_info.get("handle"))
+    matched_entry, matched_type, likes_linked = _match_twitter_media_link(creator_info, cfg)
+    patch: dict[str, Any] = {}
+    restore: dict[str, Any] = {}
+    summaries: list[str] = []
+
+    if matched_entry:
+        new_medias = [str(m).strip() for m in (targets.get("medias") or []) if _normalize_handle(m) != handle_norm]
+        patch.setdefault("targets", {})["medias"] = new_medias
+        restore["kind"] = "media"
+        restore["removed_media"] = matched_entry
+        if matched_type:
+            restore["saved_media_type"] = matched_type
+        summaries.append(f"已从监控列表移除 @{matched_entry.lstrip('@')}")
+
+    if likes_linked:
+        patch.setdefault("crawler", {})["crawl_likes"] = False
+        restore["disabled_crawl_likes"] = True
+        restore.setdefault("kind", "likes")
+        summaries.append("已关闭喜欢(Likes)自动同步")
+
+    return {"changed": bool(patch), "config_patch": patch, "restore_payload": restore, "summary": "；".join(summaries)}
+
+
+def relink_folder_to_config(restore_payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    rp = restore_payload if isinstance(restore_payload, dict) else {}
+    cfg = config if isinstance(config, dict) else {}
+    targets = cfg.get("targets") if isinstance(cfg.get("targets"), dict) else {}
+    crawler = cfg.get("crawler") if isinstance(cfg.get("crawler"), dict) else {}
+    patch: dict[str, Any] = {}
+    summaries: list[str] = []
+
+    raw_media = str(rp.get("removed_media") or rp.get("handle") or "").strip().lstrip("@")
+    if raw_media:
+        cur_medias = [str(m).strip() for m in (targets.get("medias") or []) if str(m).strip()]
+        if _normalize_handle(raw_media) not in {_normalize_handle(m) for m in cur_medias}:
+            cur_medias.append(raw_media)
+            patch.setdefault("targets", {})["medias"] = cur_medias
+            saved_mt = str(rp.get("saved_media_type") or "").strip()
+            if saved_mt:
+                cur_mt = dict(targets.get("media_types") or {}) if isinstance(targets.get("media_types"), dict) else {}
+                cur_mt[raw_media.lower()] = saved_mt
+                patch.setdefault("targets", {})["media_types"] = cur_mt
+            summaries.append(f"已重新加入监控列表 @{raw_media}")
+
+    if rp.get("disabled_crawl_likes") and not bool(crawler.get("crawl_likes", False)):
+        patch.setdefault("crawler", {})["crawl_likes"] = True
+        summaries.append("已重新开启喜欢(Likes)自动同步")
+
+    return {"changed": bool(patch), "config_patch": patch, "summary": "；".join(summaries)}
+
+
+def link_folder_to_config(creator_info: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """将现存 Twitter / X 文件夹幂等加入监控列表或开启 Likes 同步。"""
+    def _res(ok: bool, *, changed: bool = False, already: bool = False, patch: dict[str, Any] | None = None, summary: str = "", reason: str = "") -> dict[str, Any]:
+        out: dict[str, Any] = {"ok": ok, "changed": changed, "already_linked": already, "config_patch": patch or {}, "summary": summary}
+        if not ok:
+            out["reason"] = reason
+        return out
+
+    cfg = config if isinstance(config, dict) else {}
+    matched_entry, _, likes_linked = _match_twitter_media_link(creator_info, cfg)
+    if matched_entry:
+        return _res(True, already=True, summary=f"已在监控列表 @{matched_entry.lstrip('@')}")
+    if bool(resolve_folder_role(creator_info, cfg).get("is_likes_folder")):
+        if likes_linked:
+            return _res(True, already=True, summary="喜欢(Likes)已开启自动同步")
+        rl = relink_folder_to_config({"disabled_crawl_likes": True}, cfg)
+        ch = bool(rl.get("changed"))
+        return _res(True, changed=ch, already=not ch, patch=rl.get("config_patch"), summary="已开启喜欢(Likes)自动同步")
+    raw_handle = str(creator_info.get("handle") or "").strip().lstrip("@")
+    norm_handle = _normalize_handle(raw_handle)
+    if not norm_handle or not _X_HANDLE_RE.fullmatch(norm_handle) or norm_handle in _X_RESERVED_PATHS:
+        return _res(False, reason="缺少有效的 Twitter 用户名 (handle)，无法加入监控列表")
+    rl = relink_folder_to_config({"removed_media": raw_handle}, cfg)
+    if not rl.get("changed"):
+        return _res(True, already=True, summary=f"已在监控列表 @{raw_handle}")
+    return _res(True, changed=True, patch=rl.get("config_patch"), summary=f"已加入监控列表 @{raw_handle}")

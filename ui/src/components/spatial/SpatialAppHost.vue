@@ -1,14 +1,25 @@
 <!-- @role: 沉浸空间宿主层（装配 Shell、悬浮球、详情与全部居中浮层） -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { api } from '../../api'
+import {
+  GALLERY_PREFS_BRIDGE_KEY,
+  normalizeClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch,
+} from '../../composables/spatial/folderClusterGalleryHelpers'
 import type { SpatialSettingsSectionId } from '../../composables/spatial/settingsNavCore'
 import { resolveSpatialBackAction } from '../../composables/spatial/spatialStageState'
+import {
+  createTrashDetailReturnController,
+  onTrashDetailInvalidation,
+} from '../../composables/spatial/useTrashDetailReturn'
 import type { SearchResultTab } from '../../composables/search/searchResultTabs'
 import type { AiSearchMeta } from '../../composables/useAiTagSearch'
 import type { ToastAction } from '../../composables/useAppShellState'
 import type { DetailChapterSwitchPayload } from '../../composables/useDetailChapters'
+import { registerSpatialNavStateAdapter } from '../../composables/useNavHistory'
 import type { ThemeAppearanceApi } from '../../composables/useThemeAppearance'
+import { clearActiveTrashFolder } from '../../composables/useTrashLoader'
 import type { WorkChapterGroup, WorkFolderSortBy } from '../../composables/useWorkFolderLoader'
 import type {
   AppSettings, ArtistMediaFilter, CacheStats, CdpHubStatus, CreatorItem, DetailContext,
@@ -33,7 +44,7 @@ const DEFAULT_WALLPAPER: WallpaperPreferences = {
 
 type OpenWorkPayload = {
   listTitle: string; items: WorkItem[]; index: number
-  workFolderMode?: boolean; seriesChapters?: WorkChapterGroup[]; seriesTitle?: string
+  workFolderMode?: boolean; seriesChapters?: WorkChapterGroup[]; seriesTitle?: string; skipHistory?: boolean
 }
 type TrashItemRef = { id: number; source: string }
 
@@ -57,6 +68,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'goBack'): void; (e: 'goForward'): void; (e: 'selectFavorites'): void
   (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'openFailedWorksFolder'): void
   (e: 'selectChapter', key: string | null, replace?: boolean): void
   (e: 'backFromWorkFolder'): void; (e: 'leaveWorkFolder'): void; (e: 'newWindow'): void
   (e: 'update:searchInput', val: string): void
@@ -70,7 +82,8 @@ const emit = defineEmits<{
   (e: 'update:artistSortBy', val: string): void; (e: 'update:artistMediaType', val: ArtistMediaFilter): void
   (e: 'update:workFolderSortBy', val: WorkFolderSortBy): void; (e: 'update:targetRowHeight', val: number): void
   (e: 'update:detailZoom', val: number): void; (e: 'toggleStrip', next: boolean): void
-  (e: 'switchChapter', payload: DetailChapterSwitchPayload): void; (e: 'closeDetail'): void
+  (e: 'switchChapter', payload: DetailChapterSwitchPayload): void; (e: 'closeDetail', replaceHistory?: boolean): void
+  (e: 'suspendDetailSilent'): void; (e: 'restoreDetailSilent', ctx: DetailContext): void
   (e: 'changeDetailIndex', newIndex: number, mediaIdx?: number): void
   (e: 'changeDetailMediaIndex', mediaIdx: number): void
   (e: 'restoreTrashItems', items: TrashItemRef[]): void; (e: 'requestPurgeTrashItems', items: TrashItemRef[]): void
@@ -81,18 +94,34 @@ const emit = defineEmits<{
   (e: 'hunterInputFocused'): void; (e: 'loadHunterSessions'): void
   (e: 'reorderPlugins', order: string[]): void; (e: 'update:cdpHubStatus', status: CdpHubStatus): void
   (e: 'updatePref', key: keyof AppSettings['preferences'], value: any): void
+  (e: 'updateGalleryPrefs', patch: SpatialGalleryPrefsPatch): void
   (e: 'updateWallpaper', patch: Partial<WallpaperPreferences>): void
   (e: 'updatePluginsGlobal', patch: Record<string, any>): void; (e: 'refreshSettingsData'): void
-  (e: 'triggerScan'): void; (e: 'clearCache'): void; (e: 'checkUpdate'): void
+  (e: 'triggerScan'): void; (e: 'checkUpdate'): void
   (e: 'applyUpdate'): void; (e: 'resetSettings'): void; (e: 'notify', msg: string, action?: ToastAction): void
 }>()
 
 const shellRef = ref<InstanceType<typeof SpatialShell> | null>(null)
+provide(GALLERY_PREFS_BRIDGE_KEY, {
+  source: computed(() => String(props.settings.ui_state.gallery_source || '').trim().toLowerCase()),
+  sortBy: computed(() => normalizeClusterGallerySortBy(props.settings.ui_state.gallery_sort_by)),
+  updatePrefs: (patch: SpatialGalleryPrefsPatch) => emit('updateGalleryPrefs', patch),
+})
+const trashStageRef = ref<{ exitActiveFolder: () => boolean } | null>(null)
 const settingsOpen = ref(false)
 const settingsSection = ref<SpatialSettingsSectionId>('general')
 const settingsSubPage = ref<string | undefined>(undefined)
 const trashOpen = ref(false)
 const reopenTrashAfterDetail = ref(false)
+const trashReturn = createTrashDetailReturnController()
+const unsubTrashInvalidation = onTrashDetailInvalidation((ev) => {
+  if (ev.kind === 'works') trashReturn.recordInvalidatedWorks(ev.items)
+  else trashReturn.recordInvalidatedCreator(ev.creatorId, ev.source)
+})
+function setReopenTrashAfterDetail(next: boolean): void {
+  reopenTrashAfterDetail.value = next
+  trashReturn.setReopenTrashAfterDetail(next)
+}
 const wallpaperPopoverOpen = ref(false)
 const controlPluginId = ref<string | null>(null)
 const hunterOpen = ref(false)
@@ -134,15 +163,46 @@ function closeAllCenteredOverlays(opts?: { keepSettingsOpen?: boolean }): void {
   wallpaperPopoverOpen.value = false
 }
 
-function closeTrashStage(): void {
-  reopenTrashAfterDetail.value = false
+function closeTrashStage(opts?: { restoreDetail?: boolean; alignHistoryOnDiscard?: boolean }): void {
+  setReopenTrashAfterDetail(false)
   trashOpen.value = false
+  clearActiveTrashFolder()
+  if (opts?.restoreDetail) {
+    const wasInvalidated = trashReturn.wasSuspendedInvalidated()
+    const restorable = trashReturn.consumeRestorableDetail()
+    if (restorable) emit('restoreDetailSilent', restorable)
+    else if (wasInvalidated && !props.detailContext) emit('closeDetail', true)
+    return
+  }
+  const discarded = trashReturn.clearSuspended()
+  if (discarded && opts?.alignHistoryOnDiscard && !props.detailContext) {
+    emit('closeDetail', true)
+  }
+}
+
+function onOpenTrashWork(payload: OpenWorkPayload): void {
+  const clicked = payload.items[payload.index]
+  if (!clicked) {
+    emit('openWorkInList', { ...payload, skipHistory: true })
+    return
+  }
+  const plugin = props.plugins.find((p) => p.source === clicked.source || p.id === clicked.source)
+  if (plugin?.manifest?.work_as_folder) {
+    emit('openWorkInList', { ...payload, workFolderMode: true, skipHistory: true })
+    return
+  }
+  if (clicked.series_id) {
+    const nextItems = payload.items.slice()
+    nextItems[payload.index] = { ...clicked, series_id: undefined }
+    emit('openWorkInList', { ...payload, items: nextItems, skipHistory: true })
+    return
+  }
+  emit('openWorkInList', { ...payload, skipHistory: true })
 }
 
 function openSettings(section: SpatialSettingsSectionId = 'general', subPage?: string): void {
   settingsSection.value = section
   settingsSubPage.value = subPage
-  reopenTrashAfterDetail.value = false
   closeAllCenteredOverlays()
   settingsOpen.value = true
   emit('refreshSettingsData')
@@ -163,10 +223,28 @@ function onOpenSettings(section?: SpatialSettingsSectionId): void {
 }
 
 function toggleTrash(): void {
-  reopenTrashAfterDetail.value = false
-  if (trashOpen.value) { trashOpen.value = false; return }
+  if (trashOpen.value) {
+    closeTrashStage({ restoreDetail: true })
+    return
+  }
   closeAllCenteredOverlays()
+  if (trashReturn.isReopenTrashAfterDetail() && props.detailContext) {
+    emit('suspendDetailSilent')
+    return
+  }
+  if (props.detailContext) {
+    const isStrip = Boolean(props.detailContext.workFolderMode && props.settings.preferences.detail_strip_mode)
+    trashReturn.suspendForTrash(props.detailContext, isStrip)
+    emit('suspendDetailSilent')
+    trashOpen.value = true
+    return
+  }
   trashOpen.value = true
+}
+
+function onDetailClose(): void {
+  if (trashReturn.isReopenTrashAfterDetail()) emit('suspendDetailSilent')
+  else emit('closeDetail')
 }
 
 function toggleWallpaperPopover(): void {
@@ -178,7 +256,6 @@ function toggleWallpaperPopover(): void {
 function onSelectOrbPlugin(pluginId: string): void {
   const plugin = props.plugins.find((p) => p.id === pluginId)
   if (!plugin) return
-  reopenTrashAfterDetail.value = false
   closeAllCenteredOverlays()
   if (pluginId === 'hunter' && plugin.manifest.hide_generic_controls) {
     hunterOpen.value = true
@@ -203,13 +280,19 @@ function onSelectCreatorFromSettings(creatorId: number, source: string): void {
   emit('selectCreator', creatorId, source)
 }
 
+function onOpenFailedWorksFolder(): void {
+  settingsOpen.value = false
+  closeTrashStage()
+  emit('openFailedWorksFolder')
+}
+
 function onSelectCreatorFromDetail(creatorId: number, source: string): void {
   closeTrashStage()
   emit('selectCreator', creatorId, source)
 }
 
 function onLeaveDetailGoBack(): void {
-  if (!props.detailContext) closeTrashStage()
+  if (!props.detailContext && !trashOpen.value) closeTrashStage()
   emit('goBack')
 }
 function onLeaveDetailGoForward(): void { closeTrashStage(); emit('goForward') }
@@ -268,9 +351,9 @@ watch(
       controlPluginId.value = null
       settingsOpen.value = false
       hunterOpen.value = false
-      if (trashOpen.value) { reopenTrashAfterDetail.value = true; trashOpen.value = false }
+      if (trashOpen.value) { setReopenTrashAfterDetail(true); trashOpen.value = false }
     } else if (reopenTrashAfterDetail.value) {
-      reopenTrashAfterDetail.value = false
+      setReopenTrashAfterDetail(false)
       trashOpen.value = true
     }
   },
@@ -285,18 +368,56 @@ function onHostMessage(ev: any): void {
   else if (ev?.data === 'window_visible') hostWindowHidden.value = false
 }
 
+let pendingCursorSync: number | null = null
+const unregisterSpatialNavAdapter = registerSpatialNavStateAdapter({
+  capture: () =>
+    shellRef.value?.captureSpatialSnapshot() ?? {
+      spatialPickerOpen: null,
+      folderReturnPicker: null,
+    },
+  apply: (entry, spatial) => {
+    shellRef.value?.applySpatialSnapshot(entry, spatial)
+  },
+  interceptForward: (cursor) =>
+    !trashOpen.value && Boolean(shellRef.value?.consumeForwardToPicker?.(cursor)),
+  syncCursor: (cursor) => {
+    if (shellRef.value?.syncNavCursor) shellRef.value.syncNavCursor(cursor)
+    else pendingCursorSync = cursor
+  },
+  onBranchTruncated: (fromCursor) => {
+    shellRef.value?.onNavBranchTruncated?.(fromCursor)
+  },
+})
+
+watch(trashOpen, (isOpen) => {
+  if (isOpen) shellRef.value?.onNavBranchTruncated?.(0)
+})
+
 onMounted(() => {
+  if (pendingCursorSync !== null) {
+    shellRef.value?.syncNavCursor?.(pendingCursorSync)
+    pendingCursorSync = null
+  }
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('visibilitychange', onVisibilityChange)
   ;(window as any).chrome?.webview?.addEventListener?.('message', onHostMessage)
 })
 onBeforeUnmount(() => {
+  unsubTrashInvalidation()
+  unregisterSpatialNavAdapter()
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   ;(window as any).chrome?.webview?.removeEventListener?.('message', onHostMessage)
 })
 
 function handleBackAction(): boolean {
+  if (trashReturn.isReopenTrashAfterDetail() && props.detailContext) {
+    emit('suspendDetailSilent')
+    return true
+  }
+  if (trashOpen.value && !props.detailContext && trashStageRef.value?.exitActiveFolder()) {
+    return true
+  }
   const action =
     shellRef.value?.resolveBack() ??
     resolveSpatialBackAction({
@@ -305,11 +426,11 @@ function handleBackAction(): boolean {
       detailOpen: Boolean(props.detailContext),
     })
   if (action === 'close_trash') {
-    closeTrashStage()
+    closeTrashStage({ restoreDetail: true })
     return true
   }
   if (action === 'close_library') {
-    shellRef.value?.closeLibrary()
+    shellRef.value?.closeLibraryForBack?.()
     return true
   }
   if (action === 'return_to_picker') {
@@ -320,7 +441,7 @@ function handleBackAction(): boolean {
 
 function handleBeforeForward(): void {
   shellRef.value?.prepareForward()
-  if (trashOpen.value) closeTrashStage()
+  closeTrashStage()
 }
 
 function resetToHome(opts?: { keepSettingsOpen?: boolean }): void {
@@ -368,18 +489,20 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
     :trash-open="trashOpen"
     :settings-open="settingsOpen"
     :overlay-open="hasActiveOverlay"
+    :any-hunter-running="anyHunterRunning"
     @go-back="onLeaveDetailGoBack"
     @go-forward="onLeaveDetailGoForward"
     @select-favorites="onLeaveDetailFavorites"
     @toggle-wallpaper-popover="toggleWallpaperPopover"
     @open-trash="toggleTrash"
-    @close-trash="closeTrashStage"
+    @close-trash="closeTrashStage({ restoreDetail: false, alignHistoryOnDiscard: true })"
     @close-detail-for-library="onLeaveDetailToLibrary"
     @new-window="emit('newWindow')"
     @open-settings="onOpenSettings"
     @open-model-settings="openSettings('nl_search')"
     @update-nl-search-config="onUpdateNlSearchConfig"
     @apply-update="emit('applyUpdate')"
+    @select-running-plugin="onSelectOrbPlugin"
     @update:search-input="emit('update:searchInput', $event)"
     @submit-search="onLeaveDetailSubmitSearch"
     @search-author="onLeaveDetailSearchAuthor"
@@ -406,15 +529,16 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
   >
     <template #trash="{ stagePaused }">
       <SpatialTrashFolderStage
+        ref="trashStageRef"
         :target-row-height="settings.preferences.justified_target_row_height"
         :enable-tooltips="settings.preferences.enable_animations_and_tooltips"
         :refresh-tick="refreshTick"
         :busy="trashActionBusy"
         :initial-scroll-left="scrollPositions['trash_spatial'] || 0"
         :paused="stagePaused"
-        @back="closeTrashStage"
+        @back="closeTrashStage({ restoreDetail: true })"
         @update:target-row-height="emit('update:targetRowHeight', $event)"
-        @open-work-in-list="emit('openWorkInList', $event)"
+        @open-work-in-list="onOpenTrashWork"
         @restore-items="emit('restoreTrashItems', $event)"
         @request-purge-items="emit('requestPurgeTrashItems', $event)"
         @request-empty-trash="emit('requestEmptyTrash')"
@@ -444,14 +568,14 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
           key="spatial-detail"
           :context="detailContext"
           :zoom="detailZoom"
-          :strip-pref="Boolean(settings.preferences.detail_strip_mode)"
+          :strip-pref="Boolean(settings.preferences.detail_strip_mode) && !reopenTrashAfterDetail"
           :spatial-mode="true"
           :shortcuts-paused="hasActiveOverlay || mindMapOpen"
           @update:zoom="emit('update:detailZoom', $event)"
           @toggle-strip="emit('toggleStrip', $event)"
           @switch-chapter="emit('switchChapter', $event)"
           @notify="emit('notify', $event)"
-          @close-detail="emit('closeDetail')"
+          @close-detail="onDetailClose"
           @change-index="(idx, mIdx) => emit('changeDetailIndex', idx, mIdx)"
           @change-media-index="emit('changeDetailMediaIndex', $event)"
           @search-tag="onLeaveDetailSearchTag"
@@ -524,9 +648,9 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
         @plugin-updated="emit('pluginUpdated', $event)"
         @refresh-plugins="emit('refreshPlugins')"
         @select-creator="onSelectCreatorFromSettings"
+        @open-failed-works-folder="onOpenFailedWorksFolder"
         @open-control-modal="onOpenControlFromSettings"
         @trigger-scan="emit('triggerScan')"
-        @clear-cache="emit('clearCache')"
         @check-update="emit('checkUpdate')"
         @apply-update="emit('applyUpdate')"
         @reset-settings="emit('resetSettings')"

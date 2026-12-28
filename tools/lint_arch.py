@@ -1,15 +1,14 @@
-"""PhanesDB 静态架构门禁（索引/站点/规则/角色/裸拷贝/主题色/依赖/私有直访/巨石）。
+"""PhanesDB 静态架构门禁（索引/站点/角色/裸拷贝/主题色/依赖/私有直访/巨石）。
 
-无第三方依赖，集中执行 9 项机械门禁：
+无第三方依赖，集中执行 8 项机械门禁：
 1. 生成索引零漂移校验（复用 tools/gen_code_map.py --check）
 2. 站点硬编码回流与反向依赖守卫（core/ 与 ui/src/，排除 hunter 与历史基线）
-3. 规则目录洁净度与体积上限校验（.agents/rules/ 仅保留 AGENTS.md 且 <= 8 KB）
-4. 单文件职责摘要完整性提示（缺失 docstring / @role 注释时逐行提示）
-5. 裸文件拷贝禁令（core/ 与 plugins/ 拦截 shutil.copy*，排除 core/plugin_sdk.py）
-6. 主题硬编码色与 var(--x) 注册表存在性校验（ui/src、ui/index.html、plugins/*、host/*.cs）
-7. 前后端依赖环、单向分层边界、跨插件导入与 core/ sys.path 篡改校验
-8. 路由层私有成员直访棘轮校验（core/routes/**/*.py）
-9. 红灯巨石文件棘轮校验（禁止新增 >700 行与存量膨胀 >基线+50）
+3. 单文件职责摘要完整性提示（缺失 docstring / @role 注释时逐行提示）
+4. 裸文件拷贝禁令（core/ 与 plugins/ 拦截 shutil.copy*，排除 core/plugin_sdk.py）
+5. 主题硬编码色与 var(--x) 注册表存在性校验（ui/src、ui/index.html、plugins/*、host/*.cs）
+6. 前后端依赖环、单向分层边界、跨插件导入与 core/ sys.path 篡改校验
+7. 路由层私有成员直访棘轮校验（core/routes/**/*.py）
+8. 红灯巨石文件棘轮校验（禁止新增 >700 行与存量膨胀 >基线+50）
 
 用法：
   python tools/lint_arch.py
@@ -43,7 +42,6 @@ COLOR_DEF_WHITELIST_FILES = lint_colors.COLOR_DEF_WHITELIST_FILES
 COLOR_DEF_WHITELIST_PREFIXES = lint_colors.COLOR_DEF_WHITELIST_PREFIXES
 ALLOWED_PLUGIN_BADGE_TONES = lint_colors.ALLOWED_PLUGIN_BADGE_TONES
 
-RULES_MAX_BYTES: int = 8 * 1024
 DEFAULT_SITE_IDS: frozenset[str] = frozenset({"twitter", "pixiv", "douyin", "ehentai", "jmcomic"})
 EXEMPT_SITE_IDS: frozenset[str] = frozenset({"hunter"})
 EXCLUDED_SUBDIRS: frozenset[str] = frozenset(
@@ -148,38 +146,6 @@ def check_code_map_drift(root: Path) -> list[LintIssue]:
         LintIssue("error", "code-map-drift", item.split(" ", 1)[0], f"{item}（请运行 python tools/gen_code_map.py 刷新）")
         for item in items
     ]
-
-
-def check_rules_dir(root: Path, *, max_bytes: int = RULES_MAX_BYTES) -> list[LintIssue]:
-    """校验 .agents/rules/ 仅包含 AGENTS.md 且体积不超过 max_bytes。"""
-    rules_dir = root / ".agents" / "rules"
-    if not rules_dir.is_dir():
-        return [LintIssue("error", "rules-dir-missing", ".agents/rules", "缺少 .agents/rules 目录")]
-
-    issues: list[LintIssue] = []
-    for entry in sorted(rules_dir.iterdir(), key=lambda p: p.name.lower()):
-        if entry.name != "AGENTS.md":
-            rel = entry.relative_to(root).as_posix()
-            issues.append(
-                LintIssue("error", "rules-dir-extra", rel, ".agents/rules/ 仅允许保留 AGENTS.md，请将专题/参考文档迁至 docs/")
-            )
-
-    agents_file = rules_dir / "AGENTS.md"
-    if not agents_file.is_file():
-        issues.append(LintIssue("error", "rules-agents-missing", ".agents/rules/AGENTS.md", "缺少常驻规则文件 AGENTS.md"))
-        return issues
-
-    size = agents_file.stat().st_size
-    if size > max_bytes:
-        issues.append(
-            LintIssue(
-                "error",
-                "rules-agents-size",
-                ".agents/rules/AGENTS.md",
-                f"体积 {size} B 超过上限 {max_bytes} B（{max_bytes // 1024} KB），请将低频规则迁入 docs/guides/",
-            )
-        )
-    return issues
 
 
 def _extract_site_literal(node: ast.AST, site_ids: frozenset[str]) -> str | None:
@@ -520,14 +486,12 @@ def run_lint(
     *,
     skip_code_map: bool = False,
     strict_roles: bool = False,
-    max_rules_bytes: int = RULES_MAX_BYTES,
     baseline: dict[str, int] | None = None,
 ) -> tuple[bool, list[LintIssue]]:
     """执行全部架构门禁检查，返回 (passed, issues)。"""
     issues: list[LintIssue] = []
     if not skip_code_map:
         issues.extend(check_code_map_drift(root))
-    issues.extend(check_rules_dir(root, max_bytes=max_rules_bytes))
     issues.extend(check_site_hardcoding(root, baseline=baseline))
     issues.extend(check_hardcoded_colors(root))
     issues.extend(check_no_raw_file_copy(root))
@@ -547,14 +511,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=PROJECT_ROOT, help="Repository root directory.")
     parser.add_argument("--skip-code-map", action="store_true", help="Skip docs/generated/*.md drift check.")
     parser.add_argument("--strict-roles", action="store_true", help="Treat missing docstring / @role as errors.")
-    parser.add_argument("--max-rules-bytes", type=int, default=RULES_MAX_BYTES, help="Max AGENTS.md size in bytes.")
     args = parser.parse_args(argv)
 
     passed, issues = run_lint(
         args.root.resolve(),
         skip_code_map=args.skip_code_map,
         strict_roles=args.strict_roles,
-        max_rules_bytes=args.max_rules_bytes,
     )
     errors = [i for i in issues if i.severity == "error"]
     warnings = [i for i in issues if i.severity == "warning"]

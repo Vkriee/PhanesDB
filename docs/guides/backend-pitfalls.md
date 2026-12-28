@@ -208,6 +208,12 @@
 - **根因教训**：5.52GB HDD 库缺失快照时直接同步死等全量聚合叠加无覆盖索引随机回表，会把 `POST /api/search/nl-tags` 卡住十数分钟；且同步 `conn.close()` 在事件循环线程被 C 层查库互斥锁阻塞，令 `wait_for(25s)` 与退出看门狗双双失效、进程关窗后残留持续读盘。
 - **验证要点**：`tests.test_nl_tag_search`（冷库限时回退 `LiveProbeVocab`、`EXPLAIN QUERY PLAN`、`close()` 中断、总预算超时）、`tests.test_nl_search_cancel`（剔除流式参数、即时取消、Proactor 断连探测）、`tests.test_host_lifecycle`（慢查库 `close_all` 中断、非阻塞 `stop()`、预热先补索引）。
 
+### 16. 视频容器类型错配（Twitter `animated_gif` `.mp4` 误记 `media_type='gif'`）与缩略图禁直出裸流
+- **触发场景**：修改插件媒体解析/入库（`ingest_helpers.py`）、`core/media_probe.py`、`core/thumbs/service.py`、`core/routes/media.py`（`/api/thumb/`）、数据迁移或前端 Spatial 缩略图传输层（`spatialThumbTransport.ts`）时。
+- **硬约束**：严格执行五层纵深防御——① 源头（`plugins/twitter/graphql_parser.py`、`media_pipeline.py`）对 `.mp4` 等视频容器统一标 `'video'`；② 入库/探测/读时自愈（`core/db/ingest_helpers.py`、`core/media_probe.py`、`core/plugin_manager/event_processor.py`、`core/db/queries_detail.py`）按容器扩展名强制归一化 `'video'` 并按需重探测；③ 缩略图服务（`_run_thumb_job`）与 `/api/thumb/` 路由按 `classify_media_ext` 兜底走异步 FFmpeg，严禁对视频容器走 Pillow 或调用 `ctx.stream_file` 裸流回退，主路径与回收站分支统一返回 `no-store` 视频兜底海报；④ 历史库通过 `tools/migrations/041_fix_video_container_media_type.py` 备份后幂等修复；⑤ 前端 `fetchSpatialThumbWithSignal` 校验 `Content-Type` 必须为 `image/*`，遇非图片响应执行一次 `cache: 'reload'` 穿透过期 HTTP 缓存，仍非法则抛错拒入 LRU。
+- **根因教训**：Twitter `animated_gif` 实际落盘 `.mp4` 却被标为 `media_type='gif'` 后，`_run_thumb_job` 误派给 Pillow 抛 `UnidentifiedImageError`，`/api/thumb/` 异常兜底又因 `media_type != 'video'` 误调 `stream_file` 向 `<img>` 返回 `200 video/mp4` 裸流并被 WebView2 磁盘缓存 `max-age=3600` 污染，最终在画廊渲染出无图无角标的空卡片。
+- **验证要点**：`tests/test_video_container_media_type_fix.py`（含冷缓存 `.mp4` 误标 `'gif'` 故障注入、回收站兜底与迁移 `041` 幂等/备份校验）、`tests/test_twitter_media_filter.py` 与 `ui/src/composables/spatial/__tests__/spatialThumbTransport.test.ts`。
+
 当在实战中发现**通用、隐蔽或高复发风险**的新坑时，按以下精简结构追加到本文件对应章节（控制篇幅，只写可执行的硬约束与验证点）：
 
 ```markdown

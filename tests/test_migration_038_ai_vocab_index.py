@@ -64,8 +64,8 @@ class TestMigration038AiVocabIndex(unittest.TestCase):
             try:
                 conn = db._get_conn()
                 ver = int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
-                self.assertEqual(ver, 13)
-                self.assertEqual(CURRENT_SCHEMA_VERSION, 13)
+                self.assertEqual(ver, CURRENT_SCHEMA_VERSION)
+                self.assertGreaterEqual(CURRENT_SCHEMA_VERSION, 14)
                 row = conn.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?",
                     (self.index_name,),
@@ -104,11 +104,11 @@ class TestMigration038AiVocabIndex(unittest.TestCase):
             self.assertEqual(res2["databases"], [])
             self.assertEqual(sorted(os.listdir(backups_root)), backups_after_first)
 
-            # user_version 保持 13
+            # user_version 保持不变
             for p in (local_db, plugin_db):
                 conn = sqlite3.connect(p)
                 try:
-                    self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), 13)
+                    self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), CURRENT_SCHEMA_VERSION)
                 finally:
                     conn.close()
 

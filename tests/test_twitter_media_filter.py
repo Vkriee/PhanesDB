@@ -315,7 +315,7 @@ class TestTwitterMediaFilterPipeline(unittest.IsolatedAsyncioTestCase):
 
         gif_db = items[1]["media_files"]
         self.assertEqual(gif_db[0]["media_index"], 0)
-        self.assertEqual(gif_db[0]["media_type"], "gif")
+        self.assertEqual(gif_db[0]["media_type"], "video")
 
 
 if __name__ == "__main__":

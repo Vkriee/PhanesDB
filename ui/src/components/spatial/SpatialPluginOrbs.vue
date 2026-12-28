@@ -322,10 +322,8 @@ function onQuickAction(orb: OrbViewModel): void {
 
 .orb-item.is-dragging { opacity: 1; z-index: 10; }
 
-:global(:root[data-theme-mode='light']) .orb-item,
-:global(.theme-light) .orb-item { opacity: 0.82; }
-:global(:root[data-theme-mode='light']) .orb-badge,
-:global(.theme-light) .orb-badge { filter: none; }
+.theme-light .orb-item { opacity: 0.82; }
+.theme-light .orb-badge { filter: none; }
 
 .orb-trigger {
   position: relative;

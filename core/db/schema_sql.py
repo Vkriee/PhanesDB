@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS creators (
     photo_count INTEGER NOT NULL DEFAULT 0,
     video_count INTEGER NOT NULL DEFAULT 0,
     total_bytes INTEGER NOT NULL DEFAULT 0,
+    latest_published_at INTEGER NOT NULL DEFAULT 0,
+    latest_crawled_at INTEGER NOT NULL DEFAULT 0,
     folder_rel_path TEXT NOT NULL DEFAULT '',
     group_name TEXT NOT NULL DEFAULT '',
     group_type TEXT NOT NULL DEFAULT '',
@@ -27,10 +29,14 @@ CREATE TABLE IF NOT EXISTS creators (
     favcat_name TEXT NOT NULL DEFAULT '',
     raw_profile_json TEXT NOT NULL DEFAULT '{}',
     updated_at INTEGER NOT NULL DEFAULT 0,
+    trashed_at INTEGER NOT NULL DEFAULT 0,
     UNIQUE(source, handle)
 );
 
 CREATE INDEX IF NOT EXISTS idx_creators_source_works ON creators(source, work_count DESC);
+CREATE INDEX IF NOT EXISTS idx_creators_source_pub ON creators(source, latest_published_at DESC, work_count DESC);
+CREATE INDEX IF NOT EXISTS idx_creators_source_crawled ON creators(source, latest_crawled_at DESC, work_count DESC);
+CREATE INDEX IF NOT EXISTS idx_creators_trashed ON creators(trashed_at) WHERE trashed_at > 0;
 
 CREATE TABLE IF NOT EXISTS works (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -73,7 +79,9 @@ CREATE TABLE IF NOT EXISTS works (
 );
 
 CREATE INDEX IF NOT EXISTS idx_works_creator_pub ON works(creator_id, published_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_works_creator_pub_active ON works(creator_id, published_at DESC, id DESC) WHERE trashed_at = 0;
 CREATE INDEX IF NOT EXISTS idx_works_creator_crawled ON works(creator_id, crawled_at DESC);
+CREATE INDEX IF NOT EXISTS idx_works_creator_crawled_active ON works(creator_id, crawled_at DESC) WHERE trashed_at = 0;
 CREATE INDEX IF NOT EXISTS idx_works_creator_workid ON works(creator_id, work_id ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_works_creator_likes ON works(creator_id, like_count DESC, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_works_fav_pub ON works(is_favorite, published_at DESC, id DESC);
@@ -168,6 +176,35 @@ CREATE INDEX IF NOT EXISTS idx_trash_items_trashed
 CREATE INDEX IF NOT EXISTS idx_trash_items_group
     ON trash_items(group_key) WHERE group_key != '';
 
+CREATE TABLE IF NOT EXISTS trash_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    creator_id INTEGER NOT NULL UNIQUE REFERENCES creators(id) ON DELETE CASCADE,
+    handle TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    folder_rel_path TEXT NOT NULL DEFAULT '',
+    trashed_rel_path TEXT NOT NULL DEFAULT '',
+    group_type TEXT NOT NULL DEFAULT '',
+    favcat INTEGER NOT NULL DEFAULT -1,
+    is_likes_folder INTEGER NOT NULL DEFAULT 0,
+    online_unfavorite INTEGER NOT NULL DEFAULT 0,
+    config_restore_json TEXT NOT NULL DEFAULT '',
+    work_count INTEGER NOT NULL DEFAULT 0,
+    media_count INTEGER NOT NULL DEFAULT 0,
+    photo_count INTEGER NOT NULL DEFAULT 0,
+    video_count INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    cover_work_row_id INTEGER NOT NULL DEFAULT 0,
+    cover_rel_path TEXT NOT NULL DEFAULT '',
+    trashed_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_trash_folders_expires
+    ON trash_folders(expires_at ASC);
+CREATE INDEX IF NOT EXISTS idx_trash_folders_trashed
+    ON trash_folders(trashed_at DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS work_series (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,
@@ -219,6 +256,8 @@ CREATE TABLE IF NOT EXISTS media_ai_state (
     face_model TEXT NOT NULL DEFAULT '',
     rating_level TEXT NOT NULL DEFAULT '',
     rating_scores_json TEXT NOT NULL DEFAULT '{}',
+    wd_error TEXT NOT NULL DEFAULT '',
+    wd_error_at INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
 );
 
@@ -228,6 +267,8 @@ CREATE INDEX IF NOT EXISTS idx_media_ai_state_models
     ON media_ai_state(wd_model, face_model);
 CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_model_precision
     ON media_ai_state(wd_model, wd_precision);
+CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_error
+    ON media_ai_state(wd_error_at DESC, work_id) WHERE wd_error != '';
 
 CREATE TABLE IF NOT EXISTS ai_work_tags (
     work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,

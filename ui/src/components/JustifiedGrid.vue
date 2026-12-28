@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { formatDuration, thumbUrl } from '../api'
+import { subscribeLibraryDelta } from '../composables/libraryDeltaBus'
 import { useGridDragSelect } from '../composables/useGridDragSelect'
 import { useJustifiedLayout, type LayoutCell } from '../composables/useJustifiedLayout'
 import { useWorkActionBus, type FolderCapabilities } from '../composables/workActionBus'
@@ -171,9 +172,241 @@ function closeContextMenu() {
   ctxMenuItem.value = null
 }
 
+const THUMB_RETRY_DELAYS_MS = [1500, 4000] as const
+const MAX_DELTA_PREFETCH_IMAGES = 24
+const DELTA_PREFETCH_CONCURRENCY = 2
+const MAX_PREFETCHED_URL_MEMORY = 512
+const MAX_SCAN_NEW_ITEMS = 48
+const failedThumbs = shallowRef<Set<string>>(new Set())
+const thumbRetryCounts = shallowRef<Record<string, number>>({})
+const thumbRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+let unsubLibraryDelta: (() => void) | null = null
+let knownThumbKeys = new Set<string>()
+let prefetchQueue: string[] = []
+let prefetchInFlight = 0
+const activePrefetchImgs = new Set<HTMLImageElement>()
+const prefetchedUrls = new Set<string>()
+let isUnmounted = false
+
+function clearPrefetchState(): void {
+  prefetchQueue = []
+  for (const img of activePrefetchImgs) {
+    img.onload = null
+    img.onerror = null
+    img.src = ''
+  }
+  activePrefetchImgs.clear()
+  prefetchInFlight = 0
+}
+
+function recordPrefetchedUrl(url: string): void {
+  if (prefetchedUrls.has(url)) return
+  prefetchedUrls.add(url)
+  while (prefetchedUrls.size > MAX_PREFETCHED_URL_MEMORY) {
+    const oldest = prefetchedUrls.values().next().value
+    if (oldest === undefined) break
+    prefetchedUrls.delete(oldest)
+  }
+}
+
+function drainPrefetchQueue(): void {
+  if (isUnmounted || props.paused || typeof Image === 'undefined') return
+  while (prefetchInFlight < DELTA_PREFETCH_CONCURRENCY && prefetchQueue.length > 0) {
+    const url = prefetchQueue.shift()!
+    if (!url || prefetchedUrls.has(url)) continue
+    recordPrefetchedUrl(url)
+    prefetchInFlight += 1
+    const img = new Image()
+    img.decoding = 'async'
+    ;(img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'low'
+    activePrefetchImgs.add(img)
+    const done = () => {
+      img.onload = null
+      img.onerror = null
+      activePrefetchImgs.delete(img)
+      prefetchInFlight = Math.max(0, prefetchInFlight - 1)
+      drainPrefetchQueue()
+    }
+    img.onload = done
+    img.onerror = done
+    img.src = url
+  }
+}
+
+function enqueuePrefetchUrls(urls: string[]): void {
+  if (isUnmounted || props.paused || urls.length === 0) return
+  let added = 0
+  for (let i = 0; i < urls.length && added < MAX_DELTA_PREFETCH_IMAGES; i++) {
+    const url = urls[i]
+    if (!url || prefetchedUrls.has(url) || prefetchQueue.includes(url)) continue
+    prefetchQueue.push(url)
+    added += 1
+  }
+  while (prefetchQueue.length > MAX_DELTA_PREFETCH_IMAGES) {
+    prefetchQueue.shift()
+  }
+  if (added > 0) drainPrefetchQueue()
+}
+
+function handleFileSavedDelta(source: string, workIds: number[]): void {
+  const srcLower = source.trim().toLowerCase()
+  if (!srcLower || workIds.length === 0 || props.items.length === 0) return
+  const idSet = new Set<number>()
+  for (let i = 0; i < workIds.length; i++) {
+    const id = workIds[i]
+    if (Number.isInteger(id) && id > 0) idSet.add(id)
+  }
+  if (idSet.size === 0) return
+
+  let nextFailed: Set<string> | null = null
+  let nextCounts: Record<string, number> | null = null
+  const prefetchUrls: string[] = []
+
+  for (let i = 0; i < props.items.length; i++) {
+    const it = props.items[i]
+    if ((it.source || '').trim().toLowerCase() !== srcLower || !idSet.has(it.id)) continue
+    const key = cellThumbKey(it)
+    const timer = thumbRetryTimers.get(key)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      thumbRetryTimers.delete(key)
+    }
+    if (failedThumbs.value.has(key)) {
+      if (!nextFailed) nextFailed = new Set(failedThumbs.value)
+      nextFailed.delete(key)
+    }
+    if (!nextCounts) nextCounts = { ...thumbRetryCounts.value }
+    const nextRetry = (nextCounts[key] ?? 0) + 1
+    nextCounts[key] = nextRetry
+    if (prefetchUrls.length < MAX_DELTA_PREFETCH_IMAGES) {
+      const base = thumbUrl(it.id, it.media_index ?? 0, 420, it.source)
+      prefetchUrls.push(`${base}&_r=${nextRetry}`)
+    }
+  }
+
+  if (nextFailed) failedThumbs.value = nextFailed
+  if (nextCounts) thumbRetryCounts.value = nextCounts
+  if (prefetchUrls.length > 0) enqueuePrefetchUrls(prefetchUrls)
+}
+
+watch(
+  [() => props.items, () => props.items.length],
+  ([list, len]) => {
+    if (len === 0) {
+      knownThumbKeys.clear()
+      prefetchedUrls.clear()
+      clearPrefetchState()
+      return
+    }
+    const prevKeys = knownThumbKeys
+    let overlap = false
+    if (prevKeys.size > 0) {
+      for (let i = 0; i < list.length; i++) {
+        if (prevKeys.has(cellThumbKey(list[i]))) {
+          overlap = true
+          break
+        }
+      }
+    }
+    if (prevKeys.size > 0 && !overlap) {
+      prefetchedUrls.clear()
+      clearPrefetchState()
+    }
+    const nextKeys = new Set<string>()
+    const addedUrls: string[] = []
+    const scanNew = prevKeys.size > 0 && overlap && !props.paused
+    let addedCount = 0
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i]
+      const key = cellThumbKey(it)
+      nextKeys.add(key)
+      if (scanNew && !prevKeys.has(key)) {
+        addedCount += 1
+        if (addedUrls.length < MAX_DELTA_PREFETCH_IMAGES) {
+          addedUrls.push(cellThumbSrc(it))
+        }
+      }
+    }
+    knownThumbKeys = nextKeys
+    if (addedCount > 0 && addedCount <= MAX_SCAN_NEW_ITEMS) {
+      enqueuePrefetchUrls(addedUrls)
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => Boolean(props.paused),
+  (paused) => {
+    if (paused) clearPrefetchState()
+  },
+)
+
+onMounted(() => {
+  unsubLibraryDelta = subscribeLibraryDelta((payload) => {
+    if (payload.file_saved_work_ids.length > 0) {
+      handleFileSavedDelta(payload.source, payload.file_saved_work_ids)
+    }
+  })
+})
+
+function cellThumbKey(item: WorkItem): string {
+  return `${item.source}:${item.id}:${item.media_index ?? 0}`
+}
+
+function cellThumbSrc(item: WorkItem): string {
+  const base = thumbUrl(item.id, item.media_index ?? 0, 420, item.source)
+  const retry = thumbRetryCounts.value[cellThumbKey(item)] ?? 0
+  return retry > 0 ? `${base}&_r=${retry}` : base
+}
+
+function onCellImgLoad(ev: Event, item: WorkItem, index: number): void {
+  const key = cellThumbKey(item)
+  const timer = thumbRetryTimers.get(key)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    thumbRetryTimers.delete(key)
+  }
+  if (failedThumbs.value.has(key)) {
+    const next = new Set(failedThumbs.value)
+    next.delete(key)
+    failedThumbs.value = next
+  }
+  layout.onThumbLoad(ev, item, index)
+}
+
+function onCellImgError(item: WorkItem): void {
+  const key = cellThumbKey(item)
+  if (!failedThumbs.value.has(key)) {
+    const next = new Set(failedThumbs.value)
+    next.add(key)
+    failedThumbs.value = next
+  }
+  const attempt = thumbRetryCounts.value[key] ?? 0
+  if (attempt >= THUMB_RETRY_DELAYS_MS.length || thumbRetryTimers.has(key)) return
+  thumbRetryTimers.set(
+    key,
+    setTimeout(() => {
+      thumbRetryTimers.delete(key)
+      thumbRetryCounts.value = { ...thumbRetryCounts.value, [key]: attempt + 1 }
+      if (failedThumbs.value.has(key)) {
+        const next = new Set(failedThumbs.value)
+        next.delete(key)
+        failedThumbs.value = next
+      }
+    }, THUMB_RETRY_DELAYS_MS[attempt]),
+  )
+}
+
 onBeforeUnmount(() => {
+  isUnmounted = true
+  unsubLibraryDelta?.()
+  unsubLibraryDelta = null
+  clearPrefetchState()
   endDragSelect(false)
   if (hoverTimer) clearTimeout(hoverTimer)
+  for (const timer of thumbRetryTimers.values()) clearTimeout(timer)
+  thumbRetryTimers.clear()
   if (scrollEl.value) {
     const imgs = scrollEl.value.querySelectorAll('img.j-img')
     for (let i = 0; i < imgs.length; i++) {
@@ -220,16 +453,24 @@ onBeforeUnmount(() => {
             @mouseleave="onCardMouseLeave"
           >
             <img
-              v-if="layout.shouldLoadCell(row, cell)"
+              v-if="layout.shouldLoadCell(row, cell) && !failedThumbs.has(cellThumbKey(cell.item))"
               class="j-img"
-              :src="thumbUrl(cell.item.id, cell.item.media_index ?? 0, 420, cell.item.source)"
+              :src="cellThumbSrc(cell.item)"
               :fetchpriority="layout.isRowInViewport(row) ? 'high' : 'low'"
               loading="lazy"
               decoding="async"
               draggable="false"
               :alt="cell.item.title || cell.item.work_id"
-              @load="layout.onThumbLoad($event, cell.item, cell.index)"
+              @load="onCellImgLoad($event, cell.item, cell.index)"
+              @error="onCellImgError(cell.item)"
             />
+
+            <slot
+              v-if="failedThumbs.has(cellThumbKey(cell.item))"
+              name="cell-fallback"
+              :item="cell.item"
+              :index="cell.index"
+            ></slot>
 
             <div
               v-if="selectMode"

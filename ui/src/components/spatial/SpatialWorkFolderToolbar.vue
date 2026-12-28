@@ -7,7 +7,7 @@ import { useWorkActionBus } from '../../composables/workActionBus'
 import type { WorkChapterGroup, WorkFolderSortBy } from '../../composables/useWorkFolderLoader'
 import { ICONS } from '../../icons'
 import type { WorkDetail, WorkSeriesDetail } from '../../types'
-import { getPluginBadgeLabel, getPluginBadgeTone, getPluginManifest } from '../../utils/pluginRegistry'
+import { getPluginManifest } from '../../utils/pluginRegistry'
 import { resolveWorkWebUrl } from '../../utils/workUrls'
 
 const props = defineProps<{
@@ -50,8 +50,6 @@ const renameInputRef = ref<HTMLInputElement | null>(null)
 
 const isSeries = computed(() => Boolean(props.series))
 const sourceManifest = computed(() => getPluginManifest(props.detail.source))
-const badgeLabel = computed(() => getPluginBadgeLabel(props.detail.source))
-const badgeTone = computed(() => getPluginBadgeTone(props.detail.source))
 const showBackBtn = computed(() => Boolean(props.canGoBack || props.activeChapter))
 const displayTitle = computed(() => props.activeChapter ? props.activeChapter.title : props.detail.title || props.detail.work_id)
 const webUrl = computed(() => (isSeries.value ? props.activeChapter?.sourceUrl || '' : resolveWorkWebUrl(props.detail, props.detail)))
@@ -230,7 +228,6 @@ function openExternalWeb() {
         @click="isSeries ? startRename() : undefined"
       >{{ displayTitle }}</span>
 
-      <span class="swt-badge" :class="`tone-${badgeTone}`">{{ badgeLabel }}</span>
       <span class="swt-stats">{{ statsLabel }}</span>
     </div>
 
@@ -342,14 +339,6 @@ function openExternalWeb() {
 .swt-crumb-sep { color: var(--text-muted); font-size: 11px; }
 .swt-crumb-cur { color: var(--text-primary); font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 
-.swt-badge {
-  font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; flex-shrink: 0;
-  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
-}
-.swt-badge.tone-info { background: var(--status-info-bg); color: var(--status-info); border-color: var(--status-info-border); }
-.swt-badge.tone-warning { background: var(--status-warning-bg); color: var(--status-warning); border-color: var(--status-warning-border); }
-.swt-badge.tone-danger { background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); }
-.swt-badge.tone-purple { background: var(--status-purple-bg); color: var(--status-purple); border-color: var(--status-purple-border); }
 .swt-stats { font-size: 11.5px; color: var(--text-muted); flex-shrink: 0; }
 
 .swt-ch-nav {

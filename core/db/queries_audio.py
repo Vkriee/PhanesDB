@@ -6,6 +6,8 @@ import json
 import os
 from typing import Any, Callable
 
+from .trash_folder_fs import _validate_rel_inside_root
+
 _AUDIO_SIDECAR_EXTS = ("mp3", "m4a")
 
 
@@ -71,6 +73,48 @@ def resolve_audio_from_row(
         "duration_ms": int(audio.get("duration_ms") or 0),
         "file_size": int(audio.get("file_size") or 0),
     }
+
+
+def resolve_trashed_folder_audio_path(
+    audio_info: dict[str, Any],
+    *,
+    folder_rel_path: str,
+    trashed_rel_path: str,
+    library_root: str,
+) -> dict[str, Any] | None:
+    """原伴随音频路径不存在时，按回收站文件夹隔离前缀安全重映射并验证目标文件存在。"""
+    orig_prefix = str(folder_rel_path or "").replace("\\", "/").strip("/")
+    trashed_prefix = str(trashed_rel_path or "").replace("\\", "/").strip("/")
+    if not orig_prefix or not trashed_prefix or not library_root:
+        return None
+    rel_path = str(audio_info.get("rel_path") or "").replace("\\", "/").lstrip("/")
+    if not rel_path or any(seg in (".", "..") for seg in rel_path.split("/")):
+        return None
+
+    candidates: list[str] = []
+    if rel_path == orig_prefix:
+        candidates.append(trashed_prefix)
+    elif rel_path.startswith(orig_prefix + "/"):
+        candidates.append(trashed_prefix + rel_path[len(orig_prefix) :])
+    base_name = os.path.basename(rel_path)
+    if base_name and base_name not in (".", ".."):
+        local_cand = f"{trashed_prefix}/{base_name}"
+        if local_cand not in candidates:
+            candidates.append(local_cand)
+
+    for cand_rel in candidates:
+        try:
+            norm_rel, full_path = _validate_rel_inside_root(
+                library_root, cand_rel, reject_trash_dir=False
+            )
+        except ValueError:
+            continue
+        if os.path.isfile(full_path):
+            updated = dict(audio_info)
+            updated["rel_path"] = norm_rel
+            updated["full_path"] = full_path
+            return updated
+    return None
 
 
 def remove_work_disk_files(

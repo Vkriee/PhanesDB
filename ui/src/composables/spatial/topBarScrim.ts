@@ -6,14 +6,11 @@ export const WALLPAPER_DIM_MAX = 0.9
 /** 默认壁纸遮罩暗度（与 SpatialShell 默认值保持一致） */
 export const DEFAULT_WALLPAPER_DIM = 0.45
 
-/** 壁纸遮罩为 0% 时顶栏保留的温和可读遮罩透明度 */
-export const TOPBAR_SCRIM_BASE_OVERLAY = 0.3
+/** 沉浸模式顶栏已取消遮罩，基础叠加透明度固定为 0 */
+export const TOPBAR_SCRIM_BASE_OVERLAY = 0
 
-/** 顶栏遮罩透明度随壁纸遮罩递增的线性增益系数 */
-export const TOPBAR_SCRIM_SLOPE = 0.3
-
-/** 浅色模式下 --wallpaper-dim-color 的纯白柔光遮罩基础透明度系数（与 tokens.css 保持一致） */
-export const WALLPAPER_DIM_LIGHT_ALPHA = 0.82
+/** 顶栏遮罩随壁纸遮罩递增的线性增益系数（已取消遮罩，固定为 0） */
+export const TOPBAR_SCRIM_SLOPE = 0
 
 /** 顶栏最终合成遮罩透明度上限（避免高档位完全死黑） */
 export const TOPBAR_SCRIM_MAX_COMPOSITE = 0.96
@@ -25,7 +22,7 @@ export interface TopBarScrimOptions {
   maxCompositeOpacity?: number
   /** 壁纸层处于 suppressScrim 状态（如大图详情打开，此时下方壁纸遮罩为 0） */
   suppressScrim?: boolean
-  /** 主题模式：dark 深色双层合成，light 纯白柔光遮罩与浅色顶栏同色合成 */
+  /** 主题模式：dark / light 顶栏均不叠加遮罩，仅区分下方壁纸暗化遮罩是否生效 */
   mode?: 'dark' | 'light'
 }
 
@@ -67,75 +64,22 @@ export function computeCompositeScrimOpacity(baseOpacity: number, overlayOpacity
 }
 
 /**
- * 计算顶栏遮罩透明度与最终合成暗度。
- * 保证在常规全区间内顶栏叠加后明显深于下方壁纸遮罩，随壁纸暗度平滑递增，并优雅钳制上限。
+ * 计算顶栏遮罩透明度与最终合成暗度（顶栏自身遮罩已全局取消，始终保持完全透明）。
  */
 export function computeTopBarScrim(
   rawWallpaperDim: number,
   options: TopBarScrimOptions = {},
 ): TopBarScrimResult {
   const maxWallpaperDim = clampFinite(options.maxWallpaperDim ?? 1, 0, 1, 1)
-  const maxComposite = clampFinite(
-    options.maxCompositeOpacity ?? TOPBAR_SCRIM_MAX_COMPOSITE,
-    0,
-    1,
-    TOPBAR_SCRIM_MAX_COMPOSITE,
-  )
   const normalizedDim = clampWallpaperDim(rawWallpaperDim, maxWallpaperDim)
-  const rawOverlay = clampFinite(
-    TOPBAR_SCRIM_BASE_OVERLAY + TOPBAR_SCRIM_SLOPE * normalizedDim,
-    0,
-    1,
-    TOPBAR_SCRIM_BASE_OVERLAY,
-  )
-
-  if (options.mode === 'light') {
-    const effectiveWallpaperDim = options.suppressScrim
-      ? 0
-      : round4(normalizedDim * WALLPAPER_DIM_LIGHT_ALPHA)
-    const overlayOpacity = round4(Math.min(rawOverlay, maxComposite))
-    return {
-      wallpaperDim: effectiveWallpaperDim,
-      overlayOpacity,
-      // 浅色壁纸柔光遮罩与顶栏遮罩均为纯白极性，按同色双层 Alpha 合成
-      compositeOpacity: computeCompositeScrimOpacity(effectiveWallpaperDim, overlayOpacity),
-    }
-  }
-
-  if (options.suppressScrim) {
-    const overlayOpacity = round4(Math.min(rawOverlay, maxComposite))
-    return {
-      wallpaperDim: 0,
-      overlayOpacity,
-      compositeOpacity: computeCompositeScrimOpacity(0, overlayOpacity),
-    }
-  }
-
-  const wallpaperDim = round4(normalizedDim)
-  if (wallpaperDim >= maxComposite) {
-    return {
-      wallpaperDim,
-      overlayOpacity: 0,
-      compositeOpacity: wallpaperDim,
-    }
-  }
-
-  const rawComposite = 1 - (1 - wallpaperDim) * (1 - rawOverlay)
-  const effectiveOverlay =
-    rawComposite > maxComposite
-      ? (maxComposite - wallpaperDim) / (1 - wallpaperDim)
-      : rawOverlay
-  const overlayOpacity = round4(clampFinite(effectiveOverlay, 0, 1, 0))
-  const compositeOpacity = computeCompositeScrimOpacity(wallpaperDim, overlayOpacity)
+  const wallpaperDim = options.mode === 'light' || options.suppressScrim ? 0 : round4(normalizedDim)
 
   return {
     wallpaperDim,
-    overlayOpacity,
-    compositeOpacity,
+    overlayOpacity: 0,
+    compositeOpacity: computeCompositeScrimOpacity(wallpaperDim, 0),
   }
 }
 
-/** 默认顶栏叠加遮罩透明度（与 SpatialTopBar CSS 回退值一致） */
-export const DEFAULT_TOPBAR_SCRIM_OPACITY = computeTopBarScrim(DEFAULT_WALLPAPER_DIM, {
-  maxWallpaperDim: WALLPAPER_DIM_MAX,
-}).overlayOpacity
+/** 默认顶栏叠加遮罩透明度（已取消遮罩，固定为 0） */
+export const DEFAULT_TOPBAR_SCRIM_OPACITY = 0

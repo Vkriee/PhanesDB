@@ -19,6 +19,7 @@ import {
   pickNextOrbTarget,
   resolveOrbDisplaySide,
   resolvePluginBadgeTone,
+  selectRunningCrawlerPills,
   splitPluginsBalanced,
   stepOrbPosition,
 } from '../pluginOrbsCore.ts'
@@ -393,4 +394,77 @@ test('clampDraggedAnchorOnResize clamps dragged anchors back into shrunk viewpor
 
   assert.equal(resolveOrbDisplaySide(100, 1000), 'left')
   assert.equal(resolveOrbDisplaySide(600, 1000), 'right')
+})
+
+test('selectRunningCrawlerPills returns running regular and hunter plugins with compact meta and rich tooltips', () => {
+  assert.deepEqual(selectRunningCrawlerPills([], true), [])
+
+  const stopped = makePlugin('alpha', { short_name: 'Alpha' }, { state: 'stopped' })
+  const runningWithProgress = makePlugin(
+    'beta',
+    { short_name: '  ', name: 'Beta Full', badge_tone: 'info' },
+    {
+      state: 'running',
+      users: 5,
+      completed_users: 1,
+      active_target: 'bob',
+      queue_size: 2,
+    },
+  )
+  const runningClamped = makePlugin(
+    'gamma',
+    { short_name: 'Gamma', badge_tone: 'warning' },
+    {
+      state: 'running',
+      users: 4,
+      completed_users: 9,
+      active_task: makeTask({ is_single: true, display_label: 'Alice' }),
+    },
+  )
+  const hunter = makePlugin(
+    'hunter',
+    { short_name: '哈基米', hide_generic_controls: true, badge_tone: 'purple' },
+    { state: 'stopped', users: 10, completed_users: 3, active_target: 'stale', queue_size: 7 },
+  )
+
+  const idleResult = selectRunningCrawlerPills([stopped, hunter], false)
+  assert.deepEqual(idleResult, [])
+
+  const runningResult = selectRunningCrawlerPills(
+    [stopped, runningWithProgress, runningClamped, hunter],
+    true,
+  )
+  assert.equal(runningResult.length, 3)
+
+  assert.equal(runningResult[0].id, 'beta')
+  assert.equal(runningResult[0].name, 'Beta Full')
+  assert.equal(runningResult[0].meta, '1/5')
+  assert.equal(runningResult[0].tone, 'info')
+  assert.equal(runningResult[0].queueCount, 2)
+  assert.equal(runningResult[0].tooltip, 'Beta Full · 运行中 · 20% · 当前：bob · 排队 2（点击打开控台）')
+  assert.equal(runningResult[0].ariaLabel, '打开Beta Full控台（运行中 · 20%，排队 2）')
+
+  assert.equal(runningResult[1].id, 'gamma')
+  assert.equal(runningResult[1].name, 'Gamma')
+  assert.equal(runningResult[1].meta, '4/4')
+  assert.equal(runningResult[1].tone, 'warning')
+  assert.equal(runningResult[1].tooltip, 'Gamma · 同步中 · Alice（点击打开控台）')
+
+  assert.equal(runningResult[2].id, 'hunter')
+  assert.equal(runningResult[2].name, '哈基米')
+  assert.equal(runningResult[2].meta, '运行中')
+  assert.equal(runningResult[2].tone, 'purple')
+  assert.equal(runningResult[2].queueCount, 0)
+  assert.equal(runningResult[2].ratio, null)
+  assert.equal(runningResult[2].tooltip, '哈基米 · 运行中（点击打开控台）')
+})
+
+test('selectRunningCrawlerPills handles empty names and indeterminate running state', () => {
+  const unnamed = makePlugin('delta', { short_name: '', name: '' }, { state: 'running', users: 0, completed_users: 0 })
+  const res = selectRunningCrawlerPills([unnamed], false)
+  assert.equal(res.length, 1)
+  assert.equal(res[0].name, 'delta')
+  assert.equal(res[0].meta, '运行中')
+  assert.equal(res[0].tone, 'accent')
+  assert.equal(res[0].tooltip, 'delta · 运行中（点击打开控台）')
 })

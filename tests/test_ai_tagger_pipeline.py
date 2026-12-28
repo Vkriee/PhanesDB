@@ -704,7 +704,7 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
                 db=self.db,
                 worker_client=worker,  # type: ignore[arg-type]
                 options=opts,
-                ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max"},
+                ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max", "allow_live_pacing_switch": True},
             )
         )
         self.assertFalse(res.cancelled)
@@ -715,6 +715,46 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
         for kw in worker.tagger_kwargs:
             self.assertEqual(kw.get("pacing_mode"), "max")
             self.assertEqual(kw.get("gpu_batch_size"), 16)
+
+    def test_non_library_pipeline_forces_balanced_and_lock_pacing_even_when_max(self) -> None:
+        """非图库作用域（默认 allow_live_pacing_switch=False）即使传入/全局处于 max，仍强制 balanced + lock_pacing。"""
+        self.db.set_capabilities(SourceCapabilities(work_as_folder=False))
+        cid, wids, _mmap = _seed_folder_works(
+            self.db, self.lib_root, work_specs=[(f"nl{i}", 1) for i in range(10)]
+        )
+
+        class _GlobalMaxWorker(_MockWorkerClient):
+            def __init__(self) -> None:
+                super().__init__(tag_count=2)
+                self.pacing_mode = "max"
+                self.max_in_flight = 0
+                self._in_flight = 0
+
+            async def run_batch_tagger(self, *, model_id: str, items: list[dict[str, Any]], **kwargs) -> dict[str, Any]:
+                self._in_flight += 1
+                self.max_in_flight = max(self.max_in_flight, self._in_flight)
+                try:
+                    await asyncio.sleep(0.01)
+                    return await super().run_batch_tagger(model_id=model_id, items=items, **kwargs)
+                finally:
+                    self._in_flight -= 1
+
+        worker = _GlobalMaxWorker()
+        res = asyncio.run(
+            run_folder_tagging_pipeline(
+                db=self.db,
+                worker_client=worker,  # type: ignore[arg-type]
+                options=TaggingJobOptions(source="demo", creator_id=cid),
+                ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max"},
+            )
+        )
+        self.assertFalse(res.cancelled)
+        self.assertEqual(res.updated_work_ids, sorted(wids))
+        self.assertEqual([len(c) for c in worker.tagger_calls], [4, 4, 2])
+        for kw in worker.tagger_kwargs:
+            self.assertEqual(kw.get("pacing_mode"), "balanced")
+            self.assertTrue(kw.get("lock_pacing"))
+            self.assertNotIn("gpu_batch_size", kw)
 
     def test_worker_client_forwards_pacing_mode_and_gpu_batch_size(self) -> None:
         client = TaggerWorkerClient(idle_timeout_s=0)
@@ -766,7 +806,7 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
                 db=self.db,
                 worker_client=worker,  # type: ignore[arg-type]
                 options=TaggingJobOptions(source="demo", creator_id=cid),
-                ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max"},
+                ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max", "allow_live_pacing_switch": True},
             )
         )
         seen_mids = [m for call in worker.tagger_calls for m in call]
@@ -831,7 +871,7 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
                     db=self.db,
                     worker_client=worker,  # type: ignore[arg-type]
                     options=TaggingJobOptions(source="demo", creator_id=cid, batch_size=2),
-                    ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max"},
+                    ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max", "allow_live_pacing_switch": True},
                     cancel_event=cancel_ev,
                 )
             self.assertTrue(b1_started.is_set())

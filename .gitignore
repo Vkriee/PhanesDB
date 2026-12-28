@@ -13,6 +13,7 @@ plugins/*/config.json
 .修改记录/
 bak/
 docs/plans/
+docs/superpowers
 
 
 # 4. 前端依赖与构建产物（由更新脚本本地构建）

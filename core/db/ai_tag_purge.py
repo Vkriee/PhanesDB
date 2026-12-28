@@ -271,7 +271,7 @@ def _purge_wd_by_model(
                 conn.execute(
                     "UPDATE media_ai_state "
                     "SET wd_done = 0, wd_model = '', wd_precision = '', wd14_rating_json = '{}', "
-                    "rating_level = '', rating_scores_json = '{}', updated_at = ? "
+                    "rating_level = '', rating_scores_json = '{}', wd_error = '', wd_error_at = 0, updated_at = ? "
                     "WHERE media_id IN (SELECT value FROM json_each(?)) AND COALESCE(face_done, 0) != 0",
                     (ts, mids_json),
                 )

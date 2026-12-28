@@ -5,7 +5,12 @@ import { api } from '../../api'
 import '../../composables/search/searchHalo.css'
 import { useSearchFocusShortcut } from '../../composables/search/useSearchFocusShortcut'
 import { useSearchHalo } from '../../composables/search/useSearchHalo'
-import type { DockInteractionSnapshot } from '../../composables/spatial/searchDockAutoHide'
+import {
+  bindDockOutsidePointerDown,
+  getDockModeCopy,
+  isDockModeToggleTabKey,
+  type DockInteractionSnapshot,
+} from '../../composables/spatial/searchDockAutoHide'
 import {
   getNextSearchDockMediaType,
   getSearchDockMediaCycleTip,
@@ -51,6 +56,7 @@ const emit = defineEmits<{
   (e: 'update:sourceFilter', val: string): void
   (e: 'update:mediaType', val: 'all' | 'image' | 'video'): void
   (e: 'interactionChange', payload: DockInteractionSnapshot): void
+  (e: 'outsideDismiss'): void
 }>()
 
 const dockRef = ref<HTMLElement | null>(null)
@@ -68,6 +74,7 @@ const suggestions = ref<SearchSuggestionsResponse>({ creators: [], tags: [] })
 
 let suggestTimer: number | null = null
 let suggestSeq = 0
+let unbindOutsidePointerDown: (() => void) | null = null
 
 const currentSource = computed(() => props.sourceFilter ?? '')
 const currentMediaType = computed<SearchDockMediaType>(() => normalizeSearchDockMediaType(props.mediaType))
@@ -86,9 +93,8 @@ const currentSourceLabel = computed(() =>
 )
 const effNlSearch = computed(() => resolveEffectiveNlSearch(props.pluginsGlobal))
 const activeModelLabel = computed(() => formatModelDockLabel(effNlSearch.value.effectiveModel, effNlSearch.value.effectiveEffort))
-const placeholderText = computed(() =>
-  props.aiMode ? '描述你想找的画面，如：海边日落穿长裙的少女...' : '输入 #标签、@作者、rating: 或关键词...',
-)
+const modeCopy = computed(() => getDockModeCopy(props.aiMode))
+const placeholderText = computed(() => modeCopy.value.placeholder)
 const totalSuggestCount = computed(() => suggestions.value.creators.length + suggestions.value.tags.length)
 const showSuggest = computed(
   () => !props.aiMode && suggestOpen.value && props.searchQuery.trim().length > 0 && totalSuggestCount.value > 0,
@@ -96,7 +102,7 @@ const showSuggest = computed(
 const canSubmit = computed(() => props.searchQuery.trim().length > 0 && !props.aiLoading)
 const hasOpenDropdown = computed(() => sourceMenuOpen.value || modelPopoverOpen.value || showSuggest.value)
 const anyFocused = computed(() => isFocused.value || dockFocused.value)
-const isAutoHidden = computed(() => Boolean(props.detailOpen && props.autoHidden))
+const isAutoHidden = computed(() => Boolean(props.autoHidden))
 const animationsEnabled = computed(() => props.enableAnimations !== false)
 const halo = useSearchHalo(shellRef, { disabled: computed(() => !animationsEnabled.value || isAutoHidden.value) })
 
@@ -183,6 +189,7 @@ function onSubmitOrAbort(): void {
 
 function onKeyDown(ev: KeyboardEvent): void {
   if (ev.isComposing || ev.keyCode === 229) return
+  if (isDockModeToggleTabKey(ev)) { ev.preventDefault(); emit('toggleAiMode'); return }
   if (ev.key === 'Escape') {
     if (props.aiLoading) {
       ev.preventDefault()
@@ -275,32 +282,35 @@ function onDockFocusOut(ev: FocusEvent): void {
   dockFocused.value = Boolean(next && dockRef.value?.contains(next))
 }
 function onWindowBlur(): void { dockHovered.value = false; halo.resetHalo() }
-function onGlobalMouseDown(ev: MouseEvent): void {
-  const target = ev.target as Node | null
-  if (!target) return
-  if (sourceMenuOpen.value && sourceMenuRef.value && !sourceMenuRef.value.contains(target)) sourceMenuOpen.value = false
-  if (suggestOpen.value && dockRef.value && !dockRef.value.contains(target)) closeSuggest()
+function dismissOutside(): void {
+  sourceMenuOpen.value = false; modelPopoverOpen.value = false; closeSuggest()
+  inputRef.value?.blur()
+  isFocused.value = false; dockFocused.value = false; dockHovered.value = false
+  halo.resetHalo()
+  emit('outsideDismiss')
 }
 watch([() => effNlSearch.value.rawModel, () => effNlSearch.value.rawEffort], ([m, e]) => syncActiveNlSearchSelection(m, e), { immediate: true })
 watch([() => props.detailOpen, () => props.shortcutDisabled, () => props.hideModelSwitcher], () => { modelPopoverOpen.value = false })
 watch([dockHovered, anyFocused, hasOpenDropdown], ([hovered, focused, dropdownOpen]) => {
   emit('interactionChange', { hovered, focused, dropdownOpen })
 }, { immediate: true })
-watch(() => props.searchQuery, () => nextTick(resizeTextarea))
-watch(() => props.compact, () => nextTick(resizeTextarea))
-watch(() => props.aiMode, (isAi) => {
-  if (isAi) closeSuggest()
-})
+watch([() => props.searchQuery, () => props.compact], () => nextTick(resizeTextarea))
+watch(() => props.aiMode, (isAi) => { if (isAi) closeSuggest() })
 
 onMounted(() => {
   window.addEventListener('blur', onWindowBlur)
-  document.addEventListener('mousedown', onGlobalMouseDown)
+  unbindOutsidePointerDown = bindDockOutsidePointerDown({
+    getDockEl: () => dockRef.value,
+    getSourceMenuEl: () => (sourceMenuOpen.value ? sourceMenuRef.value : null),
+    onCloseSourceMenu: () => { sourceMenuOpen.value = false },
+    onOutsideDismiss: dismissOutside,
+  })
   nextTick(resizeTextarea)
 })
 onBeforeUnmount(() => {
   cancelSuggestTimer()
   window.removeEventListener('blur', onWindowBlur)
-  document.removeEventListener('mousedown', onGlobalMouseDown)
+  unbindOutsidePointerDown?.(); unbindOutsidePointerDown = null
 })
 </script>
 
@@ -346,11 +356,11 @@ onBeforeUnmount(() => {
             type="button"
             class="ssd-mode-pill"
             :class="{ 'is-ai': aiMode }"
-            :data-tip="aiMode ? '切换为精确标签检索' : '切换为 AI 自然语言找图'"
+            :data-tip="modeCopy.tip"
             @click="emit('toggleAiMode')"
           >
             <span class="ssd-ico" v-html="aiMode ? ICONS.sparkle : ICONS.search"></span>
-            <span>{{ aiMode ? 'AI 找图' : '精确检索' }}</span>
+            <span>{{ modeCopy.label }}</span>
           </button>
           <div v-if="!hideModelSwitcher" class="ssd-model-wrap">
             <button
@@ -581,7 +591,7 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--text-muted) 60%, transparent);
   transform: translateX(-50%); opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
 }
-.spatial-search-dock.is-detail-open :is(.ssd-input, .ssd-toolbar) { transition: opacity 0.18s ease; }
+.spatial-search-dock :is(.ssd-input, .ssd-toolbar) { transition: opacity 0.18s ease; }
 .spatial-search-dock.is-auto-hidden :is(.ssd-input, .ssd-toolbar) { opacity: 0; pointer-events: none; }
 .spatial-search-dock.is-auto-hidden .ssd-shell { cursor: pointer; }
 .spatial-search-dock.is-auto-hidden .ssd-shell:hover { border-color: var(--border-control); }
@@ -589,7 +599,7 @@ onBeforeUnmount(() => {
 .spatial-search-dock.is-no-motion :is(.ssd-input, .ssd-toolbar),
 .spatial-search-dock.is-no-motion .ssd-shell::before { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .spatial-search-dock.is-detail-open :is(.ssd-input, .ssd-toolbar),
+  .spatial-search-dock :is(.ssd-input, .ssd-toolbar),
   .ssd-shell::before { transition: none; }
 }
 .ssd-shell :deep(.search-suggest-pop) {

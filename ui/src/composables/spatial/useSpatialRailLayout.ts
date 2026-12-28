@@ -41,8 +41,16 @@ import {
   type SpatialLruQueueController,
   type SpatialScrollDirection,
 } from './useSpatialLruQueue.ts'
+import {
+  AUTO_THUMB_RETRY_COOLDOWN_MS,
+  createSpatialThumbFailureTracker,
+  MAX_DELTA_PREFETCH_COUNT,
+  selectDeltaPrefetchCards,
+  selectNewlyAddedCards,
+} from './useSpatialThumbRetry.ts'
 
 export {
+  AUTO_THUMB_RETRY_COOLDOWN_MS,
   DEFAULT_SPATIAL_RAIL_PREFS,
   MIN_RAIL_VIEWPORT_WIDTH,
   normalizeSpatialRailPrefs,
@@ -73,7 +81,6 @@ const RATIO_FLUSH_DELAY_MS = 280
 const EDGE_TOLERANCE_PX = 2
 const DEFAULT_RAIL_LRU_MAX_ENTRIES = 320
 const DEFAULT_RAIL_LRU_CONCURRENCY = 4
-const MAX_AUTO_THUMB_RETRIES = 2
 const DATASET_ANCHOR_SAMPLE_SIZE = 16
 
 function collectDatasetAnchorSample(list: WorkItem[]): Set<string> {
@@ -156,56 +163,21 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   const viewportHeight = ref(DEFAULT_VIEWPORT_HEIGHT)
   const scrollLeft = ref(0)
   const ratios = shallowRef<Record<string, number>>({})
-  const failedKeySet = shallowRef<Set<string>>(new Set())
-
   const pendingRatioPatches = new Map<string, number>()
-  const failedRetryCounts = new Map<string, number>()
 
   let ratioFlushTimer: ReturnType<typeof setTimeout> | null = null
   let resizeObserver: ResizeObserver | null = null
   let datasetAnchorSample = new Set<string>()
+  let knownCardKeys = new Set<string>()
   let clearingLru = false
   let unmounted = false
+
+  const thumbFailures = createSpatialThumbFailureTracker(() => unmounted)
 
   function resolveCardCacheKey(card: Pick<SpatialRailCard, 'key' | 'item'>): string {
     if (!resolveThumbUrl) return card.key
     const url = resolveThumbUrl(card.item)
     return url ? buildSpatialLruKey(card.item, url) : card.key
-  }
-
-  function markThumbFailed(cacheKey: string): void {
-    if (unmounted || !cacheKey || failedKeySet.value.has(cacheKey)) return
-    const next = new Set(failedKeySet.value)
-    next.add(cacheKey)
-    failedKeySet.value = next
-  }
-
-  function clearThumbFailed(cacheKey: string): void {
-    if (unmounted || !cacheKey) return
-    failedRetryCounts.delete(cacheKey)
-    if (!failedKeySet.value.has(cacheKey)) return
-    const next = new Set(failedKeySet.value)
-    next.delete(cacheKey)
-    failedKeySet.value = next
-  }
-
-  function removeThumbFailedOnly(cacheKey: string): void {
-    if (unmounted || !cacheKey || !failedKeySet.value.has(cacheKey)) return
-    const next = new Set(failedKeySet.value)
-    next.delete(cacheKey)
-    failedKeySet.value = next
-  }
-
-  function canRetryThumbKey(cacheKey: string): boolean {
-    if (!cacheKey) return false
-    return (failedRetryCounts.get(cacheKey) ?? 0) < MAX_AUTO_THUMB_RETRIES
-  }
-
-  function consumeThumbRetry(cacheKey: string): boolean {
-    if (unmounted || !canRetryThumbKey(cacheKey)) return false
-    failedRetryCounts.set(cacheKey, (failedRetryCounts.get(cacheKey) ?? 0) + 1)
-    removeThumbFailedOnly(cacheKey)
-    return true
   }
 
   function handleThumbEvict(cacheKey: string): void {
@@ -279,10 +251,8 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     } finally {
       clearingLru = false
     }
-    if (failedKeySet.value.size > 0) {
-      failedKeySet.value = new Set()
-    }
-    failedRetryCounts.clear()
+    thumbFailures.reset()
+    knownCardKeys.clear()
     if (Object.keys(ratios.value).length > 0) {
       ratios.value = {}
     }
@@ -353,9 +323,11 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     resolveThumbUrl,
     lruQueue,
     fastScrollConfig,
-    isThumbFailed: (key) => failedKeySet.value.has(key),
-    onThumbLoadFailed: markThumbFailed,
-    onThumbLoadSuccess: clearThumbFailed,
+    isThumbFailed: thumbFailures.isFailed,
+    getThumbRetryToken: thumbFailures.getRetryToken,
+    onThumbRetryCooldown: thumbFailures.tryConsumeCooldownRetry,
+    onThumbLoadFailed: thumbFailures.markFailed,
+    onThumbLoadSuccess: thumbFailures.clearFailedFlag,
     onNeedMoreForIndex,
     onReachEnd,
     onFlushRatioPatches: flushRatioPatches,
@@ -408,7 +380,7 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   }
 
   function isCardFailed(card: SpatialRailCard): boolean {
-    return failedKeySet.value.has(resolveCardCacheKey(card))
+    return thumbFailures.isFailed(resolveCardCacheKey(card))
   }
 
   function hasCardCache(card: SpatialRailCard): boolean {
@@ -424,22 +396,43 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   }
 
   function canRetryCard(card: SpatialRailCard): boolean {
-    return canRetryThumbKey(resolveCardCacheKey(card))
+    return thumbFailures.canRetry(resolveCardCacheKey(card))
+  }
+
+  const getCardRetryDelayMs = (card: SpatialRailCard): number | null => thumbFailures.getNextRetryDelayMs(resolveCardCacheKey(card))
+  const markCardImageError = (card: SpatialRailCard): void => {
+    const cacheKey = resolveCardCacheKey(card)
+    if (!cacheKey) return
+    thumbFailures.markFailed(cacheKey)
+    if (lruQueue.has(cacheKey)) lruQueue.delete(cacheKey)
   }
 
   function retryBrokenCard(card: SpatialRailCard): boolean {
+    if (paused?.value) return false
     const cacheKey = resolveCardCacheKey(card)
-    if (!cacheKey || !consumeThumbRetry(cacheKey)) return false
+    if (!cacheKey || !thumbFailures.consumeRetry(cacheKey)) return false
     if (lruQueue.has(cacheKey)) {
       lruQueue.delete(cacheKey)
     }
     fastBridge.healViewportCards({
       forceIndices: [card.index],
       currentScrollLeft: scrollEl.value ? Math.max(0, scrollEl.value.scrollLeft) : scrollLeft.value,
-      allowClearFailed: consumeThumbRetry,
       reason: 'probe',
     })
     return true
+  }
+
+  function clearFailedByWorkIds(source: string, workIds: readonly number[]): string[] {
+    const cleared = thumbFailures.clearFailedByWorkIds(source, workIds)
+    for (let i = 0; i < cleared.length; i++) {
+      if (lruQueue.has(cleared[i])) lruQueue.delete(cleared[i])
+    }
+    return cleared
+  }
+
+  function prefetchByWorkIds(source: string, workIds: readonly number[]): number {
+    const matched = selectDeltaPrefetchCards(layout.value.cards, source, workIds, MAX_DELTA_PREFETCH_COUNT)
+    return matched.length > 0 ? fastBridge.prefetchNewCards(matched, MAX_DELTA_PREFETCH_COUNT) : 0
   }
 
   function probeViewport(opts?: {
@@ -451,7 +444,7 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     return fastBridge.healViewportCards({
       forceIndices: opts?.forceIndices,
       currentScrollLeft: domLeft,
-      allowClearFailed: consumeThumbRetry,
+      allowClearFailed: thumbFailures.consumeRetry,
       reason: opts?.reason ?? 'probe',
     })
   }
@@ -467,6 +460,7 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
 
   function onThumbLoad(item: WorkItem, ev: Event): void {
     const key = spatialItemKey(item)
+    thumbFailures.clearFailed(resolveCardCacheKey({ key, item }))
     const img = ev.target as HTMLImageElement | null
     if (!img || !img.naturalWidth || !img.naturalHeight) return
     const naturalAr = img.naturalWidth / img.naturalHeight
@@ -565,11 +559,24 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     ],
     ([list, len]) => {
       if (len === 0) return
+      let didReset = false
       if (datasetAnchorSample.size > 0 && !hasDatasetOverlap(datasetAnchorSample, list)) {
         resetDatasetCaches()
+        didReset = true
       }
       datasetAnchorSample = collectDatasetAnchorSample(list)
-      nextTick(tryRestoreInitialScroll)
+      const prevKeys = knownCardKeys
+      const shouldScanNew = !didReset && prevKeys.size > 0 && !loadingMore?.value && !paused?.value
+      const nextKeys = new Set<string>()
+      for (let i = 0; i < list.length; i++) nextKeys.add(spatialItemKey(list[i]))
+      knownCardKeys = nextKeys
+      nextTick(() => {
+        tryRestoreInitialScroll()
+        if (shouldScanNew) {
+          const added = selectNewlyAddedCards(layout.value.cards, prevKeys, MAX_DELTA_PREFETCH_COUNT)
+          if (added.length > 0) fastBridge.prefetchNewCards(added, MAX_DELTA_PREFETCH_COUNT)
+        }
+      })
     },
     { immediate: true },
   )
@@ -660,8 +667,11 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     hasCardCache,
     isCardInFlight,
     isCardQueued,
-    canRetryCard,
+    canRetryCard, getCardRetryDelayMs, markCardImageError,
     retryBrokenCard,
+    clearFailedByWorkIds,
+    prefetchByWorkIds,
+    deltaRecoveryVersion: thumbFailures.recoveryVersion,
     probeViewport,
     isInteractionActive: fastBridge.isInteractionActive,
     shouldLoadCard,

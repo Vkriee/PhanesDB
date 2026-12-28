@@ -125,6 +125,7 @@
   --ruler-indicator: var(--accent);
   --spatial-aurora-primary: color-mix(in srgb, var(--accent) 82%, var(--pal-canvas));
   --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 74%, var(--pal-canvas));
+  --spatial-aurora-cool: var(--search-halo-3);
   --spatial-surface-float: var(--surface-transparent);
   --spatial-dock-bg: var(--surface-transparent);
   --spatial-library-scrim: color-mix(in srgb, var(--pal-neutral-deep) 72%, transparent);
@@ -164,6 +165,7 @@
   --dialog-nav-active-bg: color-mix(in srgb, var(--pal-ink) 8%, transparent);
   --dialog-seg-track-bg: color-mix(in srgb, var(--pal-ink) 6%, transparent);
   --dialog-seg-active-bg: #ffffff;
+  --text-primary: #000000;
   --text-secondary: color-mix(in srgb, var(--pal-ink) 68%, var(--pal-neutral-base));
   --text-muted: color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base));
   --text-link: var(--accent);
@@ -178,11 +180,12 @@
   --detail-backdrop-scrim: color-mix(in srgb, #ffffff 82%, transparent);
   --switch-track-bg: color-mix(in srgb, var(--pal-ink) 16%, transparent);
   --switch-thumb-bg: #ffffff;
-  --spatial-aurora-primary: color-mix(in srgb, var(--accent) 44%, var(--pal-canvas));
-  --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 38%, var(--pal-canvas));
+  --spatial-aurora-primary: color-mix(in srgb, var(--accent) 52%, var(--pal-canvas));
+  --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 46%, var(--pal-canvas));
+  --spatial-aurora-cool: #72d8ff;
   --spatial-library-scrim: color-mix(in srgb, var(--pal-canvas) 82%, transparent);
   --spatial-library-divider: color-mix(in srgb, var(--pal-ink) 10%, transparent);
-  --wallpaper-dim-color: color-mix(in srgb, var(--pal-canvas) 82%, transparent);
+  --wallpaper-dim-color: transparent;
   --wallpaper-vignette: transparent;
   --spatial-legibility-halo: color-mix(in srgb, var(--pal-canvas) 0%, transparent);
   --search-halo-1: #db2777;
@@ -190,6 +193,67 @@
   --search-halo-3: #0284c7;
   --search-halo-4: #ea580c;
   --search-halo-5: #ca8a04;
+}
+
+/* 浅色模式：SVG 图标本身统一纯黑（不改组件背景色及次要/弱化文字），保留深底/主色实底/语义状态图标原色 */
+:where(:root[data-theme-mode='light'], .theme-light) svg {
+  color: var(--text-primary);
+}
+:is(:root[data-theme-mode='light'], .theme-light) :is(
+  .st-win-close:hover,
+  .win-btn.close:hover,
+  .center-pause-indicator,
+  .strip-pause-badge,
+  .cluster-video-badge,
+  .tf-vid-dot,
+  .tfct-video-badge,
+  .ai-failed-badge,
+  .sts-act-btn,
+  .trash-act-btn,
+  .tfct-act-btn,
+  .sts-action-pill,
+  .hero-drag-tip,
+  .select-check,
+  .col-checkbox.checked,
+  .fav-checkbox.checked,
+  .ssd-submit-btn.is-ready,
+  .floating-strip-btn.active,
+  .hunt-go-btn,
+  .sho-empty-cta,
+  .ctrl-action-btn.accent,
+  .dock-action-btn.accent,
+  .sap-btn-accent,
+  .ai-btn-primary,
+  .verify-btn.primary,
+  .thumb-dot,
+  .orb-trigger,
+  .orb-quick-btn,
+  .sap-credit-badge,
+  .sap-credit-spark,
+  .swt-icon-btn.liked,
+  .meta-icon-act.liked,
+  .verify-icon,
+  .zone-accept .dz-ico,
+  .fd-title-ico,
+  .error-pill-icon,
+  .ssc-error-icon,
+  .save-pill.saved,
+  .status-pill.saved,
+  .wcm-item.danger,
+  .fcm-item.danger,
+  .sft-icon-btn.danger:hover,
+  .sft-pill.danger,
+  .sst-pill.danger,
+  .stt-pill.danger,
+  .trash-empty-icon-btn:hover,
+  .tb-blacklist,
+  .session-del-btn:hover,
+  .mm-remove-btn:hover,
+  .queue-act-btn.danger:hover,
+  .single-crawl-btn.queued,
+  .swb-ch-item.danger
+) svg {
+  color: inherit;
 }
 
 * {

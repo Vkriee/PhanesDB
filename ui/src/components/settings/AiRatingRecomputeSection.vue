@@ -41,10 +41,10 @@ const statusLine = computed(() => {
   if (!j || j.status === 'idle') return ''
   if (j.status === 'running') {
     const prefix = j.current_source ? `正在重算 ${j.current_source}` : '正在重算'
-    return `${prefix} · 已处理 ${formatNumber(j.processed_works)} / ${formatNumber(j.total_works)} 个作品 · 已更新 ${formatNumber(j.updated_works)}（跳过锁定 ${formatNumber(j.locked_skipped)}）`
+    return `${prefix} · 已处理 ${formatNumber(j.processed_works)} / ${formatNumber(j.total_works)} 个作品 · 已更新 ${formatNumber(j.updated_works)} · 跳过锁定 ${formatNumber(j.locked_skipped)}`
   }
   if (j.status === 'done') {
-    return `重算完成：扫描 ${formatNumber(j.total_works)} 个作品，更新 ${formatNumber(j.updated_works)} 个作品（${formatNumber(j.updated_media)} 张媒体），跳过人工锁定 ${formatNumber(j.locked_skipped)} 个`
+    return `重算完成：扫描 ${formatNumber(j.total_works)} 个作品，更新 ${formatNumber(j.updated_works)} 个作品 · ${formatNumber(j.updated_media)} 张媒体，跳过人工锁定 ${formatNumber(j.locked_skipped)} 个`
   }
   if (j.status === 'cancelled') {
     return `已中止：已处理 ${formatNumber(j.processed_works)} / ${formatNumber(j.total_works)}，已更新 ${formatNumber(j.updated_works)} 个作品`
@@ -109,14 +109,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="s-card s-card-col">
+  <div
+    class="recompute-card"
+    data-tip="按当前分级规则与标签阈值重算已打标作品分级，不占用显卡，人工锁定分级不受影响"
+  >
     <div class="s-row-top">
       <div class="s-left">
         <div class="s-ico" v-html="ICONS.syncUpdate"></div>
         <div class="s-info">
-          <div class="s-name">重算历史分级（0 GPU）</div>
-          <div class="s-hint">
-            按当前分级规则与活跃标签阈值重算已打标作品分级（不调用 GPU，人工锁定分级不受影响）
+          <div class="s-name">重算历史分级</div>
+          <div class="s-hint info-detail-only">
+            按当前分级规则与标签阈值重算已打标作品分级，不占用显卡，人工锁定分级不受影响
           </div>
         </div>
       </div>
@@ -127,7 +130,7 @@ onBeforeUnmount(() => {
         :disabled="pending"
         @click="onActionClick"
       >
-        {{ isRunning ? '取消重算' : '重算历史分级（0 GPU）' }}
+        {{ isRunning ? '取消重算' : '开始重算' }}
       </button>
     </div>
 
@@ -158,18 +161,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.s-card {
+.recompute-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
   min-height: 52px;
   padding: 11px 18px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-.s-card-col {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;

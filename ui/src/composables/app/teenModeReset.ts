@@ -2,6 +2,7 @@
 import type { Ref } from 'vue'
 import { api } from '../../api'
 import type { ActiveViewType, AppSettings, GalleryViewCache } from '../../types'
+import { resetFolderClusterGallerySession } from '../spatial/useFolderClusterGallery'
 import { getSharedSpatialThumbPool } from '../spatial/spatialThumbTransport'
 import { clearArtistFolderCache } from '../useArtistBatchedLoader'
 import { clearWorkFolderCache, invalidateSeriesCache } from '../useWorkFolderLoader'
@@ -26,6 +27,7 @@ export function clearAllClientMediaCaches(galleryCache: Ref<GalleryViewCache | n
   clearArtistFolderCache()
   clearWorkFolderCache()
   invalidateSeriesCache()
+  resetFolderClusterGallerySession()
   galleryCache.value = null
   getSharedSpatialThumbPool().clear()
 }

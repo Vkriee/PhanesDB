@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
 import os
 import time
 from typing import Any
@@ -18,6 +19,10 @@ from .models import ManagedPlugin, PluginInstance
 
 
 _LIBRARY_UPDATE_THROTTLE_SEC = 1.5
+_LIBRARY_DELTA_THROTTLE_SEC = 0.25
+_LIBRARY_DELTA_MAX_IDS = 300
+_RECENT_WORK_MAP_MAX = 2000
+_logger = logging.getLogger(__name__)
 
 
 class _PluginEventMixin:
@@ -52,14 +57,107 @@ class _PluginEventMixin:
                 pass
 
     def _cancel_library_emit_tasks(self, plugin_id: str | None = None) -> None:
-        tasks = getattr(self, "_library_emit_tasks", None)
-        if not isinstance(tasks, dict):
+        for attr in (("_library_emit_tasks", True), ("_delta_flush_tasks", plugin_id is None)):
+            if not attr[1]:
+                continue
+            tasks = getattr(self, attr[0], None)
+            if isinstance(tasks, dict):
+                keys = [plugin_id] if (attr[0] == "_library_emit_tasks" and plugin_id is not None) else list(tasks.keys())
+                for key in keys:
+                    t = tasks.pop(key, None)
+                    if t is not None and not t.done():
+                        t.cancel()
+        if plugin_id is None and isinstance(getattr(self, "_delta_buckets", None), dict):
+            self._delta_buckets.clear()
+
+    def _flush_library_delta(self, *, source: str | None = None, plugin_id: str | None = None) -> None:
+        buckets = getattr(self, "_delta_buckets", None)
+        dtasks = getattr(self, "_delta_flush_tasks", None)
+        if not isinstance(buckets, dict) or not buckets:
             return
-        keys = [plugin_id] if plugin_id is not None else list(tasks.keys())
-        for key in keys:
-            task = tasks.pop(key, None)
-            if task is not None and not task.done():
-                task.cancel()
+        try:
+            cur_task = asyncio.current_task(asyncio.get_running_loop())
+        except RuntimeError:
+            cur_task = None
+        targets = [source] if source is not None else [s for s, b in buckets.items() if plugin_id is None or b.get("plugin_id") == plugin_id]
+        for src in targets:
+            bucket = buckets.pop(src, None)
+            t = dtasks.pop(src, None) if isinstance(dtasks, dict) else None
+            if t is not None and t is not cur_task and not t.done():
+                t.cancel()
+            if not bucket:
+                continue
+            cids, wids, fs_wids = sorted(bucket["creator_ids"])[:_LIBRARY_DELTA_MAX_IDS], sorted(bucket["work_ids"])[:_LIBRARY_DELTA_MAX_IDS], sorted(bucket["file_saved_work_ids"])[:_LIBRARY_DELTA_MAX_IDS]
+            if cids or wids or fs_wids:
+                self._emit_ws("library_delta", str(bucket.get("plugin_id") or plugin_id or ""), {"source": src, "creator_ids": cids, "work_ids": wids, "file_saved_work_ids": fs_wids, "ts": int(time.time())})
+
+    def _queue_library_delta(self, plugin_id: str, source: str, *, creator_ids: set[int] | list[int] = (), work_ids: set[int] | list[int] = (), file_saved_work_ids: set[int] | list[int] = ()) -> None:
+        src = str(source or "").strip().lower()
+        if not src or (not creator_ids and not work_ids and not file_saved_work_ids):
+            return
+        buckets = getattr(self, "_delta_buckets", None)
+        if not isinstance(buckets, dict):
+            buckets = self._delta_buckets = {}
+        dtasks = getattr(self, "_delta_flush_tasks", None)
+        if not isinstance(dtasks, dict):
+            dtasks = self._delta_flush_tasks = {}
+        bucket = buckets.setdefault(src, {"plugin_id": plugin_id, "creator_ids": set(), "work_ids": set(), "file_saved_work_ids": set()})
+        bucket["plugin_id"] = plugin_id
+        for field, vals in (("creator_ids", creator_ids), ("work_ids", work_ids), ("file_saved_work_ids", file_saved_work_ids)):
+            s = bucket[field]
+            for v in vals:
+                if len(s) >= _LIBRARY_DELTA_MAX_IDS:
+                    break
+                if int(v) > 0:
+                    s.add(int(v))
+        existing = dtasks.get(src)
+        if existing is not None and not existing.done():
+            return
+
+        async def _delayed_delta() -> None:
+            try:
+                await asyncio.sleep(_LIBRARY_DELTA_THROTTLE_SEC)
+                self._flush_library_delta(source=src)
+            except asyncio.CancelledError:
+                raise
+            finally:
+                if dtasks.get(src) is asyncio.current_task():
+                    dtasks.pop(src, None)
+
+        dtasks[src] = asyncio.create_task(_delayed_delta())
+
+    def _resolve_ingested_ids(self, items: list[dict[str, Any]], default_source: str) -> dict[str, tuple[set[int], set[int]]]:
+        by_src: dict[str, list[str]] = {}
+        for it in items:
+            if isinstance(it, dict):
+                s, w = str(it.get("source") or default_source).strip().lower(), str(it.get("work_id") or "").strip()
+                if s and w:
+                    by_src.setdefault(s, []).append(w)
+        recent = getattr(self, "_recent_work_creators", None)
+        if not isinstance(recent, dict):
+            recent = self._recent_work_creators = {}
+        out: dict[str, tuple[set[int], set[int]]] = {}
+        for src, ext_ids in by_src.items():
+            uniq = list(dict.fromkeys(ext_ids))[:_LIBRARY_DELTA_MAX_IDS]
+            try:
+                tdb = self.db.get_db(src) if isinstance(self.db, MultiSourceDatabaseHub) else self.db
+                rows = tdb._get_conn().execute(
+                    "SELECT id, creator_id, work_id FROM works WHERE source = ? AND work_id IN (SELECT value FROM json_each(?)) AND trashed_at = 0",
+                    (src, json.dumps(uniq)),
+                ).fetchall()
+            except Exception as ex:
+                _logger.debug("解析入库 ID 失败 (%s): %s", src, ex)
+                continue
+            cids, wids = set(), set()
+            for r in rows:
+                w_id, c_id = int(r["id"]), int(r["creator_id"])
+                wids.add(w_id); cids.add(c_id)
+                if len(recent) >= _RECENT_WORK_MAP_MAX:
+                    recent.pop(next(iter(recent)), None)
+                recent[(src, str(r["work_id"]))] = (w_id, c_id)
+            if cids or wids:
+                out[src] = (cids, wids)
+        return out
 
     async def _notify_library_updated(
         self,
@@ -79,6 +177,7 @@ class _PluginEventMixin:
             self._library_emit_tasks = tasks
 
         if immediate:
+            self._flush_library_delta(plugin_id=plugin_id)
             self._cancel_library_emit_tasks(plugin_id)
             last_map[plugin_id] = time.monotonic()
             payload: Any = {}
@@ -322,6 +421,9 @@ class _PluginEventMixin:
                 )
                 self._emit_ws("plugin_status", plugin.id, inst.status, instance_id=iid)
                 if res["works"] > 0 and not iid.startswith("__"):
+                    resolved = await asyncio.to_thread(self._resolve_ingested_ids, items, plugin.source)
+                    for r_src, (cids, wids) in resolved.items():
+                        self._queue_library_delta(plugin.id, r_src, creator_ids=cids, work_ids=wids)
                     await self._notify_library_updated(plugin.id, immediate=False)
                     ext_ids = [
                         str(it.get("work_id") or "").strip()
@@ -350,20 +452,28 @@ class _PluginEventMixin:
             return
 
         if etype == "file_saved":
-            updated = await asyncio.to_thread(
-                self._update_saved_file_probe,
-                data,
-                default_source=plugin.source,
-            )
+            probe_meta: dict[str, Any] = {}
+            updated = await asyncio.to_thread(self._update_saved_file_probe, data, default_source=plugin.source, meta_out=probe_meta)
             if updated and not iid.startswith("__"):
-                await self._notify_library_updated(plugin.id, immediate=False)
                 raw_wid = str(data.get("work_id") or "").strip()
-                rel_p = str(data.get("rel_path") or "").strip() or None
-                self._notify_works_ingested(
-                    plugin.source,
-                    external_work_ids=[raw_wid] if raw_wid else None,
-                    rel_path=rel_p,
-                )
+                eff_src = str(probe_meta.get("source") or data.get("source") or plugin.source).strip().lower()
+                cids, wids = set(probe_meta.get("creator_ids") or ()), set(probe_meta.get("work_ids") or ())
+                raw_cid = data.get("creator_id")
+                if raw_cid is not None and str(raw_cid).isdigit() and int(raw_cid) > 0:
+                    cids.add(int(raw_cid))
+                recent = getattr(self, "_recent_work_creators", None)
+                if (not cids or not wids) and raw_wid and isinstance(recent, dict) and (eff_src, raw_wid) in recent:
+                    hit = recent[(eff_src, raw_wid)]; wids.add(hit[0]); cids.add(hit[1])
+                self._queue_library_delta(plugin.id, eff_src, creator_ids=cids, work_ids=wids, file_saved_work_ids=wids)
+                schedule_fn = getattr(getattr(self, "thumbs", None), "schedule_prewarm", None)
+                if callable(schedule_fn):
+                    for pj in probe_meta.get("prewarm_jobs") or ():
+                        try:
+                            schedule_fn(pj["work_id"], eff_src, page_index=pj["page_index"], full_media_path=pj["full_media_path"], media_type=pj["media_type"], width=pj["width"], height=pj["height"], file_size=pj["file_size"], file_mtime=pj["file_mtime"])
+                        except Exception as ex:
+                            _logger.debug("缩略图预热投递跳过 (%s/%s): %s", eff_src, pj.get("work_id"), ex)
+                await self._notify_library_updated(plugin.id, immediate=False)
+                self._notify_works_ingested(plugin.source, external_work_ids=[raw_wid] if raw_wid else None, rel_path=str(data.get("rel_path") or "").strip() or None)
             return
 
         if etype == "cookies_synced":
@@ -452,7 +562,7 @@ class _PluginEventMixin:
         except Exception:
             pass
 
-    def _update_saved_file_probe(self, data: dict[str, Any], *, default_source: str = "") -> bool:
+    def _update_saved_file_probe(self, data: dict[str, Any], *, default_source: str = "", meta_out: dict[str, Any] | None = None) -> bool:
         source = str(data.get("source") or default_source).strip().lower()
         if not source:
             raise ValueError("file_saved event requires non-empty 'source'")
@@ -464,29 +574,38 @@ class _PluginEventMixin:
         full_path = os.path.join(lib_root, rel_path.replace("/", os.sep))
         if not os.path.isfile(full_path):
             return False
-        fsize = int(data.get("file_size") or os.path.getsize(full_path))
+        st = os.stat(full_path)
+        fsize = int(data.get("file_size") or st.st_size)
+        fmtime = int(st.st_mtime)
         pr = probe_media_file(full_path, file_size=fsize)
         touched_wids: set[int] = set()
+        touched_cids: set[int] = set()
+        prewarm_jobs: list[dict[str, Any]] = []
         with target_db._write_lock:
             conn = target_db._get_conn()
             rows = conn.execute(
-                "SELECT id, work_id FROM media_files WHERE rel_path = ?",
+                "SELECT mf.id, mf.work_id, mf.media_index, mf.media_type, mf.width, mf.height, w.creator_id FROM media_files mf JOIN works w ON w.id = mf.work_id WHERE mf.rel_path = ?",
                 (rel_path,),
             ).fetchall()
             for r in rows:
                 wid = int(r["work_id"])
-                touched_wids.add(wid)
+                touched_wids.add(wid); touched_cids.add(int(r["creator_id"]))
+                eff_w = pr.width if (int(r["width"] or 0) <= 0 or int(r["width"] or 0) == 1000) else int(r["width"])
+                eff_h = pr.height if (int(r["height"] or 0) <= 0 or int(r["height"] or 0) == 1000) else int(r["height"])
+                eff_type = "video" if pr.media_type == "video" else str(r["media_type"] or pr.media_type or "image")
+                prewarm_jobs.append({"work_id": wid, "page_index": int(r["media_index"] or 0), "full_media_path": full_path, "media_type": eff_type, "width": eff_w, "height": eff_h, "file_size": fsize, "file_mtime": fmtime})
                 conn.execute(
                     """
                     UPDATE media_files
                     SET file_size = ?,
+                        media_type = CASE WHEN ? = 'video' THEN 'video' ELSE media_type END,
                         width = CASE WHEN width <= 0 OR width = 1000 THEN ? ELSE width END,
                         height = CASE WHEN height <= 0 OR height = 1000 THEN ? ELSE height END,
                         duration_ms = CASE WHEN duration_ms <= 0 THEN ? ELSE duration_ms END,
                         bitrate = CASE WHEN bitrate <= 0 THEN ? ELSE bitrate END
                     WHERE id = ?
                     """,
-                    (fsize, pr.width, pr.height, pr.duration_ms, pr.bitrate, int(r["id"])),
+                    (fsize, eff_type, pr.width, pr.height, pr.duration_ms, pr.bitrate, int(r["id"])),
                 )
                 target_db._refresh_work_cover_and_counts(conn, wid)
             creator_handle = str(data.get("creator_handle") or "")
@@ -500,6 +619,11 @@ class _PluginEventMixin:
             conn.commit()
         for wid in touched_wids:
             target_db._invalidate_media_path_cache(wid)
+        if meta_out is not None:
+            meta_out["source"] = source
+            meta_out["work_ids"] = touched_wids
+            meta_out["creator_ids"] = touched_cids
+            meta_out["prewarm_jobs"] = prewarm_jobs
         return bool(touched_wids)
 
     async def _handle_works_relocated(

@@ -203,12 +203,40 @@ export function createSpatialLruQueue<T = unknown>(
     return false
   }
 
+  function countPendingViewportNeed(): number {
+    let count = 0
+    for (const key of visibleKeys) {
+      if (!store.has(key) && !inFlightByKey.has(key)) count += 1
+    }
+    return count
+  }
+
   function hasPendingViewportNeed(): boolean {
     if (hasQueuedViewportTask()) return true
-    for (const key of visibleKeys) {
-      if (!store.has(key) && !inFlightByKey.has(key)) return true
+    return countPendingViewportNeed() > 0
+  }
+
+  function preemptInFlightForViewport(keepOutsideBuffer = false): number {
+    if (!hasPendingViewportNeed()) return 0
+    let count = cancelInFlight(
+      (t) => !visibleKeys.has(t.key) && (keepOutsideBuffer ? !bufferKeys.has(t.key) : true),
+      true,
+    )
+    if (!keepOutsideBuffer) return count
+    const neededVp = countPendingViewportNeed()
+    const freeSlots = Math.max(0, maxConcurrency - activeCount)
+    const deficit = neededVp - freeSlots
+    if (deficit <= 0) return count
+    // 仅当并发槽不足以容纳全部待载视口图时，按最低优/最远距离/最新启动顺序让邻近缓冲让路
+    const victims = Array.from(inFlightByKey.values())
+      .filter((t) => !visibleKeys.has(t.key))
+      .sort((a, b) => b.priority - a.priority || b.directionRank - a.directionRank || b.seq - a.seq)
+      .slice(0, deficit)
+    if (victims.length > 0) {
+      const victimSet = new Set(victims.map((t) => t.key))
+      count += cancelInFlight((t) => victimSet.has(t.key), true)
     }
-    return false
+    return count
   }
 
   function pickNextTaskIndex(): number {
@@ -528,11 +556,13 @@ export function createSpatialLruQueue<T = unknown>(
       if (didCancel) pump()
       return didCancel
     },
-    cancelScope(scopeId) {
+    cancelScope(scopeId, keepKeys) {
       if (!scopeId) return 0
+      const shouldCancel = (t: InternalTask<T>) =>
+        t.scopeId === scopeId && (!keepKeys || !keepKeys.has(t.key))
       const count =
-        cancelPending((t) => t.scopeId === scopeId, true) +
-        cancelInFlight((t) => t.scopeId === scopeId, true)
+        cancelPending(shouldCancel, true) +
+        cancelInFlight(shouldCancel, true)
       if (count > 0) pump()
       return count
     },
@@ -572,9 +602,7 @@ export function createSpatialLruQueue<T = unknown>(
     updateViewport(nextVisible, nextBuffer, nextDirection) {
       applyViewportSets(nextVisible, nextBuffer, nextDirection)
       reprioritizeActiveTasks(true)
-      if (hasPendingViewportNeed()) {
-        cancelInFlight((t) => !visibleKeys.has(t.key), true)
-      }
+      preemptInFlightForViewport(true)
       store.evictIfNeeded()
       pump()
     },
@@ -582,13 +610,10 @@ export function createSpatialLruQueue<T = unknown>(
       applyViewportSets(nextVisible, directionalBufferKeys, nextDirection)
       fastScrolling = false
       const keep = (t: InternalTask<T>) => visibleKeys.has(t.key) || bufferKeys.has(t.key)
-      const shouldPreemptInFlight = hasPendingViewportNeed()
       const count =
         cancelPending((t) => !keep(t), true) +
-        cancelInFlight(
-          (t) => (shouldPreemptInFlight ? !visibleKeys.has(t.key) : !keep(t)),
-          true,
-        )
+        cancelInFlight((t) => !keep(t), true) +
+        preemptInFlightForViewport(true)
       reprioritizeActiveTasks(false)
       store.evictIfNeeded()
       pump()

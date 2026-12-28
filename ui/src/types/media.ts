@@ -69,6 +69,10 @@ export interface WorkItem {
   series_is_locked?: number | boolean
   /** 本地 AI 分级元数据 */
   rating_level?: WorkRatingLevel | ''
+  /** 本地 AI 打标失败元信息（仅失败作品虚拟文件夹注入） */
+  ai_error_message?: string
+  ai_failed_media_count?: number
+  ai_failed_at?: number
 }
 
 export interface MediaFileItem {
@@ -108,6 +112,14 @@ export interface WorkChapterGroup {
   fullFolderPath?: string
 }
 
+export interface TrashFolderInfo {
+  folder_id: number
+  display_name: string
+  trashed_at: number
+  expires_at: number
+  remaining_days: number
+}
+
 export interface WorkDetail extends WorkItem {
   source_url: string
   author_external_id: string
@@ -132,9 +144,12 @@ export interface WorkDetail extends WorkItem {
   supports_move_favorite?: boolean
   trashed_at?: number
   trash_info?: WorkTrashInfo | null
+  trash_folder_info?: TrashFolderInfo | null
   rating_locked?: boolean
   ai_tags?: TagItem[]
 }
+
+export type FolderRole = 'likes' | 'favorite_folder' | 'target_list' | 'local' | 'unlinked' | 'hunter'
 
 export interface CreatorItem {
   id: number
@@ -163,12 +178,17 @@ export interface CreatorItem {
   favcat_name?: string
   updated_at: number
   latest_published_at?: number
+  latest_crawled_at?: number
   latest_updated_at?: number
   preview_works?: WorkItem[]
   is_likes_folder?: boolean
   can_move_favorite?: boolean
   supports_online_unfavorite?: boolean
   supports_move_favorite?: boolean
+  folder_role?: FolderRole
+  folder_role_label?: string
+  in_target_list?: boolean
+  can_link_to_config?: boolean
 }
 
 export interface FavoriteFolderOption {
@@ -226,6 +246,8 @@ export interface DetailContext {
   /** 系列展平模式：跨图集的统一章节列表，用于大图/条漫内连续切话 */
   seriesChapters?: WorkChapterGroup[]
   seriesTitle?: string
+  /** 回收站暂存恢复条漫阅读视图时优先消费已保存滚动进度 */
+  preferSavedStripProgress?: boolean
 }
 
 export interface GalleryViewCache {
@@ -238,6 +260,78 @@ export interface GalleryViewCache {
 }
 
 export type TrashActionType = 'delete' | 'blacklist' | 'unfavorite'
+export type TrashActionFilter = 'all' | TrashActionType | 'folder'
+
+export interface TrashFolderPreviewWork {
+  id: number
+  source: string
+  width?: number
+  height?: number
+  cover_width?: number
+  cover_height?: number
+  media_type?: string
+  cover_type?: 'image' | 'video' | 'gif' | string
+  page_count?: number
+  has_video?: boolean | number
+  is_video?: boolean | number
+}
+
+export interface TrashFolderItem {
+  id: number
+  item_kind: 'folder'
+  source: string
+  creator_id: number
+  handle: string
+  display_name: string
+  folder_rel_path: string
+  trashed_rel_path: string
+  group_type?: string
+  favcat?: string | null
+  is_likes_folder?: boolean
+  online_unfavorite?: boolean
+  config_restore?: Record<string, any> | null
+  has_config_restore?: boolean
+  work_count: number
+  media_count: number
+  photo_count: number
+  video_count: number
+  total_bytes: number
+  cover_work_row_id?: number | null
+  cover_rel_path?: string
+  preview_works?: TrashFolderPreviewWork[]
+  trashed_at: number
+  expires_at: number
+  remaining_days: number
+}
+
+export interface TrashFolderPreview {
+  ok: boolean
+  source: string
+  creator_id: number
+  display_name: string
+  handle: string
+  folder_rel_path: string
+  in_target_list: boolean
+  target_summary: string
+  is_likes_folder: boolean
+  supports_online_unfavorite: boolean
+  local_favorite_count: number
+  work_count: number
+  media_count: number
+  photo_count: number
+  video_count: number
+  total_bytes: number
+  crawler_running: boolean
+  is_local_source: boolean
+}
+
+export interface TrashListResponse {
+  total: number
+  items: TrashItem[]
+  folders?: TrashFolderItem[]
+  folder_count?: number
+  trash_count: number
+}
 
 export interface WorkTrashInfo {
   trash_id: number

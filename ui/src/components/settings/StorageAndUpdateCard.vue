@@ -2,6 +2,7 @@
 import { api, formatNumber } from '../../api'
 import { ICONS } from '../../icons'
 import type { CacheStats, PluginItem, SummaryCounts, UpdateStatus } from '../../types'
+import UpdateBackupsSection from './UpdateBackupsSection.vue'
 
 defineProps<{
   summary: SummaryCounts
@@ -16,7 +17,6 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'triggerScan'): void
-  (e: 'clearCache'): void
   (e: 'checkUpdate'): void
   (e: 'applyUpdate'): void
   (e: 'requestReset'): void
@@ -73,10 +73,9 @@ function openPluginsDir() {
             </div>
           </div>
         </div>
-        <div class="s-ctrl">
-          <button class="act-btn" @click="emit('clearCache')">清理缩略图缓存</button>
-        </div>
       </div>
+
+      <UpdateBackupsSection />
 
       <div class="s-card" data-tip="每个插件的作品、标签和作者记录都独立保存在各自的插件文件夹中">
         <div class="s-left">

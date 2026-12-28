@@ -4,7 +4,7 @@ import { api, formatNumber } from '../api'
 import { addLocalFolder, pickLocalFolder } from '../api/localFolders'
 import { useWorkActionBus } from '../composables/workActionBus'
 import { ICONS } from '../icons'
-import type { CreatorItem, FavoriteSyncEvent, GalleryViewCache, SummaryCounts, WorkItem } from '../types'
+import type { CreatorItem, FavoriteSyncEvent, GallerySortBy, GalleryViewCache, SummaryCounts, WorkItem } from '../types'
 import { getLocalFolderSourceKey, getSourceMeta } from '../utils/pluginRegistry'
 import FluentSelect from './FluentSelect.vue'
 import CreatorGalleryRow from './gallery/CreatorGalleryRow.vue'
@@ -12,7 +12,7 @@ import GridHoverPreview, { hasHoverPreviewContent, type HoverAnchorRect } from '
 
 const props = defineProps<{
   summary: SummaryCounts
-  sortBy: 'works_desc' | 'updated_desc' | 'name_asc'
+  sortBy: GallerySortBy
   enableTooltips: boolean
   refreshTick: number
   cachedState?: GalleryViewCache | null
@@ -20,7 +20,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'update:sortBy', val: 'works_desc' | 'updated_desc' | 'name_asc'): void
+  (e: 'update:sortBy', val: GallerySortBy): void
   (e: 'update:cachedState', state: GalleryViewCache): void
   (e: 'selectCreator', creatorId: number, source: string): void
   (
@@ -42,9 +42,10 @@ const emit = defineEmits<{
 
 const workActions = useWorkActionBus()
 
-const gallerySortOptions = [
+const gallerySortOptions: Array<{ label: string; value: GallerySortBy }> = [
+  { label: '按最近更新排序', value: 'published_desc' },
+  { label: '按最近入库排序', value: 'crawled_desc' },
   { label: '按收录作品数排序', value: 'works_desc' },
-  { label: '按最近更新排序', value: 'updated_desc' },
   { label: '按画师名称 A-Z', value: 'name_asc' },
 ]
 
@@ -86,6 +87,9 @@ let hoverTimer: ReturnType<typeof setTimeout> | null = null
 let filterDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let currentScrollTop = 0
 let scrollSaveRafId: number | null = null
+let pendingRestoreScrollTop: number | null = null
+let restoreScrollRafId: number | null = null
+let restoreScrollGen = 0
 let galleryLoadSeq = 0
 let galleryAbortCtrl: AbortController | null = null
 let pendingGalleryReset: { preserveCount: number; preserveScrollTop: number | null; silent: boolean } | null = null
@@ -107,6 +111,7 @@ function areCreatorListsEquivalent(prev: CreatorItem[], next: CreatorItem[]): bo
       a.total_bytes !== b.total_bytes ||
       a.updated_at !== b.updated_at ||
       (a.latest_published_at || 0) !== (b.latest_published_at || 0) ||
+      (a.latest_crawled_at || 0) !== (b.latest_crawled_at || 0) ||
       (a.latest_updated_at || 0) !== (b.latest_updated_at || 0) ||
       a.avatar_url !== b.avatar_url ||
       a.avatar_rel_path !== b.avatar_rel_path ||
@@ -156,13 +161,59 @@ function emitCacheSnapshot() {
   })
 }
 
+function cancelPendingRestore() {
+  restoreScrollGen += 1
+  if (restoreScrollRafId !== null) {
+    cancelAnimationFrame(restoreScrollRafId)
+    restoreScrollRafId = null
+  }
+  pendingRestoreScrollTop = null
+}
+
+function onUserScrollIntent() {
+  if (pendingRestoreScrollTop !== null) {
+    cancelPendingRestore()
+    if (listScrollEl.value) {
+      currentScrollTop = listScrollEl.value.scrollTop
+    }
+  }
+}
+
 function restoreScrollPosition(top: number) {
-  currentScrollTop = Math.max(0, top)
+  const target = Math.max(0, top)
+  currentScrollTop = target
+  const gen = ++restoreScrollGen
+  if (restoreScrollRafId !== null) {
+    cancelAnimationFrame(restoreScrollRafId)
+    restoreScrollRafId = null
+  }
+  pendingRestoreScrollTop = target > 0 ? target : null
   nextTick(() => {
-    requestAnimationFrame(() => {
-      if (listScrollEl.value) {
-        listScrollEl.value.scrollTop = currentScrollTop
+    if (gen !== restoreScrollGen) return
+    restoreScrollRafId = requestAnimationFrame(() => {
+      restoreScrollRafId = null
+      if (gen !== restoreScrollGen) return
+      const el = listScrollEl.value
+      if (!el) return
+      const clamped = Math.min(target, Math.max(0, el.scrollHeight - el.clientHeight))
+      el.scrollTop = clamped
+      if (target <= 0) {
+        pendingRestoreScrollTop = null
+        return
       }
+      restoreScrollRafId = requestAnimationFrame(() => {
+        restoreScrollRafId = null
+        if (gen !== restoreScrollGen) return
+        const curEl = listScrollEl.value
+        if (curEl && pendingRestoreScrollTop !== null) {
+          const finalTarget = Math.min(pendingRestoreScrollTop, Math.max(0, curEl.scrollHeight - curEl.clientHeight))
+          if (Math.abs(curEl.scrollTop - finalTarget) > 2) {
+            curEl.scrollTop = finalTarget
+          }
+          currentScrollTop = curEl.scrollTop
+        }
+        pendingRestoreScrollTop = null
+      })
     })
   })
 }
@@ -285,6 +336,14 @@ async function loadGallery(
 
 function onListScroll(ev: Event) {
   const el = ev.target as HTMLElement
+  if (hoverTimer) {
+    clearTimeout(hoverTimer)
+    hoverTimer = null
+  }
+  if (hoverWork.value) hoverWork.value = null
+  if (hoverAnchorRect.value) hoverAnchorRect.value = null
+  // 滚动恢复完成前禁止首帧 scrollTop=0 覆写待恢复位置与缓存快照
+  if (pendingRestoreScrollTop !== null) return
   currentScrollTop = el.scrollTop
   if (scrollSaveRafId === null) {
     scrollSaveRafId = requestAnimationFrame(() => {
@@ -292,12 +351,6 @@ function onListScroll(ev: Event) {
       emitCacheSnapshot()
     })
   }
-  if (hoverTimer) {
-    clearTimeout(hoverTimer)
-    hoverTimer = null
-  }
-  if (hoverWork.value) hoverWork.value = null
-  if (hoverAnchorRect.value) hoverAnchorRect.value = null
   if (
     !loading.value &&
     creators.value.length < total.value &&
@@ -400,6 +453,9 @@ watch(
 )
 
 onMounted(() => {
+  listScrollEl.value?.addEventListener('wheel', onUserScrollIntent, { passive: true })
+  listScrollEl.value?.addEventListener('pointerdown', onUserScrollIntent, { passive: true })
+  listScrollEl.value?.addEventListener('touchstart', onUserScrollIntent, { passive: true })
   const cached = props.cachedState
   if (cached && cached.sortBy === props.sortBy && cached.creators.length > 0) {
     creators.value = cached.creators
@@ -415,6 +471,14 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  listScrollEl.value?.removeEventListener('wheel', onUserScrollIntent)
+  listScrollEl.value?.removeEventListener('pointerdown', onUserScrollIntent)
+  listScrollEl.value?.removeEventListener('touchstart', onUserScrollIntent)
+  restoreScrollGen += 1
+  if (restoreScrollRafId !== null) {
+    cancelAnimationFrame(restoreScrollRafId)
+    restoreScrollRafId = null
+  }
   if (galleryAbortCtrl) {
     galleryAbortCtrl.abort()
     galleryAbortCtrl = null
@@ -478,6 +542,7 @@ onBeforeUnmount(() => {
         v-for="creator in creators"
         :key="`${creator.source}:${creator.id}`"
         :creator="creator"
+        :sort-by="props.sortBy"
         :bouncing-ids="bouncingIds"
         @open-creator="onOpenLeftCreator(creator)"
         @open-preview="(w, idx) => onOpenPreview(creator, w, idx)"

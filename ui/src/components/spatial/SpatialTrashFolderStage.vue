@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, toRef, watch } from 'vue'
 import { SPATIAL_STAGE_STATE_KEY } from '../../composables/spatial/spatialStageState'
+import { normalizeSpatialRailPrefs, SPATIAL_RAIL_PREFS_KEY } from '../../composables/spatial/useSpatialRailLayout'
 import {
   adaptTrashItemsForRail,
   collectSelectedTrashRefs,
@@ -12,14 +13,17 @@ import {
   pruneSelectedTrashKeys,
   toggleTrashSelection,
   toTrashRef,
-  type TrashActionFilter,
   type TrashItemRef,
   type TrashSortKey,
 } from '../../composables/spatial/trashRailAdapter'
+import { ESCAPE_PRIORITY, useEscapeHandler } from '../../composables/useEscapeStack'
 import { useTrashLoader } from '../../composables/useTrashLoader'
+import { useWorkActionBus } from '../../composables/workActionBus'
 import { ICONS } from '../../icons'
-import type { WorkItem } from '../../types'
+import type { TrashActionFilter, WorkItem } from '../../types'
 import { getPluginBadgeLabel, getPluginBadgeTone } from '../../utils/pluginRegistry'
+import FluentConfirmModal from '../FluentConfirmModal.vue'
+import TrashFolderCard from '../trash/TrashFolderCard.vue'
 import SpatialMasonryRail from './SpatialMasonryRail.vue'
 import SpatialTrashToolbar from './SpatialTrashToolbar.vue'
 
@@ -46,19 +50,64 @@ const emit = defineEmits<{
 
 const actionFilter = ref<TrashActionFilter>('all')
 const stageState = inject(SPATIAL_STAGE_STATE_KEY, undefined)
+const injectedRailPrefs = inject(SPATIAL_RAIL_PREFS_KEY, undefined)
+const folderStripStyle = computed(() => {
+  const railPrefs = normalizeSpatialRailPrefs(injectedRailPrefs?.value)
+  return {
+    paddingLeft: `${Math.max(28, Math.round(railPrefs.padding_left))}px`,
+    paddingRight: `${Math.max(28, Math.round(railPrefs.padding_right))}px`,
+  }
+})
+const workActions = useWorkActionBus()
 const railPaused = computed(() => Boolean(props.paused || stageState?.detailOpen.value))
 const sortBy = ref<TrashSortKey>('trashed_desc')
 const selectMode = ref(false)
 const selectedKeys = ref<Set<string>>(new Set())
 
-const { items, total, loading, loadError, reload } = useTrashLoader({
+const {
+  items, folders, total, folderCount, trashCount, loading, loadError,
+  getFolderPendingAction,
+  activeFolder, activeFolderItems, activeFolderTotal, activeFolderHasMore,
+  activeFolderLoading, activeFolderLoadingMore, activeFolderError,
+  openFolder, loadMoreActiveFolder, retryActiveFolder, closeActiveFolder,
+  pendingPurgeFolder, purgeRetryForceLocal, purgeRetryMessage,
+  requestPurgeFolder, cancelPurgeFolder, restoreFolder, confirmPurgeFolder, reload,
+} = useTrashLoader({
   actionFilter,
   refreshTick: toRef(props, 'refreshTick'),
 })
 
+useEscapeHandler({
+  priority: ESCAPE_PRIORITY.MINDMAP,
+  enabled: () => Boolean(activeFolder.value && !railPaused.value && !pendingPurgeFolder.value),
+  onEscape: () => {
+    closeActiveFolder()
+  },
+})
+
+function exitActiveFolder(): boolean {
+  if (!activeFolder.value) return false
+  closeActiveFolder()
+  return true
+}
+
+defineExpose({ exitActiveFolder })
+
 const railItems = computed(() => adaptTrashItemsForRail(items.value, sortBy.value))
 const stats = computed(() => computeTrashStats(items.value))
-const emptyText = computed(() => getTrashEmptyText(actionFilter.value))
+const emptyText = computed(() =>
+  actionFilter.value === 'folder' ? '暂无已移入回收站的文件夹' : getTrashEmptyText(actionFilter.value),
+)
+const showFolderSection = computed(
+  () => !activeFolder.value && (actionFilter.value === 'all' || actionFilter.value === 'folder') && folders.value.length > 0,
+)
+const showWorkRail = computed(
+  () =>
+    !activeFolder.value &&
+    actionFilter.value !== 'folder' &&
+    !(actionFilter.value === 'all' && folders.value.length > 0 && railItems.value.length === 0),
+)
+const isAnyBusy = computed(() => Boolean(props.busy))
 const selectedRefs = computed(() => collectSelectedTrashRefs(railItems.value, selectedKeys.value))
 const allSelected = computed(() => isAllTrashSelected(railItems.value, selectedKeys.value))
 
@@ -103,6 +152,22 @@ function onOpenWork(index: number): void {
   })
 }
 
+function onOpenActiveFolderWork(index: number): void {
+  const folder = activeFolder.value
+  const label = folder ? folder.display_name || folder.handle || `#${folder.creator_id}` : ''
+  emit('openWorkInList', {
+    listTitle: label ? `回收站 / ${label}` : '回收站',
+    items: activeFolderItems.value,
+    index,
+  })
+}
+
+function onNeedMoreActiveFolder(targetIndex: number): void {
+  if (activeFolderHasMore.value && targetIndex >= activeFolderItems.value.length - 12) {
+    loadMoreActiveFolder()
+  }
+}
+
 function onBatchRestore(): void {
   if (selectedRefs.value.length === 0) return
   emit('restoreItems', selectedRefs.value)
@@ -134,6 +199,8 @@ function sourceBadgeTone(source: string): string {
   <section class="spatial-trash-stage" aria-label="沉浸空间回收站舞台">
     <SpatialTrashToolbar
       :total="total"
+      :folder-count="folderCount"
+      :trash-count="trashCount"
       :stats="stats"
       :action-filter="actionFilter"
       :sort-by="sortBy"
@@ -141,9 +208,14 @@ function sourceBadgeTone(source: string): string {
       :select-mode="selectMode"
       :selected-count="selectedRefs.length"
       :is-all-selected="allSelected"
-      :busy="busy"
-      :has-items="railItems.length > 0"
+      :busy="isAnyBusy"
+      :has-items="actionFilter !== 'folder' && railItems.length > 0"
+      :active-folder="activeFolder"
+      :active-folder-total="activeFolderTotal"
       @back="emit('back')"
+      @exit-folder="closeActiveFolder"
+      @restore-active-folder="activeFolder && restoreFolder(activeFolder, workActions.notify)"
+      @purge-active-folder="activeFolder && requestPurgeFolder(activeFolder)"
       @update:action-filter="actionFilter = $event"
       @update:sort-by="sortBy = $event"
       @update:target-row-height="emit('update:targetRowHeight', $event)"
@@ -154,18 +226,71 @@ function sourceBadgeTone(source: string): string {
       @request-empty-trash="emit('requestEmptyTrash')"
     />
 
-    <div class="sts-rail-wrap">
-      <div v-if="loading && railItems.length === 0" class="sts-status-pill">
+    <template v-if="activeFolder">
+      <div v-if="activeFolderLoading && activeFolderItems.length === 0" class="sts-rail-wrap">
+        <div class="sts-status-pill"><span class="sts-spinner" aria-hidden="true"></span><span>正在加载文件夹作品...</span></div>
+      </div>
+      <div v-else-if="activeFolderError && activeFolderItems.length === 0" class="sts-rail-wrap">
+        <div class="sts-status-pill error">
+          <span>{{ activeFolderError }}</span>
+          <button type="button" class="sts-retry-btn" @click="retryActiveFolder">重试</button>
+        </div>
+      </div>
+      <div v-else class="sts-rail-wrap">
+        <SpatialMasonryRail
+          :items="activeFolderItems"
+          density="active"
+          :ambient-fade="false"
+          :target-row-height="targetRowHeight"
+          :enable-tooltips="enableTooltips"
+          :select-mode="false"
+          :selected-ids="EMPTY_IDS"
+          :total-count="activeFolderTotal"
+          :loading-more="activeFolderLoadingMore"
+          :paused="railPaused"
+          :show-heart="false"
+          disable-context-menu
+          enable-blank-drag-scroll
+          empty-text="该文件夹内暂无可显示作品"
+          @open-work="onOpenActiveFolderWork"
+          @reach-end="loadMoreActiveFolder"
+          @need-more-for-index="onNeedMoreActiveFolder"
+        />
+      </div>
+    </template>
+
+    <template v-else>
+    <div v-if="showFolderSection" class="sts-folder-strip" :class="{ 'is-solo': !showWorkRail }" :style="folderStripStyle" aria-label="已移入回收站的文件夹">
+      <TrashFolderCard
+        v-for="folder in folders"
+        :key="`${folder.source}:${folder.id}`"
+        :item="folder"
+        :busy="Boolean(props.busy)"
+        :pending-action="getFolderPendingAction(folder.source, folder.id)"
+        variant="spatial"
+        @open="openFolder($event, workActions.notify)"
+        @restore="restoreFolder($event, workActions.notify)"
+        @purge="requestPurgeFolder"
+      />
+    </div>
+
+    <div v-if="loading && railItems.length === 0 && folders.length === 0" class="sts-rail-wrap">
+      <div class="sts-status-pill">
         <span class="sts-spinner" aria-hidden="true"></span>
         <span>正在加载回收站...</span>
       </div>
-      <div v-else-if="loadError && railItems.length === 0" class="sts-status-pill error">
+    </div>
+    <div v-else-if="loadError && railItems.length === 0 && folders.length === 0" class="sts-rail-wrap">
+      <div class="sts-status-pill error">
         <span>{{ loadError }}</span>
         <button type="button" class="sts-retry-btn" @click="reload">重试</button>
       </div>
-
+    </div>
+    <div v-else-if="actionFilter === 'folder' && folders.length === 0" class="sts-rail-wrap">
+      <div class="sts-status-pill"><span>暂无已移入回收站的文件夹</span></div>
+    </div>
+    <div v-else-if="showWorkRail" class="sts-rail-wrap">
       <SpatialMasonryRail
-        v-else
         :items="railItems"
         density="active"
         :ambient-fade="false"
@@ -252,6 +377,21 @@ function sourceBadgeTone(source: string): string {
         </template>
       </SpatialMasonryRail>
     </div>
+    </template>
+
+    <FluentConfirmModal
+      :open="Boolean(pendingPurgeFolder)"
+      :title="`彻底删除文件夹「${pendingPurgeFolder?.display_name || pendingPurgeFolder?.handle || ''}」？`"
+      :confirm-text="purgeRetryForceLocal ? '仅彻底删除本地' : '确认彻底删除'"
+      tone="danger"
+      @cancel="cancelPurgeFolder"
+      @confirm="confirmPurgeFolder(workActions.notify)"
+    >
+      <template v-if="purgeRetryMessage">{{ purgeRetryMessage }}</template>
+      <template v-else>
+        将永久删除该文件夹内的全部本地文件与数据库记录{{ pendingPurgeFolder?.online_unfavorite ? '，并同步取消对应的在线收藏' : '' }}，删除后无法恢复。
+      </template>
+    </FluentConfirmModal>
   </section>
 </template>
 
@@ -260,12 +400,12 @@ function sourceBadgeTone(source: string): string {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 12px 16px 12px 16px;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -279,10 +419,31 @@ function sourceBadgeTone(source: string): string {
   justify-content: center;
 }
 
+.sts-folder-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 22px 26px;
+  max-height: 340px;
+  overflow-y: auto;
+  flex-shrink: 0;
+  padding-top: 14px;
+  padding-bottom: 18px;
+}
+.sts-folder-strip.is-solo {
+  flex: 1;
+  max-height: none;
+  align-content: flex-start;
+  padding-top: 24px;
+  padding-bottom: 48px;
+}
+
 .sts-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  margin: 0 28px;
+  max-width: calc(100% - 56px);
   padding: 8px 18px;
   border-radius: 999px;
   background: var(--surface-transparent);
@@ -312,11 +473,12 @@ function sourceBadgeTone(source: string): string {
 .sts-retry-btn {
   padding: 2px 10px;
   border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-transparent);
   color: var(--text-primary);
   font-size: 12px;
   cursor: pointer;
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
 }
 .sts-retry-btn:hover {
   background: var(--bg-hover);
@@ -331,7 +493,7 @@ function sourceBadgeTone(source: string): string {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: var(--bg-elevated);
+  background: var(--bg-surface-subtle);
   color: var(--text-muted);
   pointer-events: none;
 }

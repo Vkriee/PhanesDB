@@ -11,6 +11,7 @@ import sqlite3
 import time
 from typing import Any, Callable
 
+from ..db.ai_tag_failures import record_media_ai_errors_batch
 from ..db.ai_tag_ops import (
     DEFAULT_STORE_THRESHOLDS, resolve_ai_tag_thresholds, sync_works_fts_batch, upsert_media_ai_batch,
 )
@@ -30,13 +31,16 @@ _log = logging.getLogger(__name__)
 
 MAX_WORK_TAGS_STORED = 60
 DEFAULT_BATCH_SIZE = 4
+VIDEO_BATCH_SIZE = 4
+VIDEO_MAX_MODE_BATCH_SIZE = 8
 MAX_MODE_BATCH_SIZE = 32
 DEFAULT_FTS_FLUSH_BATCHES = 4
 _ADAPTIVE_ROUND2_EXTRA_K = 8
 _R18_SEVERITY = RATING_SEVERITY["r18"]
 
 __all__ = [
-    "DEFAULT_BATCH_SIZE", "MAX_WORK_TAGS_STORED", "VALID_GALLERY_SAMPLING",
+    "DEFAULT_BATCH_SIZE", "MAX_WORK_TAGS_STORED", "VALID_GALLERY_SAMPLING", "VIDEO_BATCH_SIZE",
+    "VIDEO_MAX_MODE_BATCH_SIZE",
     "PipelineProgress", "PipelineResult", "TaggingJobOptions",
     "run_folder_tagging_pipeline", "select_work_media_for_tagging",
 ]
@@ -349,7 +353,8 @@ async def run_folder_tagging_pipeline(
     """执行单个文件夹的增量打标流水线（支持自适应二轮补扫、分级下限、断点续跑与安全取消）。"""
     t0, cfg = time.perf_counter(), (ai_settings or {})
     effective_source = options.source or str(getattr(db, "source", "") or "").strip().lower()
-    pacing_mode = str(cfg.get("pacing_mode") or "").strip().lower()
+    allow_live_pacing_switch = bool(cfg.get("allow_live_pacing_switch", False))
+    pacing_mode = str(cfg.get("pacing_mode") or "").strip().lower() if allow_live_pacing_switch else "balanced"
     active_wd_model = str(cfg.get("active_wd_model") or "wd-eva02-large-v3").strip()
     active_face_model = str(cfg.get("active_face_model") or "buffalo_l").strip()
     questionable_as_r18 = bool(cfg.get("questionable_as_r18", False))
@@ -385,6 +390,8 @@ async def run_folder_tagging_pipeline(
     batches_since_fts, idx, total_pending = 0, 0, len(pending)
 
     def _cur_mode() -> str:
+        if not allow_live_pacing_switch:
+            return "balanced"
         return str(getattr(worker_client, "pacing_mode", None) or pacing_mode or "").strip().lower()
 
     async def _run_tagger_with_split(kw: dict[str, Any]) -> dict[int, dict[str, Any]]:
@@ -429,7 +436,9 @@ async def run_folder_tagging_pipeline(
                 "top_k": MAX_WORK_TAGS_STORED, "pacing_mode": cur_mode or None,
                 "items": [{"media_id": c.media_id, "path": c.path, "fallback_thumb_path": c.fallback_thumb_path} for c in wd_t],
             }
-            if cur_mode == "max":
+            if not allow_live_pacing_switch:
+                kw["lock_pacing"] = True
+            elif cur_mode == "max":
                 kw["gpu_batch_size"] = 16
             wd_map = await _run_tagger_with_split(kw)
         if face_t:
@@ -443,6 +452,7 @@ async def run_folder_tagging_pipeline(
         batch_wids = sorted({c.work_id for c in batch})
         live_wids = await asyncio.to_thread(_filter_live_work_ids, db, batch_wids)
         media_db_items: list[dict[str, Any]] = []
+        failed_db_items: list[dict[str, Any]] = []
         wd_tags_by_work: dict[int, dict[int, list[dict[str, Any]]]] = {}
         wd_touched_wids: set[int] = set()
         upgrading_wids: set[int] = set()
@@ -451,7 +461,7 @@ async def run_folder_tagging_pipeline(
             if c.work_id not in live_wids:
                 res.skipped_media += 1
                 continue
-            item_failed, db_item = False, {"media_id": c.media_id, "work_id": c.work_id}
+            item_failed, wd_failed, db_item = False, False, {"media_id": c.media_id, "work_id": c.work_id}
             wd_probs: dict[str, float] | None = dict(c.prev_wd14_rating) if c.prev_wd14_rating else None
             if c.need_wd:
                 wr = wd_by_mid.get(c.media_id)
@@ -469,7 +479,10 @@ async def run_folder_tagging_pipeline(
                         upgrading_wids.add(c.work_id)
                 else:
                     item_failed = True
-                    res.errors.append(f"media {c.media_id} wd14: {(wr or {}).get('error') or 'tagger_missing_result'}")
+                    wd_failed = True
+                    err_msg = str((wr or {}).get("error") or "tagger_missing_result")
+                    res.errors.append(f"media {c.media_id} wd14: {err_msg}")
+                    failed_db_items.append({"media_id": c.media_id, "work_id": c.work_id, "error": err_msg})
             if c.need_rating and wd_probs:
                 decision = decide_rating(
                     wd_probs=wd_probs, questionable_as_r18=questionable_as_r18,
@@ -492,12 +505,22 @@ async def run_folder_tagging_pipeline(
                     res.errors.append(f"media {c.media_id} face: {(fr or {}).get('error') or 'face_missing_result'}")
             if len(db_item) > 2:
                 media_db_items.append(db_item)
-                res.processed_media += 1
+                if wd_failed:
+                    res.failed_media += 1
+                else:
+                    res.processed_media += 1
             elif item_failed:
                 res.failed_media += 1
             else:
                 res.skipped_media += 1
 
+        if failed_db_items:
+            await asyncio.to_thread(
+                record_media_ai_errors_batch,
+                db,
+                failed_db_items,
+                allow_overwrite_done=True,
+            )
         batch_updated_wids: list[int] = []
         if media_db_items:
             batch_floors = {w: plan.rating_floors[w] for w in batch_wids if w in plan.rating_floors}
@@ -525,6 +548,9 @@ async def run_folder_tagging_pipeline(
         cur_mode = _cur_mode()
         bs = int(options.batch_size) if options.batch_size is not None else (MAX_MODE_BATCH_SIZE if cur_mode == "max" else DEFAULT_BATCH_SIZE)
         chunk = pending[idx : idx + bs]
+        if any(c.media_type == "video" for c in chunk):
+            cap = VIDEO_MAX_MODE_BATCH_SIZE if cur_mode == "max" else VIDEO_BATCH_SIZE
+            chunk = pending[idx : idx + min(bs, cap)]
         idx += len(chunk)
         return chunk, asyncio.create_task(_fetch_rpc(chunk, cur_mode))
 

@@ -16,14 +16,19 @@ from core.plugin_manager import ManagedPlugin
 from core.thumbs import ThumbnailService
 from core.updater import AppUpdater
 from tools.migrations.runner import (
+    clear_all_migration_backups,
+    create_migration_backup,
+    delete_migration_backup,
     ensure_fresh_install_state,
+    list_migration_backups,
     load_migration_state,
+    migration_backups_dir,
     run_pending_migrations,
 )
 
 
 class TestSingleFileThumbCacheAndMigrations(unittest.TestCase):
-    def test_sqlite_thumb_cache_generate_stats_and_clear(self):
+    def test_sqlite_thumb_cache_generate_and_stats(self):
         with tempfile.TemporaryDirectory() as td:
             src_img = os.path.join(td, "sample.jpg")
             Image.new("RGB", (800, 600), (40, 120, 200)).save(src_img, format="JPEG")
@@ -51,11 +56,7 @@ class TestSingleFileThumbCacheAndMigrations(unittest.TestCase):
                 stats = svc.get_cache_stats()
                 self.assertEqual(stats["file_count"], 2)
                 self.assertTrue(os.path.isfile(db_path))
-
-                # 清理缩略图只清理 kind='thumb'，保留头像
-                cleared = svc.clear_thumbs_cache()
-                self.assertEqual(cleared["removed_files"], 1)
-                self.assertEqual(svc.get_cache_stats()["file_count"], 1)
+                self.assertFalse(hasattr(svc, "clear_thumbs_cache"))
             finally:
                 svc.close()
 
@@ -777,6 +778,197 @@ class TestSingleFileThumbCacheAndMigrations(unittest.TestCase):
             self.assertTrue(srv_err.db.warmed)
             self.assertIn("OSError", stderr_buf.getvalue())
             self.assertFalse(getattr(srv_err, "_migration_backup_cleanup_done", False))
+
+    def test_migration_backup_tagging_grouping_delete_clear_and_security(self):
+        with tempfile.TemporaryDirectory() as td:
+            # 构造两个待执行迁移脚本，模拟同一次更新触发多个备份
+            migs_dir = os.path.join(td, "tools", "migrations")
+            os.makedirs(migs_dir, exist_ok=True)
+            data_a = os.path.join(td, "data", "a.txt")
+            data_b = os.path.join(td, "data", "b.txt")
+            os.makedirs(os.path.dirname(data_a), exist_ok=True)
+            with open(data_a, "w", encoding="utf-8") as f:
+                f.write("alpha" * 20)
+            with open(data_b, "w", encoding="utf-8") as f:
+                f.write("bravo" * 30)
+
+            for fname, target in (
+                ("001_first_step.py", "data/a.txt"),
+                ("002_second_step.py", "data/b.txt"),
+            ):
+                with open(os.path.join(migs_dir, fname), "w", encoding="utf-8") as f:
+                    f.write(
+                        "from tools.migrations.runner import create_migration_backup\n"
+                        "def migrate(project_root, progress_cb=None):\n"
+                        f"    b = create_migration_backup(project_root, '{fname[:-3]}', ['{target}'])\n"
+                        "    return {'backup_dir': b}\n"
+                    )
+
+            # 1. 更新版本打标写入 manifest.json，且同次更新多迁移归并为 1 条显示
+            res = run_pending_migrations(
+                td,
+                update_version="e23dc3",
+                update_id="20261229_103000_e23dc3",
+            )
+            self.assertEqual(len(res["applied"]), 2)
+            for rec in res["applied"]:
+                bdir = rec["result"]["backup_dir"]
+                with open(os.path.join(bdir, "manifest.json"), "r", encoding="utf-8") as f:
+                    mf = json.load(f)
+                self.assertEqual(mf["update_version"], "e23dc3")
+                self.assertEqual(mf["update_id"], "20261229_103000_e23dc3")
+                self.assertIn("migration", mf)
+                self.assertIn("retention_days", mf)
+                self.assertIn("first_healthy_run_at", mf)
+
+            # 2. 迁移结束后上下文已恢复，后续无版本备份不携带上一批次的 version/update_id
+            legacy_dir = create_migration_backup(td, "000_legacy", ["data/a.txt"], now_ts=1700000000)
+            self.assertIsNotNone(legacy_dir)
+            with open(os.path.join(legacy_dir, "manifest.json"), "r", encoding="utf-8") as f:
+                legacy_mf = json.load(f)
+            self.assertNotIn("update_version", legacy_mf)
+            self.assertNotIn("update_id", legacy_mf)
+
+            # 3. 列表归并与旧备份兼容显示，按 created_at 降序
+            items = list_migration_backups(td)
+            self.assertEqual(len(items), 2)
+            batch_item = items[0]
+            legacy_item = items[1]
+            self.assertEqual(batch_item["backup_id"], "20261229_103000_e23dc3")
+            self.assertEqual(batch_item["version"], "e23dc3")
+            self.assertEqual(batch_item["label"], "e23dc3 版本的备份")
+            self.assertEqual(batch_item["migrations"], ["001_first_step", "002_second_step"])
+            self.assertEqual(len(batch_item["dir_names"]), 2)
+            self.assertEqual(batch_item["file_count"], 2)
+            self.assertGreater(batch_item["size_bytes"], 0)
+            self.assertEqual(batch_item["remaining_days"], 7)
+
+            self.assertEqual(legacy_item["version"], "")
+            self.assertEqual(legacy_item["label"], "历史备份（000_legacy）")
+            self.assertEqual(len(legacy_item["dir_names"]), 1)
+
+            # 4. 目录穿越与非法 ID 拦截
+            for bad_id in ("", "..", "../escape", "a/b", "a\\b", "x:y", "foo..bar", "bad\x00id"):
+                with self.assertRaises(ValueError):
+                    delete_migration_backup(td, bad_id)
+
+            missing = delete_migration_backup(td, "nonexistent_backup_id")
+            self.assertFalse(missing["ok"])
+            self.assertTrue(missing["not_found"])
+
+            # 5. 外部目录安全不受影响 & 单个删除仅移除目标批次
+            outside_dir = os.path.join(td, "outside_keep")
+            os.makedirs(outside_dir, exist_ok=True)
+            with open(os.path.join(outside_dir, "keep.txt"), "w", encoding="utf-8") as f:
+                f.write("keep")
+
+            del_res = delete_migration_backup(td, batch_item["backup_id"])
+            self.assertTrue(del_res["ok"])
+            self.assertEqual(del_res["deleted_dirs"], 2)
+            self.assertGreater(del_res["freed_bytes"], 0)
+            after_del = list_migration_backups(td)
+            self.assertEqual(len(after_del), 1)
+            self.assertEqual(after_del[0]["backup_id"], legacy_item["backup_id"])
+            self.assertTrue(os.path.isfile(os.path.join(outside_dir, "keep.txt")))
+
+            # 6. 再补一份备份后一键清理
+            create_migration_backup(td, "003_extra", ["data/b.txt"], update_version="ab12cd", update_id="20261229_110000_ab12cd")
+            self.assertEqual(len(list_migration_backups(td)), 2)
+            clr_res = clear_all_migration_backups(td)
+            self.assertTrue(clr_res["ok"])
+            self.assertEqual(clr_res["deleted_dirs"], 2)
+            self.assertGreater(clr_res["freed_bytes"], 0)
+            self.assertEqual(list_migration_backups(td), [])
+            self.assertFalse(os.path.exists(migration_backups_dir(td)))
+            self.assertTrue(os.path.isfile(os.path.join(outside_dir, "keep.txt")))
+
+    def test_backups_http_routes(self):
+        from unittest import mock
+
+        from core.routes import system as system_routes
+
+        class _FakeCtx:
+            def __init__(self, method: str, path: str, body: dict | None = None):
+                self.server = object()
+                self.method = method
+                self.path = path
+                self._body = body or {}
+                self.responses: list[tuple[dict, int]] = []
+
+            def json_body(self) -> dict:
+                return self._body
+
+            async def send_json(self, data: dict, status: int = 200):
+                self.responses.append((data, status))
+
+        with tempfile.TemporaryDirectory() as td:
+            src_f = os.path.join(td, "data", "sample.db")
+            os.makedirs(os.path.dirname(src_f), exist_ok=True)
+            with open(src_f, "wb") as f:
+                f.write(b"x" * 128)
+            create_migration_backup(
+                td,
+                "004_route_test",
+                ["data/sample.db"],
+                update_version="e23dc3",
+                update_id="20261229_120000_e23dc3",
+            )
+
+            with mock.patch.object(system_routes, "PROJECT_ROOT", td):
+                # GET /api/backups
+                c_list = _FakeCtx("GET", "/api/backups")
+                handled = asyncio.run(system_routes.handle_system_routes(c_list))
+                self.assertTrue(handled)
+                payload, code = c_list.responses[-1]
+                self.assertEqual(code, 200)
+                self.assertTrue(payload["ok"])
+                self.assertEqual(payload["total_count"], 1)
+                self.assertEqual(payload["backups"][0]["label"], "e23dc3 版本的备份")
+
+                # POST /api/backups/delete - 空 ID 返回 400
+                c_empty = _FakeCtx("POST", "/api/backups/delete", {"backup_id": ""})
+                asyncio.run(system_routes.handle_system_routes(c_empty))
+                self.assertEqual(c_empty.responses[-1][1], 400)
+
+                # POST /api/backups/delete - 穿越 ID 返回 400
+                c_bad = _FakeCtx("POST", "/api/backups/delete", {"backup_id": "../secret"})
+                asyncio.run(system_routes.handle_system_routes(c_bad))
+                self.assertEqual(c_bad.responses[-1][1], 400)
+
+                # POST /api/backups/delete - 不存在 ID 返回 404
+                c_miss = _FakeCtx("POST", "/api/backups/delete", {"backup_id": "missing_id"})
+                asyncio.run(system_routes.handle_system_routes(c_miss))
+                self.assertEqual(c_miss.responses[-1][1], 404)
+
+                # POST /api/backups/delete - 正常删除
+                c_del = _FakeCtx(
+                    "POST",
+                    "/api/backups/delete",
+                    {"backup_id": "20261229_120000_e23dc3"},
+                )
+                asyncio.run(system_routes.handle_system_routes(c_del))
+                del_payload, del_code = c_del.responses[-1]
+                self.assertEqual(del_code, 200)
+                self.assertTrue(del_payload["ok"])
+                self.assertEqual(del_payload["deleted_dirs"], 1)
+                self.assertEqual(del_payload["total_count"], 0)
+
+                # POST /api/backups/clear - 一键清理
+                create_migration_backup(td, "005_clear_test", ["data/sample.db"])
+                c_clr = _FakeCtx("POST", "/api/backups/clear", {})
+                asyncio.run(system_routes.handle_system_routes(c_clr))
+                clr_payload, clr_code = c_clr.responses[-1]
+                self.assertEqual(clr_code, 200)
+                self.assertTrue(clr_payload["ok"])
+                self.assertEqual(clr_payload["deleted_dirs"], 1)
+                self.assertEqual(clr_payload["backups"], [])
+                self.assertEqual(clr_payload["total_count"], 0)
+                self.assertEqual(clr_payload["total_bytes"], 0)
+
+                # POST /api/cache/clear 已彻底移除，不再处理
+                c_cache_clr = _FakeCtx("POST", "/api/cache/clear", {})
+                self.assertFalse(asyncio.run(system_routes.handle_system_routes(c_cache_clr)))
+                self.assertEqual(c_cache_clr.responses, [])
 
 
 if __name__ == "__main__":

@@ -14,8 +14,10 @@ import {
 import { useVerticalDragScroll } from '../../composables/spatial/useVerticalDragScroll'
 import { buildMindMapCreatorRulerMarkers } from '../../composables/spatial/verticalRulerCore'
 import { ESCAPE_PRIORITY, useEscapeHandler } from '../../composables/useEscapeStack'
+import { openFolderContextMenu } from '../../composables/useFolderDelete'
 import { useWorkActionBus } from '../../composables/workActionBus'
 import VerticalScrollRuler from './VerticalScrollRuler.vue'
+import FolderRoleBadgeBar from '../artist/FolderRoleBadgeBar.vue'
 
 const props = defineProps<{
   mode: 'expanded' | 'docked'
@@ -346,6 +348,7 @@ onBeforeUnmount(() => {
                 type="button"
                 :class="['mm-creator-row', { 'is-active': isCreatorActive(creator) }]"
                 @click="onCreatorClick(creator, $event)"
+                @contextmenu="openFolderContextMenu($event, { source: creator.source, creatorId: creator.id, displayName: creator.display_name || creator.handle, fullFolderPath: creator.full_folder_path || creator.folder_rel_path })"
               >
                 <span class="mm-avatar">
                   <img
@@ -359,7 +362,10 @@ onBeforeUnmount(() => {
                   <span v-else class="mm-avatar-fallback">{{ creatorInitial(creator) }}</span>
                 </span>
                 <span class="mm-creator-main">
-                  <span class="mm-creator-name">{{ creator.display_name || creator.handle }}</span>
+                  <span class="mm-creator-name-line">
+                    <span class="mm-creator-name">{{ creator.display_name || creator.handle }}</span>
+                    <FolderRoleBadgeBar :folder-role="creator.folder_role" :folder-role-label="creator.folder_role_label" compact :show-link-button="false" />
+                  </span>
                   <span v-if="creator.group_name || creator.favcat_name" class="mm-creator-sub">
                     {{ creator.group_name || creator.favcat_name }}
                   </span>
@@ -601,7 +607,8 @@ onBeforeUnmount(() => {
 }
 .mm-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .mm-avatar-fallback { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.mm-creator-name { font-size: 12.5px; color: var(--text-primary); }
+.mm-creator-name-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.mm-creator-name { font-size: 12.5px; color: var(--text-primary); min-width: 0; }
 .mm-creator-sub { font-size: 10.5px; color: var(--text-muted); }
 .mm-creator-count { font-size: 11px; color: var(--text-muted); background: var(--surface-transparent); border: none; flex-shrink: 0; }
 

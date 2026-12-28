@@ -13,8 +13,13 @@ import time
 from typing import Any, Callable
 import uuid
 
+from .browser_connect import (
+    cancel_browser_connect_locked,
+    should_preconnect_browser,
+    wait_and_connect_browser_then_spawn,
+)
 from .helpers import DEFAULT_INSTANCE_ID, _get_nested, extract_masked_schema_keys
-from .models import ManagedPlugin
+from .models import ManagedPlugin, PluginInstance
 from .queue_ops import CrawlTask, _FULL_CRAWL_DEDUP_KEY
 
 
@@ -100,7 +105,6 @@ class _PluginLifecycleMixin:
         if extra_args:
             cmd.extend(str(a) for a in extra_args)
 
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         child_env = {
             **os.environ,
             "PYTHONUTF8": "1",
@@ -121,52 +125,61 @@ class _PluginLifecycleMixin:
                 if v is not None:
                     child_env[str(k)] = str(v)
 
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            cwd=plugin.plugin_dir,
-            env=child_env,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            limit=16 * 1024 * 1024,
-            creationflags=creationflags,
+        if should_preconnect_browser(self, plugin, inst, cfg):
+            self._init_running_state_locked(
+                plugin, inst, eff_mode=eff_mode, single_creator=single_creator, max_pages=max_pages, _task=_task
+            )
+            inst.connect_task = asyncio.create_task(
+                wait_and_connect_browser_then_spawn(
+                    self, plugin, inst, cmd=cmd, child_env=child_env, eff_mode=eff_mode, single_creator=single_creator
+                )
+            )
+            return inst.status
+
+        await self._spawn_plugin_process_locked(
+            plugin,
+            inst,
+            cmd=cmd,
+            child_env=child_env,
+            eff_mode=eff_mode,
+            single_creator=single_creator,
+            max_pages=max_pages,
+            _task=_task,
+            init_state=True,
         )
-        inst.process = proc
+        return inst.status
+
+    def _init_running_state_locked(
+        self,
+        plugin: ManagedPlugin,
+        inst: PluginInstance,
+        *,
+        eff_mode: str,
+        single_creator: str | None,
+        max_pages: int | None,
+        _task: CrawlTask | None,
+    ) -> None:
+        iid = inst.instance_id
         if iid == DEFAULT_INSTANCE_ID:
-            inst.meta.pop("stop_reason", None)
-            inst.meta.pop("last_fatal_auth_error", None)
-            inst.meta.pop("auth_error_hint", None)
+            for k in ("stop_reason", "last_fatal_auth_error", "auth_error_hint"):
+                inst.meta.pop(k, None)
             now_ts = time.time()
             if _task is not None:
                 inst.active_task = _task
                 if inst.active_task.started_at is None:
                     inst.active_task.started_at = now_ts
-            elif single_creator:
-                inst.active_task = CrawlTask(
-                    task_id=uuid.uuid4().hex[:12],
-                    plugin_id=plugin.id,
-                    is_single=True,
-                    mode=eff_mode,
-                    cli_token=str(single_creator),
-                    dedup_key=str(single_creator),
-                    display_label=str(single_creator),
-                    target_kind="creator",
-                    trigger="manual",
-                    enqueued_at=now_ts,
-                    started_at=now_ts,
-                    max_pages=max_pages,
-                )
             else:
+                is_single = bool(single_creator)
                 inst.active_task = CrawlTask(
                     task_id=uuid.uuid4().hex[:12],
                     plugin_id=plugin.id,
-                    is_single=False,
+                    is_single=is_single,
                     mode=eff_mode,
-                    cli_token=None,
-                    dedup_key=_FULL_CRAWL_DEDUP_KEY,
-                    display_label=f"{plugin.name} 全量爬取",
-                    target_kind="full",
-                    trigger="full",
+                    cli_token=str(single_creator) if is_single else None,
+                    dedup_key=str(single_creator) if is_single else _FULL_CRAWL_DEDUP_KEY,
+                    display_label=str(single_creator) if is_single else f"{plugin.name} 全量爬取",
+                    target_kind="creator" if is_single else "full",
+                    trigger="manual" if is_single else "full",
                     enqueued_at=now_ts,
                     started_at=now_ts,
                     max_pages=max_pages,
@@ -191,6 +204,47 @@ class _PluginLifecycleMixin:
         )
         if iid == DEFAULT_INSTANCE_ID:
             self.sync_instance_queue_status(plugin, inst)
+        # 系统保留槽位（如 __model__）不覆盖面向用户的插件运行状态，避免无任务时侧栏绿点常亮
+        if not iid.startswith("__"):
+            self._emit_ws("plugin_status", plugin.id, inst.status, instance_id=iid)
+            if iid != DEFAULT_INSTANCE_ID:
+                self._sync_multi_instance_status(plugin)
+
+    async def _spawn_plugin_process_locked(
+        self,
+        plugin: ManagedPlugin,
+        inst: PluginInstance,
+        *,
+        cmd: list[str],
+        child_env: dict[str, str],
+        eff_mode: str,
+        single_creator: str | None,
+        max_pages: int | None = None,
+        _task: CrawlTask | None = None,
+        init_state: bool = False,
+    ) -> None:
+        iid = inst.instance_id
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            cwd=plugin.plugin_dir,
+            env=child_env,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            limit=16 * 1024 * 1024,
+            creationflags=creationflags,
+        )
+        inst.process = proc
+        if init_state:
+            self._init_running_state_locked(
+                plugin,
+                inst,
+                eff_mode=eff_mode,
+                single_creator=single_creator,
+                max_pages=max_pages,
+                _task=_task,
+            )
         target_label = (
             inst.active_task.display_label
             if iid == DEFAULT_INSTANCE_ID and inst.active_task is not None and inst.active_task.is_single
@@ -204,21 +258,11 @@ class _PluginLifecycleMixin:
             f"已启动 {plugin.name} 子进程 (PID={proc.pid}, 模式={eff_mode}){slot_desc}{target_desc}",
             instance=inst,
         )
-        # 系统保留槽位（如 __model__）不覆盖面向用户的插件运行状态，避免无任务时侧栏绿点常亮
-        if iid.startswith("__"):
-            pass
-        elif iid != DEFAULT_INSTANCE_ID:
-            self._emit_ws("plugin_status", plugin.id, inst.status, instance_id=iid)
-            self._sync_multi_instance_status(plugin)
-        else:
-            self._emit_ws("plugin_status", plugin.id, inst.status, instance_id=iid)
-
         stderr_task = asyncio.create_task(self._read_stderr_loop(plugin, inst, proc))
         inst.stderr_task = stderr_task
         inst.reader_task = asyncio.create_task(
             self._read_stdout_loop(plugin, inst, proc, stderr_task=stderr_task)
         )
-        return inst.status
 
     def _sync_multi_instance_status(
         self,
@@ -460,18 +504,18 @@ class _PluginLifecycleMixin:
             proc = inst.process
             reader_task = inst.reader_task
             stderr_task = inst.stderr_task
+            cancelled_connect: asyncio.Task[Any] | None = None
+            stopped_status: dict[str, Any] | None = None
             if proc is None or proc.returncode is not None:
-                if inst.process is proc:
-                    inst.process = None
-                inst.status["state"] = "stopped"
-                inst.status["single_creator"] = None
-                inst.status["verification"] = None
-                if iid == DEFAULT_INSTANCE_ID:
-                    inst.meta.pop("stop_reason", None)
-                    inst.active_task = None
-                    self.sync_instance_queue_status(plugin, inst)
-                self._emit_ws("plugin_status", plugin.id, inst.status, instance_id=iid)
-                return inst.status
+                cancelled_connect, stopped_status = cancel_browser_connect_locked(self, plugin, inst, proc)
+
+        if proc is None or proc.returncode is not None:
+            if cancelled_connect is not None:
+                try:
+                    await asyncio.wait_for(asyncio.shield(cancelled_connect), timeout=2.0)
+                except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                    pass
+            return stopped_status if stopped_status is not None else inst.status
 
         # 阶段二：释放锁后再执行跨秒等待（避免阻塞队列 API 及与 reader_task 收尾抢锁死锁）
         slot_desc = f" [槽位={iid}]" if iid != DEFAULT_INSTANCE_ID else ""

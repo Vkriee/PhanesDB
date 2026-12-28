@@ -98,6 +98,12 @@ def _default_unfav_actions_for_source(srv: Any, source: str) -> list[str]:
     return ["like", "bookmark"]
 
 
+def _total_trash_count(srv: Any, *, source: str | None = None) -> int:
+    work_cnt = int(srv.db.count_trash_items(source=source))
+    folder_fn = getattr(srv.db, "count_trash_folders", None)
+    return work_cnt + (int(folder_fn(source=source)) if callable(folder_fn) else 0)
+
+
 async def execute_trash_purge(
     srv: Any,
     groups: list[dict[str, Any]],
@@ -108,6 +114,7 @@ async def execute_trash_purge(
 ) -> dict[str, Any]:
     """执行回收站条目彻底清除（含远端取消收藏单次合并执行、熔断保护与磁盘+DB 清理）。"""
     purged_work_ids: list[int] = []
+    purged_items: list[dict[str, Any]] = []
     removed_disk_files = 0
     failed: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
@@ -204,10 +211,11 @@ async def execute_trash_purge(
                 )
                 removed_disk_files += int(del_res.get("removed_disk_files") or 0)
                 purged_work_ids.append(wid)
+                purged_items.append({"id": wid, "source": source})
             except KeyError:
                 continue
 
-    trash_count = await asyncio.to_thread(srv.db.count_trash_items)
+    trash_count = await asyncio.to_thread(_total_trash_count, srv)
     if purged_work_ids:
         srv.broadcast_sync(
             {
@@ -216,6 +224,7 @@ async def execute_trash_purge(
                     "action": "purged",
                     "trash_count": trash_count,
                     "purged_work_ids": purged_work_ids,
+                    "purged_items": purged_items,
                 },
             }
         )
@@ -225,6 +234,7 @@ async def execute_trash_purge(
     return {
         "ok": len(failed) == 0,
         "purged_work_ids": purged_work_ids,
+        "purged_items": purged_items,
         "purged_count": len(purged_work_ids),
         "removed_disk_files": removed_disk_files,
         "failed": failed,
@@ -234,7 +244,9 @@ async def execute_trash_purge(
 
 
 async def run_expired_trash_cleanup(srv: Any, *, now_ts: int | None = None) -> dict[str, Any]:
-    """后台错峰清理已满 30 天到期的回收站条目。"""
+    """后台错峰清理已满 30 天到期的回收站条目与文件夹。"""
+    from .trash_folders import run_expired_trash_folder_cleanup
+
     ts = int(now_ts if now_ts is not None else time.time())
     groups = await asyncio.to_thread(
         srv.db.collect_purge_groups,
@@ -243,7 +255,7 @@ async def run_expired_trash_cleanup(srv: Any, *, now_ts: int | None = None) -> d
         now_ts=ts,
     )
     if not groups:
-        return {
+        work_res: dict[str, Any] = {
             "ok": True,
             "purged_work_ids": [],
             "purged_count": 0,
@@ -251,13 +263,24 @@ async def run_expired_trash_cleanup(srv: Any, *, now_ts: int | None = None) -> d
             "failed": [],
             "deferred": [],
         }
-    return await execute_trash_purge(
-        srv,
-        groups,
-        force_local=False,
-        defer_on_unfav_failure=True,
-        throttle_sec=0.35,
-    )
+    else:
+        work_res = await execute_trash_purge(
+            srv,
+            groups,
+            force_local=False,
+            defer_on_unfav_failure=True,
+            throttle_sec=0.35,
+        )
+    folder_res = await run_expired_trash_folder_cleanup(srv, now_ts=ts)
+    return {
+        **work_res,
+        "ok": bool(work_res.get("ok")) and bool(folder_res.get("ok")),
+        "removed_disk_files": int(work_res.get("removed_disk_files") or 0) + int(folder_res.get("removed_disk_files") or 0),
+        "purged_folders": folder_res.get("purged_folders") or [],
+        "purged_folder_count": int(folder_res.get("purged_count") or 0),
+        "failed": list(work_res.get("failed") or []) + list(folder_res.get("failed") or []),
+        "deferred": list(work_res.get("deferred") or []) + list(folder_res.get("deferred") or []),
+    }
 
 
 async def handle_trash_routes(ctx: RequestContext) -> bool:
@@ -265,6 +288,9 @@ async def handle_trash_routes(ctx: RequestContext) -> bool:
     path = ctx.path
     if not path.startswith("/api/trash"):
         return False
+    if path.startswith("/api/trash/folders"):
+        from .trash_folders import handle_trash_folder_routes
+        return await handle_trash_folder_routes(ctx)
 
     srv = ctx.server
     method = ctx.method
@@ -274,23 +300,48 @@ async def handle_trash_routes(ctx: RequestContext) -> bool:
         action_type = ctx.q_str("action_type", "").strip().lower()
         if action_type in ("", "all"):
             action_type_arg = None
+            include_works = True
+            include_folders = True
+        elif action_type == "folder":
+            action_type_arg = None
+            include_works = False
+            include_folders = True
         elif action_type in VALID_TRASH_ACTIONS:
             action_type_arg = action_type
+            include_works = True
+            include_folders = False
         else:
             await ctx.send_json({"ok": False, "error": f"不支持的筛选类型: {action_type}"}, status=400)
             return True
 
         offset = max(0, ctx.q_int("offset", 0))
         limit = min(3000, max(1, ctx.q_int("limit", 300)))
-        data = await asyncio.to_thread(
-            srv.db.list_trash_items,
-            source=source,
-            action_type=action_type_arg,
-            offset=offset,
-            limit=limit,
+        if include_works:
+            data = await asyncio.to_thread(
+                srv.db.list_trash_items,
+                source=source,
+                action_type=action_type_arg,
+                offset=offset,
+                limit=limit,
+            )
+        else:
+            data = {"total": 0, "offset": offset, "limit": limit, "items": []}
+        folders = (
+            await asyncio.to_thread(srv.db.list_trash_folders, source=source)
+            if include_folders
+            else []
         )
-        total_all = await asyncio.to_thread(srv.db.count_trash_items)
-        await ctx.send_json({**data, "trash_count": total_all})
+        folder_count = await asyncio.to_thread(srv.db.count_trash_folders, source=source)
+        work_total_all = await asyncio.to_thread(srv.db.count_trash_items)
+        folder_total_all = await asyncio.to_thread(srv.db.count_trash_folders)
+        await ctx.send_json(
+            {
+                **data,
+                "folders": folders,
+                "folder_count": folder_count,
+                "trash_count": work_total_all + folder_total_all,
+            }
+        )
         return True
 
     if path == "/api/trash" and method == "POST":
@@ -380,7 +431,7 @@ async def handle_trash_routes(ctx: RequestContext) -> bool:
                 )
             not_found_ids.extend(res.get("not_found_ids") or [])
 
-        trash_count = await asyncio.to_thread(srv.db.count_trash_items)
+        trash_count = await asyncio.to_thread(_total_trash_count, srv)
         if trashed_work_ids:
             srv.broadcast_sync(
                 {
@@ -437,7 +488,7 @@ async def handle_trash_routes(ctx: RequestContext) -> bool:
                 restored_items.append({"id": wid, "source": src})
             unblacklisted.extend(res.get("unblacklisted_work_ids") or [])
 
-        trash_count = await asyncio.to_thread(srv.db.count_trash_items)
+        trash_count = await asyncio.to_thread(_total_trash_count, srv)
         if restored_work_ids:
             srv.broadcast_sync(
                 {
@@ -487,6 +538,8 @@ async def handle_trash_routes(ctx: RequestContext) -> bool:
         return True
 
     if path == "/api/trash/empty" and method == "POST":
+        from .trash_folders import execute_trash_folder_purge
+
         payload = ctx.json_body()
         force_local = bool(payload.get("force_local", False))
         source = str(payload.get("source") or ctx.q_str("source", "")).strip().lower() or None
@@ -502,7 +555,29 @@ async def handle_trash_routes(ctx: RequestContext) -> bool:
             force_local=force_local,
             defer_on_unfav_failure=False,
         )
-        await ctx.send_json(res)
+        folder_cands = await asyncio.to_thread(
+            srv.db.collect_folder_purge_candidates,
+            None,
+            source=source,
+            only_expired=False,
+        )
+        folder_res = await execute_trash_folder_purge(
+            srv,
+            folder_cands,
+            force_local=force_local,
+            defer_on_unfav_failure=False,
+        )
+        await ctx.send_json(
+            {
+                **res,
+                "ok": bool(res.get("ok")) and bool(folder_res.get("ok")),
+                "removed_disk_files": int(res.get("removed_disk_files") or 0) + int(folder_res.get("removed_disk_files") or 0),
+                "purged_folders": folder_res.get("purged_folders") or [],
+                "purged_folder_count": int(folder_res.get("purged_count") or 0),
+                "failed": list(res.get("failed") or []) + list(folder_res.get("failed") or []),
+                "trash_count": int(folder_res.get("trash_count") or 0),
+            }
+        )
         return True
 
     return False

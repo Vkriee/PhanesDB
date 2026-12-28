@@ -47,10 +47,17 @@ EXEMPT_EXACT_RELPATHS: frozenset[str] = frozenset(
     }
 )
 
+ROLE_MAX_CHARS: int = 120
+
 _PY_ROLE_COMMENT_RE = re.compile(r"^\s*#\s*@role\s*:\s*(.+?)\s*$", re.IGNORECASE)
 _SLASH_ROLE_COMMENT_RE = re.compile(r"^\s*//\s*@role\s*:\s*(.+?)\s*$", re.IGNORECASE)
-_HTML_ROLE_COMMENT_RE = re.compile(r"<!--\s*@role\s*:\s*(.+?)\s*-->", re.IGNORECASE)
-_CSS_ROLE_COMMENT_RE = re.compile(r"/\*\s*@role\s*:\s*(.+?)\s*\*/", re.IGNORECASE)
+_HTML_ROLE_COMMENT_RE = re.compile(r"<!--\s*@role\s*:\s*(.+?)\s*-->", re.IGNORECASE | re.DOTALL)
+_CSS_ROLE_COMMENT_RE = re.compile(r"/\*\s*@role\s*:\s*(.+?)\s*\*/", re.IGNORECASE | re.DOTALL)
+_SECTION_BREAK_RE = re.compile(
+    r"^(?:[-*•]\s|\d+[.)]\s|#{1,6}\s|={3,}|-{3,}|(?:用法|目标|说明|注意|参数|示例)\s*[:：])"
+)
+_NEWLINE_RE = re.compile(r"[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+")
+_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
 _VUE_SCRIPT_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.IGNORECASE | re.DOTALL)
 _TRAILING_PATH_PAREN_RE = re.compile(
     r"\s*[（(]`?(?:[^\s()（）`]+\.(?:py|pyw|ts|tsx|js|jsx|vue|cs|css)|[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*)`?[）)]\s*$"
@@ -71,19 +78,28 @@ def _is_exempt_from_line_threshold(relpath: str, ext: str) -> bool:
     return False
 
 
-def _normalize_role(raw: str, max_chars: int = 30) -> str:
-    """将提取到的职责摘要清洗为单行、Markdown 安全且 ≤ max_chars 字符的紧凑文本。"""
+def _normalize_role(raw: str, max_chars: int = ROLE_MAX_CHARS) -> str:
+    """将提取到的职责摘要清洗为单行（去除全部换行符）、Markdown 安全且 ≤ max_chars 字符的文本。"""
     if not raw:
         return ""
-    first_line = ""
+    para_lines: list[str] = []
     for line in raw.splitlines():
         stripped = line.strip()
-        if stripped:
-            first_line = stripped
+        if not stripped:
+            if para_lines:
+                break
+            continue
+        if para_lines and _SECTION_BREAK_RE.match(stripped):
             break
-    if not first_line:
+        para_lines.append(stripped)
+    if not para_lines:
         return ""
-    cleaned = re.sub(r"\s+", " ", first_line).strip()
+    joined = para_lines[0]
+    for nxt in para_lines[1:]:
+        sep = "" if (_CJK_CHAR_RE.search(joined[-1]) and _CJK_CHAR_RE.search(nxt[0])) else " "
+        joined = f"{joined}{sep}{nxt}"
+    cleaned = _NEWLINE_RE.sub(" ", joined)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
     cleaned = cleaned.rstrip("。.,，:：;；")
     cleaned = _TRAILING_PATH_PAREN_RE.sub("", cleaned).strip()
     cleaned = cleaned.rstrip("。.,，:：;；")
@@ -150,7 +166,7 @@ def extract_file_role(file_path: Path, text: str, legacy_roles: dict[str, str], 
     if not raw:
         raw = legacy_roles.get(relpath, "")
 
-    normalized = _normalize_role(raw, max_chars=30)
+    normalized = _normalize_role(raw, max_chars=ROLE_MAX_CHARS)
     return normalized if normalized else "-"
 
 

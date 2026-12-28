@@ -447,12 +447,12 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
         _mark_wd_done(self.db_gallery, work_id=gw1, media_ids=[g_mids[0]], model_name=active_model)
 
         stats = compute_library_stats_sync(self.hub, {"active_wd_model": active_model})
-        # 非图集目标 4 张 (w1:2 + w2:2, 视频与回收站排除) + 图集抽样 6 张 = 10 张
+        # 非图集目标 5 张 (w1: 2图+1视频 + w2: 2图, 回收站排除) + 图集抽样 6 张 = 11 张
         # 已打标：w1_mids[0] + g_mids[0] = 2 张（old-wd-model 不计入）
-        self.assertEqual(stats["total_images"], 10)
+        self.assertEqual(stats["total_images"], 11)
         self.assertEqual(stats["tagged_images"], 2)
-        self.assertEqual(stats["pending_images"], 8)
-        self.assertEqual(stats["percent"], 20.0)
+        self.assertEqual(stats["pending_images"], 9)
+        self.assertEqual(stats["percent"], round(2 * 100.0 / 11, 2))
         self.assertEqual(stats["active_wd_model"], active_model)
 
         ws_events: list[dict[str, Any]] = []
@@ -488,7 +488,7 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
                 mids = [
                     int(r[0])
                     for r in conn.execute(
-                        "SELECT id FROM media_files WHERE work_id = ? AND media_type != 'video'",
+                        "SELECT id FROM media_files WHERE work_id = ?",
                         (wid,),
                     ).fetchall()
                 ]
@@ -561,8 +561,8 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
 
         # 全库最终统计 100%
         final_status = await mgr.get_status_async()
-        self.assertEqual(final_status["stats"]["total_images"], 10)
-        self.assertEqual(final_status["stats"]["tagged_images"], 10)
+        self.assertEqual(final_status["stats"]["total_images"], 11)
+        self.assertEqual(final_status["stats"]["tagged_images"], 11)
         self.assertEqual(final_status["stats"]["pending_images"], 0)
         self.assertEqual(final_status["stats"]["percent"], 100.0)
         await mgr.shutdown()
@@ -699,7 +699,7 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
         )
 
         cfg: dict[str, Any] = {"ai_tagging": {"active_wd_model": active_model, "pacing_mode": "balanced"}}
-        seen_pacing: list[str | None] = []
+        seen_pacing: list[tuple[str | None, bool | None]] = []
         lib_changed_calls = 0
 
         def _on_lib_changed() -> None:
@@ -713,7 +713,8 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
             **kwargs: Any,
         ) -> PipelineResult:
             _ = kwargs
-            seen_pacing.append((ai_settings or {}).get("pacing_mode"))
+            s = ai_settings or {}
+            seen_pacing.append((s.get("pacing_mode"), s.get("allow_live_pacing_switch")))
             # 第一个 chunk 执行期间，尚未到终态，不应提前触发全库快照刷新
             self.assertEqual(lib_changed_calls, 0)
             # 在第一个 chunk 完成后动态切换 pacing_mode，第二个 chunk 应立即感知
@@ -740,9 +741,52 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
         mgr.start_library_job()
         assert mgr._task is not None
         await mgr._task
-        self.assertEqual(seen_pacing, ["balanced", "max"])
+        self.assertEqual(seen_pacing, [("balanced", True), ("max", True)])
         self.assertEqual(lib_changed_calls, 1)
         await mgr.shutdown()
+
+    async def test_auto_tagger_forces_balanced_even_when_global_pacing_max(self) -> None:
+        cid = _insert_creator(self.db_feed, "src_feed", "at_pacing_u")
+        _write_disk_file(self.root_feed, "atp/1.jpg")
+        wid, _ = _insert_work_with_media(
+            self.db_feed,
+            source="src_feed",
+            creator_id=cid,
+            work_id="at_pacing_w1",
+            media_specs=[("atp/1.jpg", "image")],
+        )
+        seen_ai_settings: list[dict[str, Any]] = []
+
+        async def _fake_runner(
+            *,
+            options: TaggingJobOptions,
+            ai_settings: dict[str, Any] | None = None,
+            **kwargs: Any,
+        ) -> PipelineResult:
+            _ = kwargs
+            seen_ai_settings.append(dict(ai_settings or {}))
+            wids = list(options.work_ids or [])
+            return PipelineResult(source=options.source, updated_work_ids=wids)
+
+        tagger = AutoIngestTagger(
+            hub=self.hub,
+            worker_client=SimpleNamespace(),
+            settings_getter=lambda: {"ai_tagging": {"auto_tag_on_ingest": True, "pacing_mode": "max"}},
+            pipeline_runner=_fake_runner,
+            debounce_sec=0.01,
+            retry_delay_sec=0.02,
+        )
+        try:
+            tagger.notify_work_event("src_feed", work_ids=[wid])
+            await asyncio.sleep(0.08)
+            await tagger._flush_once()
+        finally:
+            await tagger.shutdown()
+
+        self.assertTrue(seen_ai_settings)
+        for cfg_seen in seen_ai_settings:
+            self.assertEqual(cfg_seen.get("pacing_mode"), "balanced")
+            self.assertIs(cfg_seen.get("allow_live_pacing_switch"), False)
 
     async def test_models_switch_syncs_pacing_mode_to_worker(self) -> None:
         synced_calls: list[str | None] = []

@@ -3,7 +3,13 @@ from collections import OrderedDict
 import json, os, sqlite3, threading, time
 from typing import Any
 from ..tag_dict import default_tag_dict
+from .ai_tag_failures import ensure_media_ai_error_schema
 from .capabilities import DEFAULT_SOURCE_CAPABILITIES, SourceCapabilities, load_manifest_capabilities
+from .creator_stats import (
+    backfill_creators_latest_timestamps,
+    ensure_creator_latest_ts_columns,
+    refresh_creator_stats,
+)
 from .helpers import CURRENT_SCHEMA_VERSION, build_short_fts_grams
 from .rating_filter import resolve_effective_allowed_ratings
 from .schema_sql import SCHEMA_SQL
@@ -192,7 +198,19 @@ class _MediaDatabaseBase:
                         "UPDATE media_ai_state SET wd_precision = 'fp32' "
                         "WHERE wd_done = 1 AND (wd_precision IS NULL OR wd_precision = '')"
                     )
+                ensure_media_ai_error_schema(conn, create_index=False)
+            added_latest_ts = False
+            has_creators = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='creators'"
+            ).fetchone()
+            if has_creators is not None:
+                pre_c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(creators)").fetchall()}
+                if "trashed_at" not in pre_c_cols:
+                    conn.execute("ALTER TABLE creators ADD COLUMN trashed_at INTEGER NOT NULL DEFAULT 0")
+                added_latest_ts = ensure_creator_latest_ts_columns(conn)
             conn.executescript(SCHEMA_SQL)
+            if cur_ver < 16 or added_latest_ts:
+                backfill_creators_latest_timestamps(conn)
             # 幂等兼容旧库字段迁移
             c_cols = {r["name"] for r in conn.execute("PRAGMA table_info(creators)").fetchall()}
             for col_name, col_ddl in (
@@ -341,6 +359,8 @@ class _MediaDatabaseBase:
                     face_model TEXT NOT NULL DEFAULT '',
                     rating_level TEXT NOT NULL DEFAULT '',
                     rating_scores_json TEXT NOT NULL DEFAULT '{}',
+                    wd_error TEXT NOT NULL DEFAULT '',
+                    wd_error_at INTEGER NOT NULL DEFAULT 0,
                     updated_at INTEGER NOT NULL DEFAULT 0
                 )
                 """
@@ -353,10 +373,8 @@ class _MediaDatabaseBase:
                     if legacy_col in mas_cols:
                         conn.execute(f"ALTER TABLE media_ai_state DROP COLUMN {legacy_col}")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_media_ai_state_models ON media_ai_state(wd_model, face_model)")
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_model_precision "
-                "ON media_ai_state(wd_model, wd_precision)"
-            )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_model_precision ON media_ai_state(wd_model, wd_precision)")
+            ensure_media_ai_error_schema(conn, create_index=True)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS ai_work_tags (
@@ -647,39 +665,7 @@ class _MediaDatabaseBase:
         )
 
     def _refresh_creator_stats(self, conn: sqlite3.Connection, creator_id: int) -> None:
-        stats = conn.execute(
-            """
-            SELECT
-                COUNT(DISTINCT w.id) AS work_cnt,
-                COUNT(mf.id) AS media_cnt,
-                SUM(CASE WHEN mf.media_type != 'video' THEN 1 ELSE 0 END) AS photo_cnt,
-                SUM(CASE WHEN mf.media_type = 'video' THEN 1 ELSE 0 END) AS video_cnt,
-                COALESCE(SUM(mf.file_size), 0) AS total_bytes
-            FROM works w
-            LEFT JOIN media_files mf ON mf.work_id = w.id
-            WHERE w.creator_id = ? AND w.trashed_at = 0
-            """,
-            (creator_id,),
-        ).fetchone()
-        conn.execute(
-            """
-            UPDATE creators
-            SET work_count = ?,
-                media_count = ?,
-                photo_count = ?,
-                video_count = ?,
-                total_bytes = ?
-            WHERE id = ?
-            """,
-            (
-                int(stats["work_cnt"] or 0),
-                int(stats["media_cnt"] or 0),
-                int(stats["photo_cnt"] or 0),
-                int(stats["video_cnt"] or 0),
-                int(stats["total_bytes"] or 0),
-                creator_id,
-            ),
-        )
+        refresh_creator_stats(conn, creator_id)
 
     # =========================================================================
     # 存量本地库两阶段极速扫描导入：

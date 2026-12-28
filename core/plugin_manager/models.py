@@ -57,6 +57,7 @@ class PluginInstance:
     def __init__(self, instance_id: str, default_mode: str = "update"):
         self.instance_id: str = instance_id
         self.process: asyncio.subprocess.Process | None = None
+        self.connect_task: asyncio.Task | None = None
         self.reader_task: asyncio.Task | None = None
         self.stderr_task: asyncio.Task | None = None
         self.logs: deque[dict[str, Any]] = deque(maxlen=1000)
@@ -66,7 +67,9 @@ class PluginInstance:
         self.task_queue: list[Any] = []
 
     def is_running(self) -> bool:
-        return self.process is not None and self.process.returncode is None
+        proc_alive = self.process is not None and self.process.returncode is None
+        connect_alive = self.connect_task is not None and not self.connect_task.done()
+        return proc_alive or connect_alive
 
     def serialize_summary(self) -> dict[str, Any]:
         return {

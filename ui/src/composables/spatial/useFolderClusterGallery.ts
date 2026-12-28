@@ -1,20 +1,33 @@
 // @role: 沉浸空间聚簇图库分页加载、站点筛选、滚动记忆与视口切片控制器
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { api } from '../../api'
+import * as apiMod from '../../api'
+import type { GalleryResponse } from '../../api'
+import { subscribeLibraryDelta, type LibraryDeltaPayload } from '../libraryDeltaBus.ts'
 import type { CreatorItem, PluginItem } from '../../types'
 import { getAllSourceMeta, getSourceMeta, getSourceSortOrder } from '../../utils/pluginRegistry'
 import {
-  DEFAULT_CLUSTER_MAX_PREVIEWS,
-  DEFAULT_FOLDER_CLUSTER_ZOOM,
-  layoutFolderClusters,
-  queryVisibleClusters,
-  type ClusterPreviewInput,
-  type FolderClusterInput,
-  type FolderClusterLayoutResult,
-  type PlacedFolderCluster,
+  DEFAULT_CLUSTER_MAX_PREVIEWS, DEFAULT_FOLDER_CLUSTER_ZOOM, layoutFolderClusters, queryVisibleClusters,
+  type FolderClusterInput, type FolderClusterLayoutResult, type PlacedFolderCluster,
 } from './folderClusterLayoutCore'
+import {
+  areCreatorListsEquivalent,
+  creatorToClusterInput,
+  makeCreatorKey,
+  mergeHeadClusterCreators,
+  mergeTargetedClusterCreators,
+  normalizeClusterGallerySortBy,
+  splitDeltaCreatorIds,
+  type ClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch,
+} from './folderClusterGalleryHelpers.ts'
 
-export type ClusterGallerySortBy = 'works_desc' | 'updated_desc' | 'name_asc'
+export {
+  mergeHeadClusterCreators,
+  mergeTargetedClusterCreators,
+  splitDeltaCreatorIds,
+  type ClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch,
+}
 
 export interface ClusterSiteTab {
   source: string
@@ -30,6 +43,9 @@ export interface UseFolderClusterGalleryOptions {
   viewportHeight: Ref<number>
   zoom?: Ref<number>
   paused?: Ref<boolean>
+  initialSource?: Ref<string>
+  initialSortBy?: Ref<string>
+  onPersistPrefs?: (patch: SpatialGalleryPrefsPatch) => void
 }
 
 interface ClusterGallerySessionSnapshot {
@@ -45,114 +61,81 @@ const CLUSTER_PAGE_SIZE = 48
 const CLUSTER_REFRESH_MAX_PAGE = 200
 const CLUSTER_PREVIEW_LIMIT = DEFAULT_CLUSTER_MAX_PREVIEWS
 const CLUSTER_OVERSCAN_PX = 480
+const DELTA_DEBOUNCE_MS = 220
+const NEW_CREATOR_REFRESH_THROTTLE_MS = 1500
+export const MAX_RESTORE_AUTO_PAGES = 12
 
 let sessionSnapshot: ClusterGallerySessionSnapshot | null = null
+let sessionResetEpoch = 0
+let thumbBustSeq = 0
+let globalThumbCacheBustVersion = 0
+const activeResetListeners = new Set<(epoch: number, bustVersion: number) => void>()
+
+export function getFolderClusterThumbCacheBustVersion(): number {
+  return globalThumbCacheBustVersion
+}
 
 export function resetFolderClusterGallerySession(): void {
+  sessionResetEpoch += 1
+  thumbBustSeq += 1
+  globalThumbCacheBustVersion = thumbBustSeq
   sessionSnapshot = null
-}
-
-function makeCreatorKey(creator: Pick<CreatorItem, 'source' | 'id'>): string {
-  return `${String(creator.source || '').trim().toLowerCase()}:${creator.id}`
-}
-
-function areCreatorListsEquivalent(prev: CreatorItem[], next: CreatorItem[]): boolean {
-  if (prev.length !== next.length) return false
-  for (let i = 0; i < prev.length; i++) {
-    const a = prev[i]
-    const b = next[i]
-    if (
-      a.id !== b.id ||
-      a.source !== b.source ||
-      a.handle !== b.handle ||
-      a.display_name !== b.display_name ||
-      a.work_count !== b.work_count ||
-      a.media_count !== b.media_count ||
-      a.photo_count !== b.photo_count ||
-      a.video_count !== b.video_count ||
-      a.total_bytes !== b.total_bytes ||
-      a.updated_at !== b.updated_at ||
-      (a.latest_published_at || 0) !== (b.latest_published_at || 0) ||
-      (a.latest_updated_at || 0) !== (b.latest_updated_at || 0) ||
-      a.avatar_url !== b.avatar_url ||
-      a.avatar_rel_path !== b.avatar_rel_path
-    ) {
-      return false
-    }
-    const pa = Array.isArray(a.preview_works) ? a.preview_works : []
-    const pb = Array.isArray(b.preview_works) ? b.preview_works : []
-    if (pa.length !== pb.length) return false
-    for (let j = 0; j < pa.length; j++) {
-      const wa = pa[j]
-      const wb = pb[j]
-      if (
-        wa.id !== wb.id ||
-        wa.source !== wb.source ||
-        wa.work_id !== wb.work_id ||
-        wa.title !== wb.title ||
-        wa.cover_rel_path !== wb.cover_rel_path ||
-        wa.cover_type !== wb.cover_type ||
-        wa.cover_width !== wb.cover_width ||
-        wa.cover_height !== wb.cover_height ||
-        wa.cover_duration_ms !== wb.cover_duration_ms ||
-        wa.media_count !== wb.media_count ||
-        Boolean(wa.has_video) !== Boolean(wb.has_video) ||
-        Boolean(wa.is_favorite) !== Boolean(wb.is_favorite) ||
-        (wa.rating_level || '') !== (wb.rating_level || '') ||
-        (wa.series_id ?? 0) !== (wb.series_id ?? 0) ||
-        (wa.series_title || '') !== (wb.series_title || '')
-      ) {
-        return false
-      }
+  for (const listener of Array.from(activeResetListeners)) {
+    try {
+      listener(sessionResetEpoch, globalThumbCacheBustVersion)
+    } catch {
+      // 单个实例清理异常不得阻断会话重置
     }
   }
-  return true
 }
 
-function creatorToClusterInput(creator: CreatorItem): FolderClusterInput {
-  const source = String(creator.source || '').trim().toLowerCase()
-  const rawPreviews = Array.isArray(creator.preview_works) ? creator.preview_works : []
-  const previews: ClusterPreviewInput[] = rawPreviews.slice(0, CLUSTER_PREVIEW_LIMIT).map((w) => ({
-    id: w.id,
-    source: String(w.source || source).trim().toLowerCase(),
-    width: w.cover_width,
-    height: w.cover_height,
-    isVideo: w.cover_type === 'video' || Boolean(w.has_video),
-    mediaCount: w.media_count,
-    workId: w.work_id,
-  }))
-  return {
-    key: makeCreatorKey(creator),
-    creatorId: creator.id,
-    source,
-    displayName: creator.display_name || creator.handle || '',
-    handle: creator.handle || '',
-    workCount: creator.work_count || 0,
-    updatedAt: creator.latest_published_at || creator.latest_updated_at || creator.updated_at || 0,
-    previews,
-  }
+function isMatchingSnapshot(
+  snap: ClusterGallerySessionSnapshot | null,
+  source: string,
+  sortBy: ClusterGallerySortBy,
+): snap is ClusterGallerySessionSnapshot {
+  return snap !== null && snap.source === source && snap.sortBy === sortBy
 }
 
 export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions) {
-  const selectedSource = ref<string>(sessionSnapshot?.source ?? '')
-  const sortBy = ref<ClusterGallerySortBy>(sessionSnapshot?.sortBy ?? 'works_desc')
-  const items = ref<CreatorItem[]>(
-    sessionSnapshot && sessionSnapshot.refreshTick === options.refreshTick.value
-      ? [...sessionSnapshot.items]
-      : [],
+  const initialPersistedSource = String(options.initialSource?.value || '').trim().toLowerCase()
+  const initialPersistedSort = normalizeClusterGallerySortBy(options.initialSortBy?.value)
+  const selectedSource = ref<string>(sessionSnapshot?.source ?? initialPersistedSource)
+  const sortBy = ref<ClusterGallerySortBy>(
+    sessionSnapshot ? normalizeClusterGallerySortBy(sessionSnapshot.sortBy) : initialPersistedSort,
   )
-  const total = ref<number>(
-    sessionSnapshot && sessionSnapshot.refreshTick === options.refreshTick.value
-      ? sessionSnapshot.total
-      : 0,
-  )
+  const initialSnap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value)
+    ? sessionSnapshot
+    : null
+  const items = ref<CreatorItem[]>(initialSnap ? [...initialSnap.items] : [])
+  const total = ref<number>(initialSnap ? initialSnap.total : 0)
   const loading = ref(false)
   const loadingMore = ref(false)
   const errorMessage = ref('')
-  const scrollTop = ref<number>(sessionSnapshot?.scrollTop ?? 0)
+  const scrollTop = ref<number>(initialSnap?.scrollTop ?? 0)
+  const restoreTargetScrollTop = ref<number | null>(
+    initialSnap && initialSnap.scrollTop > 0 ? initialSnap.scrollTop : null,
+  )
+  const isRestoringScroll = computed(
+    () => restoreTargetScrollTop.value !== null && restoreTargetScrollTop.value > 0,
+  )
 
   let activeAbort: AbortController | null = null
+  let deltaAbort: AbortController | null = null
+  let deltaTimer: ReturnType<typeof setTimeout> | null = null
   let requestGen = 0
+  let restoreAutoPagesUsed = 0
+  let instanceEpoch = sessionResetEpoch
+  let lastNewCreatorRefreshAt = 0
+  let lastDeltaHandledAt = 0
+  const pendingDeltaBySource = new Map<string, Set<number>>()
+  const pendingFileSavedSources = new Set<string>()
+  const thumbBustVersion = ref<number>(globalThumbCacheBustVersion)
+  const clusterThumbVersions = ref<Record<string, number>>({})
+
+  function getClusterThumbVersion(clusterKey: string): number {
+    return clusterThumbVersions.value[clusterKey] ?? thumbBustVersion.value
+  }
 
   const siteTabs = computed<ClusterSiteTab[]>(() => {
     const tree = options.creatorsTree.value || {}
@@ -216,7 +199,7 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
   const hasMore = computed(() => items.value.length < total.value)
 
   const clusterInputs = computed<FolderClusterInput[]>(() =>
-    items.value.map(creatorToClusterInput),
+    items.value.map((creator) => creatorToClusterInput(creator, CLUSTER_PREVIEW_LIMIT)),
   )
 
   const layout = computed<FolderClusterLayoutResult>(() =>
@@ -237,6 +220,7 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
   )
 
   function syncSessionSnapshot(): void {
+    if (instanceEpoch !== sessionResetEpoch) return
     sessionSnapshot = {
       source: selectedSource.value,
       sortBy: sortBy.value,
@@ -247,26 +231,127 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     }
   }
 
+  function clearPendingDeltas(): void {
+    if (deltaTimer !== null) { clearTimeout(deltaTimer); deltaTimer = null }
+    pendingDeltaBySource.clear()
+    pendingFileSavedSources.clear()
+    if (deltaAbort) { deltaAbort.abort(); deltaAbort = null }
+  }
+
   function abortPending(): void {
-    if (activeAbort) {
-      activeAbort.abort()
-      activeAbort = null
+    if (activeAbort) { activeAbort.abort(); activeAbort = null }
+  }
+
+  function handleSessionReset(_epoch: number, bustVersion: number): void {
+    // 故意不更新 instanceEpoch：若本实例随后卸载，syncSessionSnapshot 会拒绝回写旧快照
+    clearPendingDeltas()
+    abortPending()
+    requestGen += 1
+    loading.value = false
+    loadingMore.value = false
+    errorMessage.value = ''
+    items.value = []
+    total.value = 0
+    scrollTop.value = 0
+    restoreTargetScrollTop.value = null
+    restoreAutoPagesUsed = 0
+    lastDeltaHandledAt = 0
+    lastNewCreatorRefreshAt = 0
+    thumbBustVersion.value = bustVersion
+    clusterThumbVersions.value = {}
+  }
+
+  async function flushPendingDeltas(): Promise<void> {
+    deltaTimer = null
+    if (instanceEpoch !== sessionResetEpoch || pendingDeltaBySource.size === 0) {
+      pendingDeltaBySource.clear(); pendingFileSavedSources.clear()
+      return
+    }
+    const batch = Array.from(pendingDeltaBySource.entries())
+    const fileSaved = new Set(pendingFileSavedSources)
+    pendingDeltaBySource.clear()
+    pendingFileSavedSources.clear()
+    if (deltaAbort) deltaAbort.abort()
+    const ctrl = new AbortController()
+    deltaAbort = ctrl
+    const reqEpoch = sessionResetEpoch
+    const reqSource = selectedSource.value
+    const reqSort = sortBy.value
+    try {
+      let needHeadRefresh = false
+      for (const [src, idSet] of batch) {
+        if (reqSource && reqSource !== src) continue
+        const { knownBatches, unknownIds } = splitDeltaCreatorIds(items.value, src, idSet)
+        const forceBump = fileSaved.has(src)
+        for (const chunk of knownBatches) {
+          if (typeof apiMod.apiGet !== 'function') break
+          const q = new URLSearchParams({ source: src, creator_ids: chunk.join(','), preview_limit: String(CLUSTER_PREVIEW_LIMIT) })
+          const res = await apiMod.apiGet<GalleryResponse>(`/api/gallery?${q.toString()}`, ctrl.signal)
+          if (ctrl.signal.aborted || reqEpoch !== sessionResetEpoch || selectedSource.value !== reqSource) return
+          const merged = mergeTargetedClusterCreators(items.value, src, Array.isArray(res.items) ? res.items : [], forceBump)
+          if (merged.changed) items.value = merged.items
+          if (merged.updatedKeys.length > 0) {
+            const nextVer = { ...clusterThumbVersions.value }
+            for (const key of merged.updatedKeys) nextVer[key] = ++thumbBustSeq
+            clusterThumbVersions.value = nextVer
+            lastDeltaHandledAt = Date.now()
+            syncSessionSnapshot()
+          }
+        }
+        if (unknownIds.length > 0 && (reqSort === 'crawled_desc' || reqSort === 'published_desc' || items.value.length < CLUSTER_PAGE_SIZE)) {
+          needHeadRefresh = true
+        }
+      }
+      if (needHeadRefresh && Date.now() - lastNewCreatorRefreshAt >= NEW_CREATOR_REFRESH_THROTTLE_MS) {
+        lastNewCreatorRefreshAt = Date.now()
+        const headRes = await apiMod.api.gallery({ offset: 0, limit: CLUSTER_PAGE_SIZE, sort_by: reqSort, source: reqSource || undefined, preview_limit: CLUSTER_PREVIEW_LIMIT }, ctrl.signal)
+        if (ctrl.signal.aborted || reqEpoch !== sessionResetEpoch || selectedSource.value !== reqSource || sortBy.value !== reqSort) return
+        const headMerged = mergeHeadClusterCreators(items.value, Array.isArray(headRes.items) ? headRes.items : [])
+        if (headMerged.changed) items.value = headMerged.items
+        total.value = Math.max(items.value.length, Number(headRes.total || 0))
+        lastDeltaHandledAt = Date.now()
+        syncSessionSnapshot()
+      }
+    } catch (err: unknown) {
+      if ((err as { name?: string } | null)?.name === 'AbortError') return
+    } finally {
+      if (deltaAbort === ctrl) deltaAbort = null
     }
   }
 
-  async function fetchPage(reset: boolean, silent = false): Promise<void> {
-    if (options.paused?.value && !reset && items.value.length > 0) return
-    if (!reset && (loading.value || loadingMore.value || !hasMore.value)) return
+  function onLibraryDelta(payload: LibraryDeltaPayload): void {
+    if (instanceEpoch !== sessionResetEpoch) return
+    const src = String(payload.source || '').trim().toLowerCase()
+    if (!src || (selectedSource.value && selectedSource.value !== src)) return
+    if (!Array.isArray(payload.creator_ids) || payload.creator_ids.length === 0) return
+    let bucket = pendingDeltaBySource.get(src)
+    if (!bucket) { bucket = new Set<number>(); pendingDeltaBySource.set(src, bucket) }
+    for (const rawId of payload.creator_ids) {
+      const id = Number(rawId)
+      if (Number.isFinite(id) && id > 0) bucket.add(id)
+    }
+    if (Array.isArray(payload.file_saved_work_ids) && payload.file_saved_work_ids.length > 0) {
+      pendingFileSavedSources.add(src)
+    }
+    if (deltaTimer === null && bucket.size > 0) {
+      deltaTimer = setTimeout(() => { void flushPendingDeltas() }, DELTA_DEBOUNCE_MS)
+    }
+  }
 
+  async function fetchPage(reset: boolean, silent = false, preserveCount = 0, allowSourceFallback = true): Promise<void> {
+    if (options.paused?.value && !reset && items.value.length > 0) return
+    if (!reset && (instanceEpoch !== sessionResetEpoch || loading.value || loadingMore.value || !hasMore.value)) return
+
+    const reqEpoch = sessionResetEpoch
+    if (reset) instanceEpoch = reqEpoch
     const isSilent = reset && silent && !loading.value
+    const targetCount = reset ? Math.max(CLUSTER_PAGE_SIZE, preserveCount || 0, items.value.length) : 0
+    let retryingFallback = false
     if (reset) {
       abortPending()
       requestGen += 1
       loadingMore.value = false
-      if (!isSilent) {
-        loading.value = true
-        errorMessage.value = ''
-      }
+      if (!isSilent) { loading.value = true; errorMessage.value = '' }
     } else {
       loadingMore.value = true
       errorMessage.value = ''
@@ -278,49 +363,27 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     const offset = reset ? 0 : items.value.length
 
     try {
-      if (isSilent) {
-        const targetCount = Math.max(CLUSTER_PAGE_SIZE, items.value.length)
+      if (reset && (isSilent || targetCount > CLUSTER_PAGE_SIZE)) {
         const collected: CreatorItem[] = []
         const seen = new Set<string>()
         let rawOffset = 0
         let totalCount = 0
         while (true) {
-          const pageLimit = Math.min(
-            CLUSTER_REFRESH_MAX_PAGE,
-            Math.max(CLUSTER_PAGE_SIZE, targetCount - collected.length),
-          )
-          const res = await api.gallery(
-            {
-              offset: rawOffset,
-              limit: pageLimit,
-              sort_by: sortBy.value,
-              source: selectedSource.value || undefined,
-              preview_limit: CLUSTER_PREVIEW_LIMIT,
-            },
-            ctrl.signal,
-          )
-          if (gen !== requestGen || ctrl.signal.aborted) return
+          const pageLimit = Math.min(CLUSTER_REFRESH_MAX_PAGE, Math.max(CLUSTER_PAGE_SIZE, targetCount - collected.length))
+          const res = await apiMod.api.gallery({ offset: rawOffset, limit: pageLimit, sort_by: sortBy.value, source: selectedSource.value || undefined, preview_limit: CLUSTER_PREVIEW_LIMIT }, ctrl.signal)
+          if (gen !== requestGen || ctrl.signal.aborted || reqEpoch !== sessionResetEpoch) return
           const incoming = Array.isArray(res.items) ? res.items : []
           totalCount = Number(res.total || 0)
           for (const it of incoming) {
             const key = makeCreatorKey(it)
-            if (!seen.has(key)) {
-              seen.add(key)
-              collected.push(it)
-            }
+            if (!seen.has(key)) { seen.add(key); collected.push(it) }
           }
           rawOffset += incoming.length
-          if (
-            incoming.length === 0 ||
-            collected.length >= targetCount ||
-            rawOffset >= totalCount
-          ) {
-            break
-          }
+          if (incoming.length === 0 || collected.length >= targetCount || rawOffset >= totalCount) break
         }
         errorMessage.value = ''
         const nextTotal = Math.max(collected.length, totalCount)
-        if (!areCreatorListsEquivalent(items.value, collected) || total.value !== nextTotal) {
+        if (!isSilent || !areCreatorListsEquivalent(items.value, collected) || total.value !== nextTotal) {
           items.value = collected
           total.value = nextTotal
         }
@@ -328,47 +391,40 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
         return
       }
 
-      const res = await api.gallery(
-        {
-          offset,
-          limit: CLUSTER_PAGE_SIZE,
-          sort_by: sortBy.value,
-          source: selectedSource.value || undefined,
-          preview_limit: CLUSTER_PREVIEW_LIMIT,
-        },
-        ctrl.signal,
-      )
-      if (gen !== requestGen) return
+      const res = await apiMod.api.gallery({ offset, limit: CLUSTER_PAGE_SIZE, sort_by: sortBy.value, source: selectedSource.value || undefined, preview_limit: CLUSTER_PREVIEW_LIMIT }, ctrl.signal)
+      if (gen !== requestGen || reqEpoch !== sessionResetEpoch) return
 
       const incoming = Array.isArray(res.items) ? res.items : []
       if (reset) {
         items.value = incoming
       } else {
         const seen = new Set(items.value.map(makeCreatorKey))
-        const appended: CreatorItem[] = []
-        for (const it of incoming) {
-          const key = makeCreatorKey(it)
-          if (!seen.has(key)) {
-            seen.add(key)
-            appended.push(it)
-          }
-        }
-        if (appended.length > 0) {
-          items.value = [...items.value, ...appended]
-        }
+        const appended = incoming.filter((it) => { const k = makeCreatorKey(it); if (seen.has(k)) return false; seen.add(k); return true })
+        if (appended.length > 0) items.value = [...items.value, ...appended]
       }
       total.value = Math.max(items.value.length, Number(res.total || 0))
       syncSessionSnapshot()
     } catch (err: unknown) {
-      if (gen !== requestGen) return
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (gen !== requestGen || reqEpoch !== sessionResetEpoch) return
       if ((err as { name?: string } | null)?.name === 'AbortError') return
-      if (!isSilent) {
-        errorMessage.value = err instanceof Error ? err.message : '图库加载失败'
+      const errStatus = (err as { status?: number } | null)?.status
+      if (reset && allowSourceFallback && errStatus === 404 && selectedSource.value) {
+        retryingFallback = true
+        selectedSource.value = ''
+        items.value = []
+        total.value = 0
+        scrollTop.value = 0
+        restoreTargetScrollTop.value = null
+        restoreAutoPagesUsed = 0
+        syncSessionSnapshot()
+        if (activeAbort === ctrl) activeAbort = null
+        void fetchPage(true, isSilent, preserveCount, false)
+        return
       }
+      if (!isSilent) errorMessage.value = err instanceof Error ? err.message : '图库加载失败'
     } finally {
       if (activeAbort === ctrl) activeAbort = null
-      if (gen === requestGen) {
+      if (!retryingFallback && gen === requestGen && reqEpoch === sessionResetEpoch) {
         if (!isSilent) loading.value = false
         loadingMore.value = false
       }
@@ -376,19 +432,75 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
   }
 
   function ensureInitialLoaded(): void {
+    const snap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value)
+      ? sessionSnapshot
+      : null
     if (
       items.value.length > 0 &&
-      sessionSnapshot &&
-      sessionSnapshot.source === selectedSource.value &&
-      sessionSnapshot.sortBy === sortBy.value &&
-      sessionSnapshot.refreshTick === options.refreshTick.value
+      snap &&
+      snap.refreshTick === options.refreshTick.value
     ) {
       return
     }
-    void fetchPage(true)
+    const preserveCount = Math.max(
+      CLUSTER_PAGE_SIZE,
+      snap ? snap.items.length : 0,
+      items.value.length,
+    )
+    const hasStaleItems = items.value.length > 0 && snap !== null
+    void fetchPage(true, hasStaleItems, preserveCount)
+  }
+
+  function beginScrollRestore(target: number | null): void {
+    restoreAutoPagesUsed = 0
+    if (target !== null && Number.isFinite(target) && target > 0) {
+      restoreTargetScrollTop.value = target
+      scrollTop.value = target
+      syncSessionSnapshot()
+    } else {
+      restoreTargetScrollTop.value = null
+    }
+  }
+
+  function finishScrollRestore(settledScrollTop: number): void {
+    restoreTargetScrollTop.value = null
+    restoreAutoPagesUsed = 0
+    if (Number.isFinite(settledScrollTop)) {
+      scrollTop.value = Math.max(0, settledScrollTop)
+    }
+    syncSessionSnapshot()
+  }
+
+  function cancelScrollRestore(currentScrollTop?: number): void {
+    restoreTargetScrollTop.value = null
+    restoreAutoPagesUsed = 0
+    if (currentScrollTop !== undefined && Number.isFinite(currentScrollTop)) {
+      scrollTop.value = Math.max(0, currentScrollTop)
+      syncSessionSnapshot()
+    }
+  }
+
+  function hasExhaustedRestorePages(): boolean {
+    return restoreAutoPagesUsed >= MAX_RESTORE_AUTO_PAGES
+  }
+
+  function requestRestoreMorePages(viewportH: number): boolean {
+    const target = restoreTargetScrollTop.value
+    if (target === null || target <= 0) return false
+    if (restoreAutoPagesUsed >= MAX_RESTORE_AUTO_PAGES) return false
+    if (!hasMore.value || loading.value || loadingMore.value) return false
+    if (layout.value.canvasHeight >= target + Math.max(0, viewportH)) return false
+    restoreAutoPagesUsed += 1
+    void fetchPage(false)
+    return true
   }
 
   function loadMoreIfNeeded(currentScrollTop: number, viewportH: number): void {
+    // 滚动恢复完成前禁止首帧 scrollTop=0 覆写已保存的深滚动位置，改为按需自动补页
+    if (isRestoringScroll.value) {
+      requestRestoreMorePages(viewportH)
+      return
+    }
     scrollTop.value = Math.max(0, currentScrollTop)
     syncSessionSnapshot()
     if (!hasMore.value || loading.value || loadingMore.value) return
@@ -398,65 +510,73 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     }
   }
 
-  function setSource(source: string): void {
+  function resetListState(): void {
+    clearPendingDeltas()
+    restoreTargetScrollTop.value = null
+    restoreAutoPagesUsed = 0
+    scrollTop.value = 0
+    items.value = []
+    total.value = 0
+    syncSessionSnapshot()
+    void fetchPage(true)
+  }
+
+  function applySource(source: string, persist: boolean): void {
     const next = source.trim().toLowerCase()
     if (next === selectedSource.value) return
     selectedSource.value = next
-    scrollTop.value = 0
-    items.value = []
-    total.value = 0
-    syncSessionSnapshot()
-    void fetchPage(true)
+    if (persist) options.onPersistPrefs?.({ source: next })
+    resetListState()
   }
 
-  function setSortBy(nextSort: ClusterGallerySortBy): void {
-    if (nextSort === sortBy.value) return
-    sortBy.value = nextSort
-    scrollTop.value = 0
-    items.value = []
-    total.value = 0
-    syncSessionSnapshot()
-    void fetchPage(true)
+  function setSource(source: string): void {
+    applySource(source, true)
+  }
+
+  function setSortBy(nextSort: ClusterGallerySortBy | 'updated_desc'): void {
+    const normalized = normalizeClusterGallerySortBy(nextSort)
+    if (normalized === sortBy.value) return
+    sortBy.value = normalized
+    options.onPersistPrefs?.({ sortBy: normalized })
+    resetListState()
   }
 
   function reload(): void {
-    void fetchPage(true)
+    void fetchPage(true, false, Math.max(CLUSTER_PAGE_SIZE, items.value.length))
   }
 
-  // 若选中的站点被隐藏/移除则安全回退到全部
+  // 若选中的站点被隐藏/移除则仅内存回退到全部（空列表时不擦除记住的插件偏好）
   watch(siteTabs, (tabs) => {
-    if (selectedSource.value && !tabs.some((t) => t.source === selectedSource.value)) {
-      setSource('')
+    if (tabs.length > 0 && selectedSource.value && !tabs.some((t) => t.source === selectedSource.value)) {
+      applySource('', false)
     }
   })
 
   watch(options.refreshTick, () => {
-    void fetchPage(true, true)
+    if (items.value.length > 0 && lastDeltaHandledAt > 0 && Date.now() - lastDeltaHandledAt < 350) return
+    const snap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value) ? sessionSnapshot : null
+    const preserveCount = Math.max(CLUSTER_PAGE_SIZE, snap ? snap.items.length : 0, items.value.length)
+    void fetchPage(true, true, preserveCount)
   })
 
+  activeResetListeners.add(handleSessionReset)
+  const unsubscribeDelta = subscribeLibraryDelta(onLibraryDelta)
+
   onBeforeUnmount(() => {
+    activeResetListeners.delete(handleSessionReset)
+    unsubscribeDelta()
+    clearPendingDeltas()
     syncSessionSnapshot()
     abortPending()
   })
 
   return {
-    selectedSource,
-    sortBy,
-    items,
-    total,
-    loading,
-    loadingMore,
-    errorMessage,
-    hasMore,
-    scrollTop,
-    siteTabs,
-    totalAcrossSites,
-    layout,
-    visibleClusters,
-    ensureInitialLoaded,
-    loadMoreIfNeeded,
-    setSource,
-    setSortBy,
-    reload,
+    selectedSource, sortBy, items, total, loading, loadingMore, errorMessage,
+    hasMore, scrollTop, isRestoringScroll, restoreTargetScrollTop,
+    thumbBustVersion, clusterThumbVersions, getClusterThumbVersion,
+    siteTabs, totalAcrossSites, layout, visibleClusters,
+    ensureInitialLoaded, loadMoreIfNeeded, beginScrollRestore, finishScrollRestore,
+    cancelScrollRestore, hasExhaustedRestorePages, requestRestoreMorePages,
+    setSource, setSortBy, reload,
   }
 }

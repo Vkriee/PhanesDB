@@ -23,27 +23,24 @@ import traceback
 from typing import Any, Callable, TextIO
 
 from .engines.face import OnnxFaceEngine
-from .engines.preprocess import iter_prefetched_media, shutdown_prefetch_pool, start_prefetch_stream
+from .engines.preprocess import VIDEO_EXTENSIONS, iter_prefetched_media, shutdown_prefetch_pool, start_prefetch_stream
 from .engines.runtime import get_available_providers, lower_process_priority, set_process_priority
 from .engines.tagger import OnnxTaggerEngine
 from .hardware import detect_hardware
 from .models import ModelProfile, get_model_profile
 from .worker_ipc import WorkerCommandIntake
+from .worker_pacing import (
+    DEFAULT_UI_BUSY_PACING_MS,
+    MAX_PACING_MS,
+    PACING_MODE_MS,
+    PACING_PROFILES,
+    _SLEEP_SLICE_S,
+    _max_prefetch_workers,
+    _resolve_pacing_ms,
+    compute_effective_pacing_ms,
+    run_sliced_pacing_sleep,
+)
 
-def _max_prefetch_workers() -> int:
-    return min(4, max(2, (os.cpu_count() or 4) // 2))
-
-
-PACING_PROFILES: dict[str, dict[str, Any]] = {
-    "eco": {"num_workers": 1, "max_queue_size": 2, "gpu_batch_size": 1, "lower_priority": True, "per_item_sleep_ms": 50.0, "ui_busy_sleep_ms": 150.0},
-    "balanced": {"num_workers": 1, "max_queue_size": 3, "gpu_batch_size": 1, "lower_priority": True, "per_item_sleep_ms": 20.0, "ui_busy_sleep_ms": 90.0},
-    "fast": {"num_workers": 2, "max_queue_size": 4, "gpu_batch_size": 1, "lower_priority": True, "per_item_sleep_ms": 5.0, "ui_busy_sleep_ms": 60.0},
-    "max": {"num_workers": _max_prefetch_workers(), "max_queue_size": 24, "gpu_batch_size": 16, "lower_priority": False, "per_item_sleep_ms": 0.0, "ui_busy_sleep_ms": 0.0},
-}
-PACING_MODE_MS: dict[str, float] = {mode: float(prof["per_item_sleep_ms"]) for mode, prof in PACING_PROFILES.items()}
-DEFAULT_UI_BUSY_PACING_MS = 60.0
-MAX_PACING_MS = 500.0
-_SLEEP_SLICE_S = 0.025
 _STATIC_BATCH_ERR_MARKERS: tuple[str, ...] = ("shape", "batch", "dim", "got:", "expected:", "invalid_argument", "invalid argument")
 
 
@@ -93,13 +90,6 @@ def _slot_for_family(family: str) -> str:
     return fam
 
 
-def _resolve_pacing_ms(mode_or_ms: Any, default_ms: float = 20.0) -> float:
-    if isinstance(mode_or_ms, (int, float)) and not isinstance(mode_or_ms, bool):
-        return max(0.0, min(MAX_PACING_MS, float(mode_or_ms)))
-    key = str(mode_or_ms or "").strip().lower()
-    return PACING_MODE_MS.get(key, default_ms)
-
-
 class InferenceWorkerServer:
     """无状态外设依赖的 NDJSON-RPC 推理分发器（支持注入工厂函数做离线单测）。"""
 
@@ -133,6 +123,7 @@ class InferenceWorkerServer:
         self._last_pacing_seq: int = 0
         self._priority_info: dict[str, Any] = {}
         self._priority_is_low: bool | None = None
+        self._locked_pacing_mode: str | None = None
         self._shutdown_requested: bool = False
         self._engines: dict[str, dict[str, Any]] = {}
         self._pending_tagger_model: str | None = None
@@ -145,42 +136,28 @@ class InferenceWorkerServer:
         return self._shutdown_requested
 
     def _sync_process_priority(self, mode: str, *, force: bool = False) -> None:
-        target_low = mode != "max"
         with self._state_lock:
+            eff_mode = self._locked_pacing_mode or mode
+            target_low = eff_mode != "max"
             if not force and self._priority_is_low is target_low:
                 return
             self._priority_is_low = target_low
             set_process_priority(low=target_low, low_io=target_low)
 
-    def effective_pacing_ms(self, mode_override: str | None = None) -> float:
+    def effective_pacing_ms(self, mode_override: str | None = None, *, strict_profile: bool = False) -> float:
         with self._state_lock:
             cur_mode, cur_base, busy_until, busy_ms = self._pacing_mode, self._base_pacing_ms, self._ui_busy_until, self._ui_busy_pacing_ms
-        mode = mode_override if (mode_override and mode_override in PACING_PROFILES) else cur_mode
-        if mode == "max":
-            return 0.0
-        base_ms = float(PACING_PROFILES[mode]["per_item_sleep_ms"]) if mode != cur_mode else cur_base
-        if self._clock() < busy_until:
-            return max(base_ms, float(PACING_PROFILES[mode]["ui_busy_sleep_ms"]), busy_ms)
-        return base_ms
+        return compute_effective_pacing_ms(
+            cur_mode, cur_base, busy_until, busy_ms, self._clock(),
+            mode_override=mode_override, strict_profile=strict_profile,
+        )
 
-    def _apply_pacing_sleep(self, mode_override: str | None = None) -> float:
-        ms = self.effective_pacing_ms(mode_override)
-        if ms <= 0:
-            return 0.0
-        remaining_s, slept_s = ms / 1000.0, 0.0
-        while remaining_s > 0.0:
-            if self._shutdown_requested or self._stop_event.is_set() or self.effective_pacing_ms(mode_override) <= 0:
-                break
-            step = min(remaining_s, _SLEEP_SLICE_S)
-            self._sleep(step)
-            slept_s += step
-            remaining_s -= step
-        slept_ms = round(slept_s * 1000.0, 2)
-        if slept_ms > 0:
-            self._pacing_sleep_history.append(slept_ms)
-            if len(self._pacing_sleep_history) > 200:
-                del self._pacing_sleep_history[:-200]
-        return slept_ms
+    def _apply_pacing_sleep(self, mode_override: str | None = None, *, strict_profile: bool = False) -> float:
+        ms = self.effective_pacing_ms(mode_override, strict_profile=strict_profile)
+        return run_sliced_pacing_sleep(
+            ms, sleep_fn=self._sleep, history=self._pacing_sleep_history,
+            should_abort=lambda: self._shutdown_requested or self._stop_event.is_set() or self.effective_pacing_ms(mode_override, strict_profile=strict_profile) <= 0,
+        )
 
     def _resolve_provider(self, explicit: str | None) -> str:
         if explicit and str(explicit).strip():
@@ -396,15 +373,18 @@ class InferenceWorkerServer:
                 return None
             if bool(getattr(existing["engine"], "fp16_enabled", self._fp16_enabled)) != self._fp16_enabled:
                 return None
-            req_seq = p.get("pacing_seq")
-            stale = False
-            if req_seq is not None:
-                try:
-                    stale = int(req_seq) < self._last_pacing_seq
-                except (TypeError, ValueError):
-                    stale = False
             raw_mode = str(p.get("pacing_mode") or "").strip().lower()
-            eff_mode = raw_mode if (not stale and raw_mode in PACING_PROFILES) else self._pacing_mode
+            if bool(p.get("lock_pacing", False)):
+                eff_mode = raw_mode if raw_mode in PACING_PROFILES else "balanced"
+            else:
+                req_seq = p.get("pacing_seq")
+                stale = False
+                if req_seq is not None:
+                    try:
+                        stale = int(req_seq) < self._last_pacing_seq
+                    except (TypeError, ValueError):
+                        stale = False
+                eff_mode = raw_mode if (not stale and raw_mode in PACING_PROFILES) else self._pacing_mode
             if eff_mode != "max":
                 return None
             profile = existing.get("profile")
@@ -416,6 +396,8 @@ class InferenceWorkerServer:
 
     def _cmd_run_batch_tagger(self, p: dict[str, Any], prefetched: Any = None) -> dict[str, Any]:
         stream: Any = None
+        lock_pacing = bool(p.get("lock_pacing", False))
+        locked_installed = False
         try:
             model_id = str(p.get("model_id") or "").strip()
             items = list(p.get("items") or [])
@@ -429,17 +411,25 @@ class InferenceWorkerServer:
 
             with self._state_lock:
                 start_pacing_ver, last_seq, live_mode = self._pacing_version, self._last_pacing_seq, self._pacing_mode
-            req_seq = p.get("pacing_seq")
-            stale_req_mode = False
-            if req_seq is not None:
-                try:
-                    stale_req_mode = int(req_seq) < last_seq
-                except (TypeError, ValueError):
-                    stale_req_mode = False
             raw_eff = str(p.get("pacing_mode") or "").strip().lower()
-            req_mode = raw_eff if (not stale_req_mode and raw_eff in PACING_PROFILES) else live_mode
+            if lock_pacing:
+                req_mode = raw_eff if raw_eff in PACING_PROFILES else "balanced"
+                with self._state_lock:
+                    self._locked_pacing_mode = req_mode
+                locked_installed = True
+            else:
+                req_seq = p.get("pacing_seq")
+                stale_req_mode = False
+                if req_seq is not None:
+                    try:
+                        stale_req_mode = int(req_seq) < last_seq
+                    except (TypeError, ValueError):
+                        stale_req_mode = False
+                req_mode = raw_eff if (not stale_req_mode and raw_eff in PACING_PROFILES) else live_mode
 
             def _current_mode() -> str:
+                if lock_pacing:
+                    return req_mode
                 with self._state_lock:
                     return self._pacing_mode if self._pacing_version != start_pacing_ver else req_mode
 
@@ -449,6 +439,9 @@ class InferenceWorkerServer:
             num_workers = max(1, int(p.get("prefetch_workers") or prof["num_workers"]))
             max_queue_size = int(prof["max_queue_size"])
             lower_priority = bool(prof["lower_priority"])
+            if not p.get("prefetch_workers") and eff_mode == "balanced" and any(os.path.splitext(_item_path(it))[1].lower() in VIDEO_EXTENSIONS for it in items):
+                num_workers = max(num_workers, min(2, max(1, (os.cpu_count() or 2) // 2)))
+                max_queue_size = max(max_queue_size, 4)
             req_gpu_batch = p.get("gpu_batch_size")
 
             def _eff_gpu_batch(mode: str) -> int:
@@ -522,23 +515,28 @@ class InferenceWorkerServer:
                 if _can_batch(cur_mode):
                     cap, t_cnt = _eff_gpu_batch(cur_mode), _tensor_count(pf.prepared)
                     if pending and pending_tensors + t_cnt > cap:
-                        _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode())
+                        _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode(), strict_profile=lock_pacing)
                     if t_cnt >= cap:
-                        _run_single(idx, mid, pf.prepared); slept_total_ms += self._apply_pacing_sleep(_current_mode())
+                        _run_single(idx, mid, pf.prepared); slept_total_ms += self._apply_pacing_sleep(_current_mode(), strict_profile=lock_pacing)
                     else:
                         pending.append((idx, mid, pf.prepared)); pending_tensors += t_cnt
                         if pending_tensors >= cap:
-                            _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode())
+                            _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode(), strict_profile=lock_pacing)
                 else:
                     if pending:
-                        _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode())
-                    _run_single(idx, mid, pf.prepared); slept_total_ms += self._apply_pacing_sleep(_current_mode())
+                        _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode(), strict_profile=lock_pacing)
+                    _run_single(idx, mid, pf.prepared); slept_total_ms += self._apply_pacing_sleep(_current_mode(), strict_profile=lock_pacing)
 
             if pending:
-                _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode())
+                _flush_pending(); slept_total_ms += self._apply_pacing_sleep(_current_mode(), strict_profile=lock_pacing)
             indexed_results.sort(key=lambda pair: pair[0])
             return {"model_id": profile.model_id, "results": [entry for _, entry in indexed_results], "pacing_ms": round(slept_total_ms, 2)}
         finally:
+            if locked_installed:
+                with self._state_lock:
+                    self._locked_pacing_mode = None
+                    restore_mode = self._pacing_mode
+                self._sync_process_priority(restore_mode)
             for h in (prefetched, stream):
                 if h is not None and callable(getattr(h, "close", None)):
                     try:
@@ -548,6 +546,7 @@ class InferenceWorkerServer:
 
     def _cmd_run_batch_face(self, p: dict[str, Any]) -> dict[str, Any]:
         from PIL import Image
+        from .engines.preprocess import VIDEO_EXTENSIONS, extract_video_keyframes
 
         model_id = str(p.get("model_id") or "").strip()
         items = list(p.get("items") or [])
@@ -564,8 +563,16 @@ class InferenceWorkerServer:
                 results.append({"media_id": mid, "ok": False, "error": "FileNotFoundError: media not found"})
                 continue
             try:
-                with Image.open(img_path) as im:
-                    rgb = im.convert("RGB")
+                if os.path.splitext(img_path)[1].lower() in VIDEO_EXTENSIONS:
+                    frames, _used_thumb = extract_video_keyframes(
+                        img_path,
+                        max_frames=1,
+                        fallback_thumb_path=(fallback or None),
+                    )
+                    rgb = frames[0]
+                else:
+                    with Image.open(img_path) as im:
+                        rgb = im.convert("RGB")
                 dets = engine.detect_faces(rgb, score_thresh=score_thresh, iou_thresh=iou_thresh, max_faces=max_faces)
                 faces_out = [
                     {"face_index": idx, "bbox": [round(float(x), 2) for x in det.bbox], "score": round(float(det.score), 6),

@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -22,7 +23,9 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from core import media_probe as media_probe_mod
 from core.routes.context import RequestContext
+from core.routes.media import handle_media_routes
 from core.thumbs import encoders as encoders_mod
 from core.thumbs import service as service_mod
 from core.thumbs.service import ThumbnailService, _LifoConcurrencyGate, _PriorityLifoGate
@@ -239,7 +242,7 @@ class TestThumbPriorityAndCancel(unittest.TestCase):
                     abort_c = False
                     abort_d = False
                     with mock.patch.object(
-                        service_mod, "_encode_video_thumb_bytes_async", side_effect=slow_video_encode
+                        service_mod, "_encode_video_thumb_with_status_async", side_effect=slow_video_encode
                     ):
                         tc = asyncio.create_task(
                             svc.ensure_thumbnail_bytes(
@@ -314,7 +317,7 @@ class TestThumbPriorityAndCancel(unittest.TestCase):
                         if active_vids >= svc._video_sem._limit:
                             all_vid_slots_busy.set()
                         await release_videos.wait()
-                        return b"RIFF\x00\x00\x00\x00WEBPvid"
+                        return b"RIFF\x00\x00\x00\x00WEBPvid", False
 
                     # 同时验证 store.put 执行于并发槽释放之后
                     put_in_use_snapshot: list[tuple[int, int]] = []
@@ -325,7 +328,7 @@ class TestThumbPriorityAndCancel(unittest.TestCase):
                         real_put(key, kind, data)
 
                     with mock.patch.object(
-                        service_mod, "_encode_video_thumb_bytes_async", side_effect=blocking_video
+                        service_mod, "_encode_video_thumb_with_status_async", side_effect=blocking_video
                     ), mock.patch.object(svc._store, "put", side_effect=spy_put):
                         vid_tasks = [
                             asyncio.create_task(
@@ -435,6 +438,253 @@ class TestThumbPriorityAndCancel(unittest.TestCase):
             self.assertLess(float(rst_obs["elapsed_ms"]), 1000.0)
 
         asyncio.run(_run())
+
+    def test_ffmpeg_bin_never_locks_none_and_video_exts_extended(self):
+        prev_enc = encoders_mod._ffmpeg_bin_cache
+        prev_probe = media_probe_mod._ffmpeg_bin_cache
+        try:
+            encoders_mod._ffmpeg_bin_cache = None
+            media_probe_mod._ffmpeg_bin_cache = None
+            with mock.patch.object(encoders_mod.shutil, "which", side_effect=[None, sys.executable]):
+                self.assertIsNone(encoders_mod.get_ffmpeg_bin())
+                self.assertIsNone(encoders_mod._ffmpeg_bin_cache)
+                self.assertEqual(encoders_mod.get_ffmpeg_bin(), sys.executable)
+            with mock.patch.object(media_probe_mod.shutil, "which", side_effect=[None, sys.executable]):
+                self.assertIsNone(media_probe_mod._get_ffmpeg_bin())
+                self.assertIsNone(media_probe_mod._ffmpeg_bin_cache)
+                self.assertEqual(media_probe_mod._get_ffmpeg_bin(), sys.executable)
+        finally:
+            encoders_mod._ffmpeg_bin_cache = prev_enc
+            media_probe_mod._ffmpeg_bin_cache = prev_probe
+
+        for ext in (".mkv", ".avi", ".ts", ".flv", ".wmv", ".mpg", ".mpeg"):
+            self.assertEqual(media_probe_mod.classify_media_ext(f"demo{ext}"), "video")
+
+    def test_three_stage_video_fallback_async(self):
+        class _FakeProc:
+            def __init__(self, rc: int, err: bytes = b""):
+                self.returncode = rc
+                self.stderr = None
+                self._err = err
+
+            async def wait(self) -> int:
+                return self.returncode
+
+            def kill(self) -> None:
+                pass
+
+        async def _run():
+            tmp_dir = tempfile.gettempdir()
+            before_webp = set(glob.glob(os.path.join(tmp_dir, "phanes_vthumb_*.webp")))
+            before_png = set(glob.glob(os.path.join(tmp_dir, "phanes_vthumb_*.png")))
+
+            # 用例 1：第 1 级 (-ss 0.15) 失败 -> 第 2 级 (无 -ss) 成功
+            calls_1: list[list[str]] = []
+
+            async def fake_exec_stage2(*args, **kwargs):
+                cmd = [str(a) for a in args]
+                calls_1.append(cmd)
+                if "-ss" in cmd:
+                    return _FakeProc(1)
+                with open(cmd[-1], "wb") as f:
+                    f.write(b"RIFF\x00\x00\x00\x00WEBPstage2")
+                return _FakeProc(0)
+
+            with mock.patch.object(encoders_mod, "FFMPEG_BIN", "fake_ffmpeg"), mock.patch.object(
+                asyncio, "create_subprocess_exec", side_effect=fake_exec_stage2
+            ):
+                data, is_fb = await encoders_mod._encode_video_thumb_with_status_async(
+                    "sample.mp4", 420, poll_interval=0.01
+                )
+            self.assertFalse(is_fb)
+            self.assertEqual(data, b"RIFF\x00\x00\x00\x00WEBPstage2")
+            self.assertEqual(len(calls_1), 2)
+            self.assertIn("-ss", calls_1[0])
+            self.assertNotIn("-ss", calls_1[1])
+            self.assertIn("-map", calls_1[0])
+            self.assertIn("0:v:0", calls_1[0])
+
+            # 用例 2：第 1、2 级 WebP 失败 -> 第 3 级 PNG 转 Pillow WebP 成功
+            calls_2: list[list[str]] = []
+
+            async def fake_exec_stage3(*args, **kwargs):
+                cmd = [str(a) for a in args]
+                calls_2.append(cmd)
+                if "png" in cmd:
+                    Image.new("RGB", (64, 48), (120, 40, 200)).save(cmd[-1], format="PNG")
+                    return _FakeProc(0)
+                return _FakeProc(1)
+
+            with mock.patch.object(encoders_mod, "FFMPEG_BIN", "fake_ffmpeg"), mock.patch.object(
+                asyncio, "create_subprocess_exec", side_effect=fake_exec_stage3
+            ):
+                data3, is_fb3 = await encoders_mod._encode_video_thumb_with_status_async(
+                    "weird.mkv", 420, poll_interval=0.01
+                )
+            self.assertFalse(is_fb3)
+            self.assertEqual(data3[:4], b"RIFF")
+            self.assertEqual(data3[8:12], b"WEBP")
+            self.assertEqual(len(calls_2), 3)
+
+            # 用例 3：三级全失败 -> 返回兜底占位图并标记 is_fallback=True
+            async def fake_exec_all_fail(*args, **kwargs):
+                return _FakeProc(1)
+
+            with mock.patch.object(encoders_mod, "FFMPEG_BIN", "fake_ffmpeg"), mock.patch.object(
+                asyncio, "create_subprocess_exec", side_effect=fake_exec_all_fail
+            ):
+                fb_data, is_fb_all = await encoders_mod._encode_video_thumb_with_status_async(
+                    "broken.mp4", 420, poll_interval=0.01
+                )
+            self.assertTrue(is_fb_all)
+            self.assertEqual(fb_data[:4], b"RIFF")
+
+            after_webp = set(glob.glob(os.path.join(tmp_dir, "phanes_vthumb_*.webp")))
+            after_png = set(glob.glob(os.path.join(tmp_dir, "phanes_vthumb_*.png")))
+            self.assertEqual(after_webp - before_webp, set())
+            self.assertEqual(after_png - before_png, set())
+
+        asyncio.run(_run())
+
+    def test_fallback_poster_never_cached_and_media_route_headers(self):
+        with tempfile.TemporaryDirectory() as td:
+            src_vid = os.path.join(td, "clip.mp4")
+            with open(src_vid, "wb") as f:
+                f.write(b"fake-video-content")
+            svc = ThumbnailService(
+                os.path.join(td, "thumbs"),
+                os.path.join(td, "avatars"),
+                cache_db_path=os.path.join(td, "thumbs_cache.db"),
+                max_workers=4,
+            )
+            try:
+                async def _run():
+                    calls = 0
+
+                    async def fake_encode(path, target_height=420, fw=1280, fh=720, *, abort_check=None):
+                        nonlocal calls
+                        calls += 1
+                        if calls == 1:
+                            return b"RIFF\x00\x00\x00\x00WEBPfallback", True
+                        return b"RIFF\x00\x00\x00\x00WEBPreal", False
+
+                    with mock.patch.object(
+                        service_mod, "_encode_video_thumb_with_status_async", side_effect=fake_encode
+                    ):
+                        d1, fb1 = await svc.ensure_thumbnail_result(
+                            src_vid, media_type="video", target_height=240
+                        )
+                        self.assertTrue(fb1)
+                        self.assertEqual(d1, b"RIFF\x00\x00\x00\x00WEBPfallback")
+
+                        # 第二次必须重新尝试编码，说明占位图未毒化 thumbs_cache.db
+                        d2, fb2 = await svc.ensure_thumbnail_result(
+                            src_vid, media_type="video", target_height=240
+                        )
+                        self.assertFalse(fb2)
+                        self.assertEqual(d2, b"RIFF\x00\x00\x00\x00WEBPreal")
+                        self.assertEqual(calls, 2)
+
+                    # 验证路由响应头：占位图 no-store + X-Phanes-Thumb-Fallback: 1；真实图 immutable
+                    class _FakeDb:
+                        def __init__(self, path: str):
+                            self._path = path
+
+                        def get_allowed_ratings(self):
+                            return None
+
+                        def resolve_media_path_by_work(self, wid, midx, source=None):
+                            return {
+                                "full_path": self._path,
+                                "media_type": "video",
+                                "width": 640,
+                                "height": 360,
+                                "file_size": 100,
+                                "file_mtime": 1,
+                            }
+
+                    class _FakeCtx:
+                        def __init__(self, srv):
+                            self.server = srv
+                            self.path = "/api/thumb/1/0"
+                            self.method = "GET"
+                            self.status = None
+                            self.headers = {}
+                            self.body = b""
+
+                        def is_disconnected(self):
+                            return False
+
+                        def q_int(self, key, default):
+                            return default
+
+                        def q_str(self, key, default=""):
+                            return default
+
+                        async def send_response(self, status, body, content_type="application/octet-stream", extra_headers=None, head_only=False):
+                            self.status = status
+                            self.body = body
+                            self.headers = dict(extra_headers or {})
+
+                        async def send_json(self, obj, status=200):
+                            self.status = status
+                            self.body = obj
+
+                        async def stream_file(self, *args, **kwargs):
+                            raise AssertionError("video should not stream_file from thumb route")
+
+                    fake_srv = types.SimpleNamespace(db=_FakeDb(src_vid), thumbs=svc)
+
+                    # 1) 兜底占位图 -> 200 + no-store + X-Phanes-Thumb-Fallback: 1
+                    ctx_fb = _FakeCtx(fake_srv)
+                    with mock.patch.object(
+                        svc, "ensure_thumbnail_result", new=mock.AsyncMock(return_value=(b"FB", True))
+                    ):
+                        handled = await handle_media_routes(ctx_fb)
+                    self.assertTrue(handled)
+                    self.assertEqual(ctx_fb.status, 200)
+                    self.assertEqual(ctx_fb.headers.get("Cache-Control"), "no-store, max-age=0")
+                    self.assertEqual(ctx_fb.headers.get("X-Phanes-Thumb-Fallback"), "1")
+
+                    # 2) 真实缩略图 -> 200 + immutable
+                    ctx_ok = _FakeCtx(fake_srv)
+                    with mock.patch.object(
+                        svc, "ensure_thumbnail_result", new=mock.AsyncMock(return_value=(b"OK", False))
+                    ):
+                        handled = await handle_media_routes(ctx_ok)
+                    self.assertTrue(handled)
+                    self.assertEqual(ctx_ok.status, 200)
+                    self.assertEqual(
+                        ctx_ok.headers.get("Cache-Control"), "public, max-age=31536000, immutable"
+                    )
+                    self.assertNotIn("X-Phanes-Thumb-Fallback", ctx_ok.headers)
+
+                    # 3) 磁盘视频真实存在但编码抛临时异常 -> 200 兜底占位图（绝不返回 404）
+                    ctx_exc = _FakeCtx(fake_srv)
+                    with mock.patch.object(
+                        svc, "ensure_thumbnail_result", new=mock.AsyncMock(side_effect=RuntimeError("boom"))
+                    ):
+                        handled = await handle_media_routes(ctx_exc)
+                    self.assertTrue(handled)
+                    self.assertEqual(ctx_exc.status, 200)
+                    self.assertEqual(ctx_exc.headers.get("Cache-Control"), "no-store, max-age=0")
+                    self.assertEqual(ctx_exc.headers.get("X-Phanes-Thumb-Fallback"), "1")
+
+                    # 4) 真正缺失文件 -> 404
+                    missing_srv = types.SimpleNamespace(
+                        db=_FakeDb(os.path.join(td, "missing.mp4")), thumbs=svc
+                    )
+                    ctx_miss = _FakeCtx(missing_srv)
+                    with mock.patch.object(
+                        svc, "ensure_thumbnail_result", new=mock.AsyncMock(side_effect=FileNotFoundError())
+                    ):
+                        handled = await handle_media_routes(ctx_miss)
+                    self.assertTrue(handled)
+                    self.assertEqual(ctx_miss.status, 404)
+
+                asyncio.run(_run())
+            finally:
+                svc.close()
 
 
 if __name__ == "__main__":

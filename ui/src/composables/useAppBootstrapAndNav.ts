@@ -3,6 +3,8 @@ import { api } from '../api'
 import { onLocalFoldersChanged } from '../api/localFolders'
 import { setSourceMeta, syncPluginManifests } from '../utils/pluginRegistry'
 import { runTeenModeHomeReset } from './app/teenModeReset'
+import { normalizeClusterGallerySortBy } from './spatial/folderClusterGalleryHelpers'
+import { resetFolderClusterGallerySession } from './spatial/useFolderClusterGallery'
 import { invalidateSeriesCache } from './useWorkFolderLoader'
 import {
   clearWorksStreamCache,
@@ -71,7 +73,7 @@ interface UseAppBootstrapAndNavDeps {
 const summarySig = (s: SummaryCounts | null | undefined) => !s ? '' :
   `${s.creator_count}|${s.work_count}|${s.media_count}|${s.photo_count ?? 0}|${s.video_count ?? 0}|${s.favorite_count}|${s.trash_count ?? 0}|${(s.databases || []).map((d) => `${d.source}:${d.work_count}:${d.media_count}`).sort().join(',')}`
 const treeSig = (t: Record<string, CreatorItem[]> | null | undefined) => !t ? '' :
-  Object.keys(t).sort().map((src) => { const list = t[src] || []; return `${src}[${list.length}]=${list.map((c) => `${c.id}:${c.work_count}:${c.media_count}:${c.updated_at}:${c.latest_published_at ?? 0}:${c.latest_updated_at ?? 0}:${c.display_name}:${c.avatar_rel_path}:${c.favcat ?? ''}`).join(';')}` }).join('|')
+  Object.keys(t).sort().map((src) => { const list = t[src] || []; return `${src}[${list.length}]=${list.map((c) => `${c.id}:${c.work_count}:${c.media_count}:${c.updated_at}:${c.latest_published_at ?? 0}:${c.latest_crawled_at ?? 0}:${c.latest_updated_at ?? 0}:${c.display_name}:${c.avatar_rel_path}:${c.favcat ?? ''}`).join(';')}` }).join('|')
 
 export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
   const {
@@ -169,6 +171,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     clearWorksStreamCache()
     galleryCache.value = null
     invalidateSeriesCache()
+    resetFolderClusterGallerySession()
     if (allowed !== null && detailContext.value) {
       const dc = detailContext.value
       const cur = dc.items[dc.currentIndex]
@@ -227,8 +230,8 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
   // 导航切换操作（自动关闭内嵌详情、记录前进后退历史并持久化栏目状态）
   function navigateTo(view: ActiveViewType) {
     detailContext.value = null
-    if (view !== 'work_folder') activeWorkSeriesId.value = null
-    if (view !== 'settings' && view !== 'search') {
+    if (view !== 'work_folder') { activeWorkSeriesId.value = null; activeWorkChapterKey.value = null }
+    if (view !== 'settings' && view !== 'search' && view !== 'ai_failed') {
       previousNonSettingsView.value = view
     }
     settings.value.ui_state.active_view = view
@@ -313,6 +316,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     navigateTo('artist')
   }
 
+  function onOpenAiFailedFolder() { scrollPositions.value['ai_failed'] = 0; navigateTo('ai_failed') }
   function onOpenWorkFolder(workId: number, source: string, creatorId?: number | null) {
     const ui = settings.value.ui_state
     const isDifferent =
@@ -361,7 +365,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
   }
 
   function onBackFromWorkFolder() {
-    if (activeWorkChapterKey.value) {
+    if (activeWorkChapterKey.value && settings.value.ui_state.active_view === 'work_folder') {
       const ui = settings.value.ui_state
       const prev = peekPreviousNavEntry()
       if (
@@ -505,6 +509,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     if (boot.update_status) updateStatus.value = boot.update_status
 
     // 应用持久化设置（排序下拉框选择始终保留）
+    if (boot.settings?.ui_state) boot.settings.ui_state.gallery_sort_by = normalizeClusterGallerySortBy(boot.settings.ui_state.gallery_sort_by)
     settings.value = boot.settings
     if (
       boot.initial_gallery?.items?.length &&
@@ -541,7 +546,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     }
     if (
       settings.value.preferences.ui_layout === 'spatial' &&
-      !['favorites', 'search', 'artist', 'work_folder'].includes(settings.value.ui_state.active_view)
+      !['favorites', 'search', 'artist', 'work_folder', 'ai_failed'].includes(settings.value.ui_state.active_view)
     ) {
       settings.value.ui_state.active_view = 'favorites'
     }
@@ -593,7 +598,8 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
         .getSettings()
         .then((latest) => {
           if (latest?.preferences) {
-            Object.assign(settings.value.preferences, latest.preferences)
+            const localLayout = ready.value ? settings.value.preferences.ui_layout : undefined
+            settings.value.preferences = { ...settings.value.preferences, ...latest.preferences, ...(localLayout ? { ui_layout: localLayout } : {}) }
           }
         })
         .catch(() => {})
@@ -672,6 +678,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     openPluginConfig,
     onSelectPluginPage,
     onSelectCreator,
+    onOpenAiFailedFolder,
     onOpenWorkFolder,
     onOpenWorkSeries,
     onSelectWorkChapter,
