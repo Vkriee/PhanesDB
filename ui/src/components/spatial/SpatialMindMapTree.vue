@@ -7,10 +7,9 @@ import { ICONS, resolvePluginBadgeSvg } from '../../icons'
 import type { CreatorItem, PluginItem, SummaryCounts } from '../../types'
 import { getAllSourceMeta, isLocalFolderSource } from '../../utils/pluginRegistry'
 import { captureElementRect, type FolderExpandRect } from '../../composables/spatial/folderExpandTransition'
-import {
-  buildMindMapBezierPath, buildMindMapSites, computeDockedMindMapLayout, DOCKED_TREE_BREAKPOINT_PX,
-  normalizeMindMapPanelHeight, resolveInitialSelectedSource, type DockedMindMapNodePos,
-} from '../../composables/spatial/mindMapTreeCore'
+import { buildMindMapBezierPath, buildMindMapSites, computeDockedMindMapLayout, DOCKED_TREE_BREAKPOINT_PX,
+  normalizeMindMapPanelHeight, resolveInitialSelectedSource,
+  type DockedMindMapNodePos } from '../../composables/spatial/mindMapTreeCore'
 import { useVerticalDragScroll } from '../../composables/spatial/useVerticalDragScroll'
 import { buildMindMapCreatorRulerMarkers } from '../../composables/spatial/verticalRulerCore'
 import { ESCAPE_PRIORITY, useEscapeHandler } from '../../composables/useEscapeStack'
@@ -108,17 +107,11 @@ const creatorListMaxScrollTop = ref(0)
 const siteEls = new Map<string, HTMLElement>()
 const activeCurvePath = ref('')
 const failedAvatars = ref<Set<string>>(new Set())
-const isCompactViewport = ref(
-  typeof window !== 'undefined' ? window.innerWidth <= DOCKED_TREE_BREAKPOINT_PX : false,
-)
+const isCompactViewport = ref(typeof window !== 'undefined' ? window.innerWidth <= DOCKED_TREE_BREAKPOINT_PX : false)
 
-const dragScroll = useVerticalDragScroll({
-  rootEl: creatorListEl,
-  scrollEl: creatorListEl,
-  enabled: computed(() => props.mode === 'expanded'),
-  maxScrollTop: creatorListMaxScrollTop,
-  ignoreSelector: CREATOR_LIST_DRAG_IGNORE_SELECTOR,
-})
+const dragScroll = useVerticalDragScroll({ rootEl: creatorListEl, scrollEl: creatorListEl,
+  enabled: computed(() => props.mode === 'expanded'), maxScrollTop: creatorListMaxScrollTop,
+  ignoreSelector: CREATOR_LIST_DRAG_IGNORE_SELECTOR })
 
 function measureCreatorListOverflow(): void {
   const el = creatorListEl.value
@@ -135,9 +128,7 @@ const libraryStyle = computed(() => ({ '--mm-panel-height': `${resolvedPanelHeig
 const dockedLayout = computed(() =>
   computeDockedMindMapLayout(sites.value, {
     activeSource: props.activeCreatorSource || activeSite.value?.source || selectedSource.value,
-    activeCreatorSource: props.activeCreatorSource,
-    compact: isCompactViewport.value,
-  }),
+    activeCreatorSource: props.activeCreatorSource, compact: isCompactViewport.value }),
 )
 
 const dockedSitePosMap = computed(() => {
@@ -262,13 +253,8 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 图库态：直接替换主页内容并贴左侧显示，通栏纯暗度蒙版由壳层 L0.5 提供，内部保持透明 -->
-  <section
-    v-if="mode === 'expanded'"
-    class="mm-library"
-    :class="{ 'is-compact': isCompactViewport }"
-    :style="libraryStyle"
-    aria-label="插件与子文件夹列表"
-  >
+  <section v-if="mode === 'expanded'" class="mm-library" :class="{ 'is-compact': isCompactViewport }"
+    :style="libraryStyle" aria-label="插件与子文件夹列表">
     <div v-if="sites.length === 0" class="mm-empty">
       <p class="mm-empty-title" data-tip="添加站点并扫描媒体库后，此处将显示插件列表与子文件夹。">暂无插件或子文件夹</p>
       <p class="mm-empty-sub info-detail-only">添加站点并扫描媒体库后，此处将显示插件列表与子文件夹。</p>
@@ -285,21 +271,12 @@ onBeforeUnmount(() => {
       <!-- 左列：插件列表 -->
       <div class="mm-sites-wrap">
         <div ref="sitesListEl" class="mm-col mm-col--sites" role="tablist" aria-label="插件列表" @scroll.passive="scheduleMeasure">
-          <button
-            v-for="site in sites"
-            :key="site.source"
-            :ref="(el) => setSiteEl(site.source, el)"
-            type="button"
-            role="tab"
-            :aria-selected="site.source === activeSite?.source"
+          <button v-for="site in sites" :key="site.source" :ref="(el) => setSiteEl(site.source, el)" type="button"
+            role="tab" :aria-selected="site.source === activeSite?.source"
             :class="['mm-site-node', { 'is-active': site.source === activeSite?.source }]"
-            @click="selectSource(site.source)"
-          >
-            <span
-              v-if="resolvePluginBadgeSvg(site.badge)"
-              class="mm-site-badge is-icon"
-              v-html="resolvePluginBadgeSvg(site.badge)"
-            />
+            @click="selectSource(site.source)">
+            <span v-if="resolvePluginBadgeSvg(site.badge)" class="mm-site-badge is-icon"
+              v-html="resolvePluginBadgeSvg(site.badge)" />
             <span v-else class="mm-site-badge">{{ site.badge }}</span>
             <span class="mm-site-info">
               <span class="mm-site-label">{{ site.label }}</span>
@@ -313,13 +290,8 @@ onBeforeUnmount(() => {
             <span class="mm-add-ico" v-html="ICONS.plus" /><span>添加本地文件夹</span>
           </button>
         </div>
-        <VerticalScrollRuler
-          class="mm-sites-ruler"
-          :scroll-el="sitesListEl"
-          :compact="true"
-          :show-labels="false"
-          aria-label="插件列表垂直滚动标尺"
-        />
+        <VerticalScrollRuler class="mm-sites-ruler" :scroll-el="sitesListEl" :compact="true" :show-labels="false"
+          aria-label="插件列表垂直滚动标尺" />
       </div>
 
       <!-- 右列：当前插件的子文件夹列表 -->
@@ -335,30 +307,19 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="mm-creator-list-wrap">
-          <div
-            ref="creatorListEl"
-            class="mm-creator-list"
+          <div ref="creatorListEl" class="mm-creator-list"
             :class="{ 'is-drag-scrollable': dragScroll.canDrag.value, 'is-dragging-scroll': dragScroll.isDragging.value }"
-            @scroll.passive="onCreatorsScroll"
-          >
+            @scroll.passive="onCreatorsScroll">
           <div class="mm-creator-list-inner">
             <div v-if="creators.length === 0" class="mm-list-empty">暂无子文件夹</div>
             <div v-for="creator in visibleCreators" :key="creatorKey(creator)" class="mm-creator-item">
-              <button
-                type="button"
-                :class="['mm-creator-row', { 'is-active': isCreatorActive(creator) }]"
+              <button type="button" :class="['mm-creator-row', { 'is-active': isCreatorActive(creator) }]"
                 @click="onCreatorClick(creator, $event)"
-                @contextmenu="openFolderContextMenu($event, { source: creator.source, creatorId: creator.id, displayName: creator.display_name || creator.handle, fullFolderPath: creator.full_folder_path || creator.folder_rel_path })"
-              >
+                @contextmenu="openFolderContextMenu($event, { source: creator.source, creatorId: creator.id, displayName: creator.display_name || creator.handle, fullFolderPath: creator.full_folder_path || creator.folder_rel_path })">
                 <span class="mm-avatar">
-                  <img
-                    v-if="!failedAvatars.has(creatorKey(creator))"
-                    :src="avatarUrl(creator.id, creator.source)"
-                    :alt="creator.display_name || creator.handle"
-                    loading="lazy"
-                    draggable="false"
-                    @error="onAvatarError(creator)"
-                  />
+                  <img v-if="!failedAvatars.has(creatorKey(creator))" :src="avatarUrl(creator.id, creator.source)"
+                    :alt="creator.display_name || creator.handle" loading="lazy" draggable="false"
+                    @error="onAvatarError(creator)" />
                   <span v-else class="mm-avatar-fallback">{{ creatorInitial(creator) }}</span>
                 </span>
                 <span class="mm-creator-main">
@@ -372,14 +333,8 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="mm-creator-count">{{ formatNumber(creator.work_count) }}</span>
               </button>
-              <button
-                v-if="isLocalFolderSource(creator.source)"
-                type="button"
-                class="mm-remove-btn"
-                :disabled="localFolderBusy"
-                title="仅从图库列表移出，不会删除本地磁盘文件"
-                @click.stop="onRemoveLocalFolder(creator)"
-              >移出</button>
+              <button v-if="isLocalFolderSource(creator.source)" type="button" class="mm-remove-btn"
+                :disabled="localFolderBusy" title="仅从图库列表移出，不会删除本地磁盘文件" @click.stop="onRemoveLocalFolder(creator)">移出</button>
             </div>
 
             <button v-if="hasMoreCreators" type="button" class="mm-load-more" @click="onLoadMoreClick">
@@ -388,34 +343,18 @@ onBeforeUnmount(() => {
           </div>
           </div>
 
-          <VerticalScrollRuler
-            :scroll-el="creatorListEl"
-            :markers="creatorRulerMarkers"
-            aria-label="创作者列表垂直时间轴标尺"
-            @scrub="onCreatorRulerScrub"
-            @load-more="onCreatorRulerLoadMore"
-          />
+          <VerticalScrollRuler :scroll-el="creatorListEl" :markers="creatorRulerMarkers" aria-label="创作者列表垂直时间轴标尺"
+            @scrub="onCreatorRulerScrub" @load-more="onCreatorRulerLoadMore" />
         </div>
       </div>
     </div>
   </section>
 
   <!-- 文件夹态：左侧收拢为仅留插件列表（背景纯暗度蒙版由壳层 L0.5 提供） -->
-  <nav
-    v-else
-    class="mm-dock"
-    :class="{ 'is-compact': dockedLayout.compact }"
-    aria-label="插件列表"
-  >
+  <nav v-else class="mm-dock" :class="{ 'is-compact': dockedLayout.compact }" aria-label="插件列表">
     <div ref="dockScrollEl" class="mm-dock-scroll">
-    <div
-      class="mm-dock-canvas"
-      :style="{ width: `${dockedLayout.width}px`, height: `${dockedLayout.height}px` }"
-    >
-      <button
-        v-for="site in sites"
-        :key="site.source"
-        type="button"
+    <div class="mm-dock-canvas" :style="{ width: `${dockedLayout.width}px`, height: `${dockedLayout.height}px` }">
+      <button v-for="site in sites" :key="site.source" type="button"
         :class="[
           'mm-dock-node mm-site-node',
           {
@@ -429,16 +368,10 @@ onBeforeUnmount(() => {
           width: `${dockedSitePosMap.get(site.source)?.width ?? 196}px`,
           height: `${dockedSitePosMap.get(site.source)?.height ?? 50}px`,
         }"
-        :title="`展开 ${site.label} 子文件夹`"
-        :aria-label="site.label"
-        :aria-pressed="dockedSitePosMap.get(site.source)?.active"
-        @click="onDockedSiteClick(site.source)"
-      >
-        <span
-          v-if="resolvePluginBadgeSvg(site.badge)"
-          class="mm-site-badge is-icon"
-          v-html="resolvePluginBadgeSvg(site.badge)"
-        />
+        :title="`展开 ${site.label} 子文件夹`" :aria-label="site.label"
+        :aria-pressed="dockedSitePosMap.get(site.source)?.active" @click="onDockedSiteClick(site.source)">
+        <span v-if="resolvePluginBadgeSvg(site.badge)" class="mm-site-badge is-icon"
+          v-html="resolvePluginBadgeSvg(site.badge)" />
         <span v-else class="mm-site-badge">{{ site.badge }}</span>
         <span class="mm-site-info">
           <span class="mm-site-label">{{ site.label }}</span>
@@ -450,80 +383,46 @@ onBeforeUnmount(() => {
       </button>
     </div>
     </div>
-    <VerticalScrollRuler
-      :scroll-el="dockScrollEl"
-      :compact="true"
-      :show-labels="false"
-      aria-label="站点列表垂直滚动标尺"
-    />
+    <VerticalScrollRuler :scroll-el="dockScrollEl" :compact="true" :show-labels="false" aria-label="站点列表垂直滚动标尺" />
   </nav>
 </template>
 
 <style scoped>
-.mm-library {
-  --mm-panel-height: 840px;
-  position: relative; display: flex; align-items: center; justify-content: flex-start;
-  width: 100%; height: 100%; min-width: 0; min-height: 0;
-  padding: 12px 10px 12px 16px; overflow: hidden;
-  background: var(--surface-transparent); border: none; box-shadow: none;
-  pointer-events: none;
-}
+.mm-library { --mm-panel-height: 840px; position: relative; display: flex; align-items: center; justify-content: flex-start; width: 100%;
+  height: 100%; min-width: 0; min-height: 0; padding: 12px 10px 12px 16px; overflow: hidden; background: var(--surface-transparent);
+  border: none; box-shadow: none; pointer-events: none; }
 .mm-library.is-compact { padding: 10px 8px 10px 12px; }
 
-.mm-stage {
-  position: relative; display: flex; align-items: center; justify-content: flex-start;
-  gap: 32px; width: min(594px, 100%); height: 100%; max-width: min(594px, 100%); min-width: 0; min-height: 0;
-  background: var(--surface-transparent); border: none;
-  pointer-events: auto;
-}
+.mm-stage { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 32px; width: min(594px, 100%);
+  height: 100%; max-width: min(594px, 100%); min-width: 0; min-height: 0; background: var(--surface-transparent); border: none;
+  pointer-events: auto; }
 .mm-library.is-compact .mm-stage { gap: 24px; width: min(534px, 100%); max-width: min(534px, 100%); }
 
-.mm-curves {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  overflow: visible; pointer-events: none; z-index: 0;
-}
+.mm-curves { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
 .mm-curve { fill: none; stroke-linecap: round; transition: stroke 180ms ease, stroke-width 180ms ease; }
 .mm-curve--active { stroke: var(--accent); stroke-width: 1.8; opacity: 0.72; }
 
-.mm-col {
-  display: flex; flex-direction: column; min-height: 0; z-index: 1;
-  background: var(--surface-transparent); border: none;
-}
-.mm-sites-wrap {
-  position: relative; display: flex; flex-direction: column;
-  flex: 0 0 196px; max-height: 100%; min-height: 0; z-index: 1;
-}
+.mm-col { display: flex; flex-direction: column; min-height: 0; z-index: 1; background: var(--surface-transparent); border: none; }
+.mm-sites-wrap { position: relative; display: flex; flex-direction: column; flex: 0 0 196px; max-height: 100%; min-height: 0; z-index: 1; }
 .mm-library.is-compact .mm-sites-wrap { flex-basis: 158px; }
 .mm-sites-ruler { right: -24px; }
 .mm-library.is-compact .mm-sites-ruler { right: -22px; }
-.mm-col--sites {
-  flex: 1 1 auto; gap: 6px; max-height: 100%;
-  overflow-y: auto; overflow-x: hidden; padding: 4px 0;
-  scrollbar-width: none;
-}
+.mm-col--sites { flex: 1 1 auto; gap: 6px; max-height: 100%; overflow-y: auto; overflow-x: hidden; padding: 4px 0; scrollbar-width: none; }
 .mm-col--sites::-webkit-scrollbar { display: none; }
 .mm-library.is-compact .mm-col--sites { gap: 5px; }
 
-.mm-site-node {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 8px 10px;
-  border-radius: 12px; border: 1px solid var(--border-transparent);
-  background: var(--surface-transparent); color: var(--text-primary);
-  text-align: left; cursor: pointer; box-shadow: none;
-  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
-}
+.mm-site-node { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid var(--border-transparent); background: var(--surface-transparent); color: var(--text-primary); text-align: left;
+  cursor: pointer; box-shadow: none; transition: background-color 150ms ease, color 150ms ease, transform 150ms ease; }
 .mm-site-node:hover { background: var(--bg-hover); transform: translateX(2px); }
 .mm-site-node.is-active,
 .mm-site-node.is-creator-site { background: var(--accent-soft); color: var(--accent); }
 .mm-site-node.is-active .mm-site-arrow,
 .mm-site-node.is-creator-site .mm-site-arrow { color: var(--accent); opacity: 1; }
 
-.mm-site-badge {
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  min-width: 28px; height: 24px; padding: 0 5px; border-radius: 7px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
-  color: var(--text-secondary); background: var(--bg-surface-subtle); border: none;
-  transition: color 150ms ease, background-color 150ms ease;
-}
+.mm-site-badge { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 28px; height: 24px;
+  padding: 0 5px; border-radius: 7px; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; color: var(--text-secondary);
+  background: var(--bg-surface-subtle); border: none; transition: color 150ms ease, background-color 150ms ease; }
 .mm-site-badge.is-icon :deep(svg) { width: 14px; height: 14px; display: block; }
 .mm-site-node.is-active .mm-site-badge,
 .mm-site-node.is-creator-site .mm-site-badge { color: var(--accent); background: var(--accent-soft); }
@@ -536,62 +435,40 @@ onBeforeUnmount(() => {
 .mm-site-stats { font-size: 11px; color: var(--text-secondary); }
 .mm-site-arrow { display: inline-flex; color: var(--text-muted); opacity: 0.65; transform: scale(0.76); flex-shrink: 0; }
 
-.mm-col--panel {
-  flex: 1 1 0; min-width: 0; max-width: 366px; height: auto;
-  max-height: min(var(--mm-panel-height, 840px), 100%);
-  overflow: hidden; background: var(--surface-transparent); border: none; box-shadow: none;
-}
+.mm-col--panel { flex: 1 1 0; min-width: 0; max-width: 366px; height: auto; max-height: min(var(--mm-panel-height, 840px), 100%);
+  overflow: hidden; background: var(--surface-transparent); border: none; box-shadow: none; }
 .mm-panel-header { display: flex; flex-direction: column; flex-shrink: 0; padding: 6px 8px 8px; border-bottom: none; }
 .mm-panel-title-row { display: flex; align-items: center; gap: 8px; }
 .mm-panel-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
 .mm-panel-count { font-size: 11px; color: var(--text-muted); background: var(--surface-transparent); border: none; }
 
-.mm-creator-list-wrap {
-  position: relative; display: flex; flex-direction: column;
-  flex: 1 1 auto; min-height: 0; overflow: hidden;
-}
-.mm-creator-list {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  padding: 4px 74px 4px 4px; display: flex; flex-direction: column;
-  scrollbar-width: none;
-}
+.mm-creator-list-wrap { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.mm-creator-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 74px 4px 4px; display: flex;
+  flex-direction: column; scrollbar-width: none; }
 .mm-creator-list::-webkit-scrollbar { display: none; }
 .mm-creator-list.is-drag-scrollable { cursor: grab; }
 .mm-creator-list.is-dragging-scroll,
 .mm-creator-list.is-dragging-scroll * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 .mm-creator-list.is-dragging-scroll .mm-creator-row,
 .mm-creator-list.is-dragging-scroll .mm-load-more { pointer-events: none; }
-.mm-creator-list-inner {
-  display: flex; flex-direction: column; gap: 2px;
-  margin-block: auto; width: 100%; flex-shrink: 0;
-}
+.mm-creator-list-inner { display: flex; flex-direction: column; gap: 2px; margin-block: auto; width: 100%; flex-shrink: 0; }
 .mm-creator-item { display: flex; align-items: center; gap: 4px; width: 100%; }
-.mm-creator-row {
-  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 7px 10px;
-  border-radius: 10px; border: none; background: var(--surface-transparent);
-  color: var(--text-primary); text-align: left; cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
-}
-.mm-add-folder-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 36px; padding: 6px 10px;
-  border-radius: 10px; border: 1px dashed var(--border-strong); background: var(--surface-transparent);
+.mm-creator-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px;
+  border: none; background: var(--surface-transparent); color: var(--text-primary); text-align: left; cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease; }
+.mm-add-folder-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 36px;
+  padding: 6px 10px; border-radius: 10px; border: 1px dashed var(--border-strong); background: var(--surface-transparent);
   color: var(--text-secondary); font-size: 12px; font-weight: 500; cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
 .mm-add-folder-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent-border); color: var(--accent); }
-.mm-panel-add-btn {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
-  border-radius: 999px; border: 1px solid var(--accent-border); background: var(--accent-soft);
-  color: var(--accent); font-size: 11.5px; font-weight: 500; cursor: pointer; flex-shrink: 0;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
+.mm-panel-add-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
+  border-radius: 999px; border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent); font-size: 11.5px;
+  font-weight: 500; cursor: pointer; flex-shrink: 0; transition: background-color 140ms ease, border-color 140ms ease; }
 .mm-panel-add-btn:hover:not(:disabled) { background: var(--accent-hover); }
 .mm-add-ico { display: inline-flex; align-items: center; justify-content: center; }
-.mm-remove-btn {
-  flex-shrink: 0; height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-transparent);
-  background: var(--surface-transparent); color: var(--text-muted); font-size: 11px; cursor: pointer;
-  opacity: 0.72; transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
+.mm-remove-btn { flex-shrink: 0; height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-transparent);
+  background: var(--surface-transparent); color: var(--text-muted); font-size: 11px; cursor: pointer; opacity: 0.72;
+  transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
 .mm-creator-item:hover .mm-remove-btn, .mm-remove-btn:focus-visible { opacity: 1; }
 .mm-remove-btn:hover:not(:disabled) { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
 .mm-add-folder-btn:disabled, .mm-panel-add-btn:disabled, .mm-remove-btn:disabled { opacity: 0.5; cursor: default; }
@@ -600,11 +477,8 @@ onBeforeUnmount(() => {
 .mm-creator-row.is-active .mm-creator-name,
 .mm-creator-row.is-active .mm-creator-count { color: var(--accent); font-weight: 600; }
 
-.mm-avatar {
-  width: 30px; height: 30px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--bg-surface-subtle); border: none;
-}
+.mm-avatar { width: 30px; height: 30px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: inline-flex; align-items: center;
+  justify-content: center; background: var(--bg-surface-subtle); border: none; }
 .mm-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .mm-avatar-fallback { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .mm-creator-name-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
@@ -613,35 +487,20 @@ onBeforeUnmount(() => {
 .mm-creator-count { font-size: 11px; color: var(--text-muted); background: var(--surface-transparent); border: none; flex-shrink: 0; }
 
 .mm-list-empty, .mm-load-more { padding: 12px 10px; text-align: center; font-size: 12px; color: var(--text-muted); }
-.mm-load-more {
-  border: none; border-radius: 10px; background: var(--surface-transparent);
-  color: var(--text-secondary); cursor: pointer; margin-top: 4px;
-  transition: background-color 120ms ease, color 120ms ease;
-}
+.mm-load-more { border: none; border-radius: 10px; background: var(--surface-transparent); color: var(--text-secondary); cursor: pointer;
+  margin-top: 4px; transition: background-color 120ms ease, color 120ms ease; }
 .mm-load-more:hover { background: var(--bg-hover); color: var(--text-primary); }
 
-.mm-empty {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  max-width: min(580px, 100%); padding: 16px 8px;
-  background: var(--surface-transparent); border: none;
-  pointer-events: auto;
-}
+.mm-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: min(580px, 100%); padding: 16px 8px;
+  background: var(--surface-transparent); border: none; pointer-events: auto; }
 .mm-library.is-compact .mm-empty { max-width: min(526px, 100%); }
 .mm-empty-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .mm-empty-sub { font-size: 12px; color: var(--text-secondary); }
 
 /* 文件夹态：左侧收拢为仅留插件列表，内部透明并由壳层 L0.5 提供纯暗度蒙版 */
-.mm-dock {
-  position: absolute; left: 0; top: 0; bottom: 0; z-index: 20;
-  overflow: hidden; display: flex; flex-direction: column;
-  border: none; border-radius: 0; padding: 0;
-  background: var(--surface-transparent); box-shadow: none;
-  color: var(--text-secondary);
-}
-.mm-dock-scroll {
-  height: 100%; overflow-y: auto; overflow-x: hidden;
-  display: flex; align-items: center; scrollbar-width: none;
-}
+.mm-dock { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; overflow: hidden; display: flex; flex-direction: column;
+  border: none; border-radius: 0; padding: 0; background: var(--surface-transparent); box-shadow: none; color: var(--text-secondary); }
+.mm-dock-scroll { height: 100%; overflow-y: auto; overflow-x: hidden; display: flex; align-items: center; scrollbar-width: none; }
 .mm-dock-scroll::-webkit-scrollbar { display: none; }
 .mm-dock-canvas { position: relative; flex-shrink: 0; }
 .mm-dock-node { position: absolute; z-index: 1; }

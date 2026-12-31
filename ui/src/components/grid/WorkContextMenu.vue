@@ -15,10 +15,13 @@ const props = defineProps<{
   folderHints?: FolderCapabilities
   hideWorkActions?: boolean
   isPageItem?: boolean
+  canToggleSelectMode?: boolean
+  selectMode?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'toggleSelectMode'): void
 }>()
 
 const workActions = useWorkActionBus()
@@ -39,13 +42,9 @@ const NATIVE_CAPTION_W = 150
 
 const sourceManifest = computed(() => (props.item ? getPluginManifest(props.item.source) : undefined))
 
-const isGalleryFolderWork = computed<boolean>(() =>
-  Boolean(sourceManifest.value?.work_as_folder && !props.isPageItem),
-)
+const isGalleryFolderWork = computed<boolean>(() => Boolean(sourceManifest.value?.work_as_folder && !props.isPageItem))
 
-const copyPathLabel = computed(() =>
-  isGalleryFolderWork.value ? '复制文件夹路径' : '复制文件路径',
-)
+const copyPathLabel = computed(() => isGalleryFolderWork.value ? '复制文件夹路径' : '复制文件路径')
 
 const capabilitiesReady = computed(() => Boolean(props.folderHints || detailLoaded.value))
 
@@ -84,9 +83,8 @@ const effectiveCanMoveFavorite = computed<boolean>(() => {
 })
 
 const workUrl = computed(() => (props.item ? resolveWorkWebUrl(props.item, detail.value) : ''))
-const authorUrl = computed(() =>
-  props.item ? resolveWorkAuthorUrl(props.item, detail.value, effectiveIsLikesFolder.value) : '',
-)
+const authorUrl = computed(
+  () => props.item ? resolveWorkAuthorUrl(props.item, detail.value, effectiveIsLikesFolder.value) : '')
 
 const showOpenWork = computed(() => {
   if (!props.item) return false
@@ -130,23 +128,11 @@ const showMoveFavorite = computed(() =>
   ),
 )
 
-const showDelete = computed(() =>
-  Boolean(
-    props.item &&
-      !props.hideWorkActions &&
-      capabilitiesReady.value &&
-      !effectiveIsLikesFolder.value,
-  ),
-)
+const showDelete = computed(
+  () => Boolean(props.item && !props.hideWorkActions && capabilitiesReady.value && !effectiveIsLikesFolder.value))
 
-const showBlacklist = computed(() =>
-  Boolean(
-    props.item &&
-      !props.hideWorkActions &&
-      capabilitiesReady.value &&
-      !effectiveIsLikesFolder.value,
-  ),
-)
+const showBlacklist = computed(
+  () => Boolean(props.item && !props.hideWorkActions && capabilitiesReady.value && !effectiveIsLikesFolder.value))
 
 async function ensureDetail(): Promise<WorkDetail | null> {
   if (detail.value) return detail.value
@@ -182,10 +168,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 async function updatePosition() {
   const seq = ++layoutSeq
-  if (!props.item) {
-    positioned.value = false
-    return
-  }
+  if (!props.item) return
 
   await nextTick()
   if (seq !== layoutSeq || !props.item || !menuEl.value) return
@@ -262,11 +245,7 @@ function parentDirPath(pathStr: string): string {
   return sepIdx > 0 ? clean.slice(0, sepIdx) : ''
 }
 
-function resolveLocalTargetPath(
-  current: WorkItem,
-  d: WorkDetail | null,
-  isFolderWork: boolean,
-): string {
+function resolveLocalTargetPath(current: WorkItem, d: WorkDetail | null, isFolderWork: boolean): string {
   if (isFolderWork) {
     const folderPath = (d?.full_folder_path || '').trim()
     if (folderPath) return folderPath
@@ -289,9 +268,7 @@ async function onOpenLocalPath() {
   const d = await ensureDetail()
   const targetPath = resolveLocalTargetPath(current, d, isFolderWork)
   if (!targetPath) {
-    workActions.notify(
-      isFolderWork ? '未找到该图集的本地文件夹路径' : '未找到该作品的本地文件路径',
-    )
+    workActions.notify(isFolderWork ? '未找到该图集的本地文件夹路径' : '未找到该作品的本地文件路径')
     return
   }
   try {
@@ -309,9 +286,7 @@ async function onCopyFilePath() {
   const d = await ensureDetail()
   const targetPath = resolveLocalTargetPath(current, d, isFolderWork)
   if (!targetPath) {
-    workActions.notify(
-      isFolderWork ? '未找到该图集的本地文件夹路径' : '未找到该作品的本地文件路径',
-    )
+    workActions.notify(isFolderWork ? '未找到该图集的本地文件夹路径' : '未找到该作品的本地文件路径')
     return
   }
   const ok = await copyTextToClipboard(targetPath)
@@ -388,38 +363,23 @@ function onRenameSeries() {
   const current = props.item
   if (!current?.series_id) return
   emit('close')
-  openSeriesDialog({
-    kind: 'rename',
-    source: current.source,
-    creatorId: current.creator_id,
-    seriesId: current.series_id,
-    title: current.series_title || current.title,
-  })
+  openSeriesDialog({ kind: 'rename', source: current.source, creatorId: current.creator_id, seriesId: current.series_id,
+    title: current.series_title || current.title })
 }
 
 function onDissolveSeries() {
   const current = props.item
   if (!current?.series_id) return
   emit('close')
-  openSeriesDialog({
-    kind: 'dissolve',
-    source: current.source,
-    creatorId: current.creator_id,
-    seriesId: current.series_id,
-    title: current.series_title || current.title,
-  })
+  openSeriesDialog({ kind: 'dissolve', source: current.source, creatorId: current.creator_id,
+    seriesId: current.series_id, title: current.series_title || current.title })
 }
 
 function onAddToSeries() {
   const current = props.item
   if (!current) return
   emit('close')
-  openSeriesDialog({
-    kind: 'add',
-    source: current.source,
-    creatorId: current.creator_id,
-    workIds: [current.id],
-  })
+  openSeriesDialog({ kind: 'add', source: current.source, creatorId: current.creator_id, workIds: [current.id] })
 }
 
 function onDelete() {
@@ -434,6 +394,11 @@ function onBlacklist() {
   if (!current) return
   emit('close')
   workActions.blacklistSingleWork(current)
+}
+
+function onToggleSelectMode() {
+  emit('close')
+  emit('toggleSelectMode')
 }
 
 function onGlobalPointerDown(ev: MouseEvent) {
@@ -471,17 +436,14 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="item"
-      ref="menuEl"
-      class="work-ctx-menu"
+    <Transition name="spatial-menu-pop" @after-leave="positioned = false">
+    <div v-if="item" ref="menuEl" class="work-ctx-menu"
       :style="{
         left: `${pos.x}px`,
         top: `${pos.y}px`,
         visibility: positioned ? 'visible' : 'hidden',
       }"
-      @contextmenu.prevent
-    >
+      @contextmenu.prevent>
       <button type="button" class="wcm-item" @click="onOpenLocalPath">
         <span class="wcm-ico" v-html="ICONS.folderExplorer"></span>
         <span>打开路径</span>
@@ -538,91 +500,39 @@ onBeforeUnmount(() => {
         <span class="wcm-ico" v-html="ICONS.ban"></span>
         <span>加入黑名单</span>
       </button>
+
+      <template v-if="canToggleSelectMode">
+        <div class="wcm-sep"></div>
+        <button type="button" class="wcm-item" @click="onToggleSelectMode">
+          <span class="wcm-ico" v-html="ICONS.tbSelect"></span>
+          <span>{{ selectMode ? '退出多选' : '批量选择' }}</span>
+        </button>
+      </template>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
-.work-ctx-menu {
-  position: fixed;
-  z-index: 9600;
-  min-width: 172px;
-  padding: 5px;
-  border-radius: 8px;
-  background: var(--bg-menu);
-  border: 1px solid var(--border-menu);
-  box-shadow: var(--shadow-menu);
-  backdrop-filter: blur(26px) saturate(155%);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  user-select: none;
-  animation: wcmIn 0.11s cubic-bezier(0.16, 1, 0.3, 1);
-}
+.work-ctx-menu { position: fixed; z-index: 9600; min-width: 172px; padding: 5px; border-radius: 8px; background: var(--bg-menu);
+  border: 1px solid var(--border-menu); box-shadow: var(--shadow-menu); backdrop-filter: blur(26px) saturate(155%); display: flex;
+  flex-direction: column; gap: 2px; user-select: none; }
 
-@keyframes wcmIn {
-  from {
-    opacity: 0;
-    transform: translateY(-3px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
+.wcm-item { width: 100%; border: none; background: transparent; color: var(--text-primary); font-size: 12.5px; line-height: 1.3;
+  padding: 7px 10px; border-radius: 5px; display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+  transition: background 0.12s ease, color 0.12s ease; }
 
-.wcm-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  line-height: 1.3;
-  padding: 7px 10px;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.12s ease, color 0.12s ease;
-}
+.wcm-item:hover { background: var(--bg-hover); }
 
-.wcm-item:hover {
-  background: var(--bg-hover);
-}
+.wcm-item:active { background: var(--bg-active); }
 
-.wcm-item:active {
-  background: var(--bg-active);
-}
+.wcm-item.danger { color: var(--status-danger); }
 
-.wcm-item.danger {
-  color: var(--status-danger);
-}
+.wcm-item.danger:hover { background: var(--status-danger-bg); color: var(--status-danger); }
 
-.wcm-item.danger:hover {
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-}
+.wcm-ico { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: 0.88; }
 
-.wcm-ico {
-  width: 15px;
-  height: 15px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  opacity: 0.88;
-}
+.wcm-ico :deep(svg) { width: 14px; height: 14px; }
 
-.wcm-ico :deep(svg) {
-  width: 14px;
-  height: 14px;
-}
-
-.wcm-sep {
-  height: 1px;
-  margin: 3px 6px;
-  background: var(--border-subtle);
-}
+.wcm-sep { height: 1px; margin: 3px 6px; background: var(--border-subtle); }
 </style>

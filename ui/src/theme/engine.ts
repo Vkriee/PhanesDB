@@ -1,25 +1,9 @@
 // @role: 主题派生、校验、DOM 应用、JS 兜底与首屏防闪缓存引擎
 
-import {
-  contrastRatio,
-  evaluateColorExpression,
-  evaluateCompositeCssValue,
-  formatCssColor,
-  formatHex6,
-  parseSimpleColor,
-  type RgbaColor,
-} from './colorMath.ts'
-import {
-  DEFAULT_ACCENT_HEX,
-  DEFAULT_PRESET_ID,
-  DEFAULT_THEME_PRESET,
-  THEME_PRESET_MAP,
-} from './presets/index.ts'
-import {
-  TOKEN_REGISTRY,
-  TOKEN_REGISTRY_MAP,
-  getTokenDeriveExpr,
-} from './tokenRegistry.ts'
+import { contrastRatio, evaluateColorExpression, evaluateCompositeCssValue, formatCssColor, formatHex6,
+  parseSimpleColor, type RgbaColor } from './colorMath.ts'
+import { DEFAULT_ACCENT_HEX, DEFAULT_PRESET_ID, DEFAULT_THEME_PRESET, THEME_PRESET_MAP } from './presets/index.ts'
+import { TOKEN_REGISTRY, TOKEN_REGISTRY_MAP, getTokenDeriveExpr } from './tokenRegistry.ts'
 import type { ThemeCacheSummary, ThemeConfig, ThemeMode, ThemePresetId } from './types.ts'
 
 export const THEME_SCHEMA_VERSION = 1
@@ -54,11 +38,7 @@ export function normalizeHex6(value: unknown, fallback: string): string {
   return fallback.toLowerCase()
 }
 
-export function isValidCssTokenValue(
-  tokenName: string,
-  value: unknown,
-  cssSupports?: CssSupportsFn,
-): boolean {
+export function isValidCssTokenValue(tokenName: string, value: unknown, cssSupports?: CssSupportsFn): boolean {
   if (typeof value !== 'string') return false
   const s = value.trim()
   if (!s || s.length > 240) return false
@@ -73,9 +53,7 @@ export function isValidCssTokenValue(
 
   const supportsFn: CssSupportsFn | undefined =
     cssSupports ||
-    (typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
-      ? (p, v) => CSS.supports(p, v)
-      : undefined)
+    (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' ? (p, v) => CSS.supports(p, v) : undefined)
 
   if (isShadow) {
     if (low === 'none') return true
@@ -118,10 +96,8 @@ export function resolveSystemColorMode(): ThemeMode {
   return 'dark'
 }
 
-export function resolveEffectiveThemeParams(
-  config: ThemeConfig,
-  systemMode?: ThemeMode,
-): { mode: ThemeMode; accent: string; neutral: string } {
+export function resolveEffectiveThemeParams(config: ThemeConfig,
+  systemMode?: ThemeMode): { mode: ThemeMode; accent: string; neutral: string } {
   if (config.preset === 'system') {
     const mode: ThemeMode = systemMode || resolveSystemColorMode()
     const basePreset = THEME_PRESET_MAP[mode] || DEFAULT_THEME_PRESET
@@ -140,11 +116,8 @@ export function createDefaultThemeConfig(presetId: string = DEFAULT_PRESET_ID): 
   return {
     version: THEME_SCHEMA_VERSION,
     preset: preset.id as ThemePresetId,
-    seed: {
-      accent: preset.seed.accent.toLowerCase(),
-      neutral: preset.seed.neutral.toLowerCase(),
-      mode: preset.seed.mode,
-    },
+    seed: { accent: preset.seed.accent.toLowerCase(), neutral: preset.seed.neutral.toLowerCase(),
+      mode: preset.seed.mode },
     overrides: {},
     appBgOpacity: preset.appBgOpacity,
   }
@@ -178,11 +151,8 @@ export function normalizeThemeConfig(raw: unknown, cssSupports?: CssSupportsFn):
   const mode: ThemeMode =
     rawSeed.mode === 'dark' || rawSeed.mode === 'light' ? rawSeed.mode : preset.seed.mode
 
-  const seed = {
-    accent: normalizeHex6(rawSeed.accent, preset.seed.accent),
-    neutral: normalizeHex6(rawSeed.neutral, preset.seed.neutral),
-    mode,
-  }
+  const seed = { accent: normalizeHex6(rawSeed.accent, preset.seed.accent),
+    neutral: normalizeHex6(rawSeed.neutral, preset.seed.neutral), mode }
 
   const overrides: Record<string, string> = {}
   if (obj.overrides && typeof obj.overrides === 'object' && !Array.isArray(obj.overrides)) {
@@ -198,13 +168,7 @@ export function normalizeThemeConfig(raw: unknown, cssSupports?: CssSupportsFn):
     appBgOpacity = Number(Math.max(0, Math.min(1, obj.appBgOpacity)).toFixed(2))
   }
 
-  return {
-    version: THEME_SCHEMA_VERSION,
-    preset: presetId,
-    seed,
-    overrides,
-    appBgOpacity,
-  }
+  return { version: THEME_SCHEMA_VERSION, preset: presetId, seed, overrides, appBgOpacity }
 }
 
 export function isGlassPreset(_presetId: string): boolean {
@@ -220,21 +184,15 @@ export interface ResolveThemeOptions {
  * 解析需要写入 :root 的覆盖层（仅含种子、明暗锚点、预设覆盖与用户覆盖）。
  * 当浏览器支持 color-mix() 时，仅写入该极简集合，其余派生由 tokens.css 原生计算。
  */
-export function resolveThemeOverlay(
-  rawConfig: ThemeConfig,
-  cssSupports?: CssSupportsFn,
-  systemMode?: ThemeMode,
-): Record<string, string> {
+export function resolveThemeOverlay(rawConfig: ThemeConfig, cssSupports?: CssSupportsFn,
+  systemMode?: ThemeMode): Record<string, string> {
   const config = normalizeThemeConfig(rawConfig, cssSupports)
   const preset = THEME_PRESET_MAP[config.preset] || DEFAULT_THEME_PRESET
   const effective = resolveEffectiveThemeParams(config, systemMode)
   const mode = effective.mode
 
-  const overlay: Record<string, string> = {
-    '--seed-accent': effective.accent,
-    '--seed-neutral': effective.neutral,
-    '--app-bg-opacity': String(config.appBgOpacity),
-  }
+  const overlay: Record<string, string> = { '--seed-accent': effective.accent, '--seed-neutral': effective.neutral,
+    '--app-bg-opacity': String(config.appBgOpacity) }
 
   // 明暗模式差异锚点（L1/L2 中具有 deriveLight 的 token）
   for (const def of TOKEN_REGISTRY) {
@@ -289,32 +247,21 @@ export interface ComputedThemeResult {
 
 function alphaOver(fg: RgbaColor, bg: RgbaColor): RgbaColor {
   const a = Math.max(0, Math.min(1, fg.a))
-  return {
-    r: fg.r * a + bg.r * (1 - a),
-    g: fg.g * a + bg.g * (1 - a),
-    b: fg.b * a + bg.b * (1 - a),
-    a: 1,
-  }
+  return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a), a: 1 }
 }
 
 /**
  * 确定性计算全部 84 个 Token 的实际色值（供 JS 兜底、宿主底色、对比度提示与单测使用）。
  */
-export function resolveComputedTokens(
-  rawConfig: ThemeConfig,
-  cssSupports?: CssSupportsFn,
-  systemMode?: ThemeMode,
-): ComputedThemeResult {
+export function resolveComputedTokens(rawConfig: ThemeConfig, cssSupports?: CssSupportsFn,
+  systemMode?: ThemeMode): ComputedThemeResult {
   const config = normalizeThemeConfig(rawConfig, cssSupports)
   const effective = resolveEffectiveThemeParams(config, systemMode)
   const overlay = resolveThemeOverlay(config, cssSupports, systemMode)
   const mode = effective.mode
 
-  const expressions: Record<string, string> = {
-    '--seed-accent': effective.accent,
-    '--seed-neutral': effective.neutral,
-    '--app-bg-opacity': String(config.appBgOpacity),
-  }
+  const expressions: Record<string, string> = { '--seed-accent': effective.accent, '--seed-neutral': effective.neutral,
+    '--app-bg-opacity': String(config.appBgOpacity) }
 
   for (const def of TOKEN_REGISTRY) {
     expressions[def.name] = getTokenDeriveExpr(def, mode)
@@ -322,11 +269,8 @@ export function resolveComputedTokens(
   Object.assign(expressions, overlay)
 
   const lookup = (name: string): string | undefined => expressions[name]
-  const resolved: Record<string, string> = {
-    '--seed-accent': effective.accent,
-    '--seed-neutral': effective.neutral,
-    '--app-bg-opacity': String(config.appBgOpacity),
-  }
+  const resolved: Record<string, string> = { '--seed-accent': effective.accent, '--seed-neutral': effective.neutral,
+    '--app-bg-opacity': String(config.appBgOpacity) }
 
   for (const def of TOKEN_REGISTRY) {
     const rawExpr = expressions[def.name]
@@ -378,22 +322,13 @@ export function resolveComputedTokens(
     resolved,
     windowSolidHex,
     textPrimaryHex: formatHex6(textPrimaryRgba),
-    hostPalette: {
-      mode,
-      windowBg: windowSolidHex,
-      trayBg: formatHex6(solidTrayBg),
-      trayBorder: formatHex6(solidTrayBorder),
-      trayHover: formatHex6(solidTrayHover),
-      trayFg: formatHex6(solidTrayFg),
-      trayDanger: formatHex6(solidTrayDanger),
-    },
+    hostPalette: { mode, windowBg: windowSolidHex, trayBg: formatHex6(solidTrayBg),
+      trayBorder: formatHex6(solidTrayBorder), trayHover: formatHex6(solidTrayHover), trayFg: formatHex6(solidTrayFg),
+      trayDanger: formatHex6(solidTrayDanger) },
     isGlass: false,
-    contrast: {
-      textOnApp: contrastRatio(textPrimaryRgba, compositeApp),
-      textOnCard: contrastRatio(textPrimaryRgba, compositeCard),
-      accentOnCard: contrastRatio(accentRgba, compositeCard),
-      textOnAccent: contrastRatio(textOnAccentRgba, accentRgba),
-    },
+    contrast: { textOnApp: contrastRatio(textPrimaryRgba, compositeApp),
+      textOnCard: contrastRatio(textPrimaryRgba, compositeCard), accentOnCard: contrastRatio(accentRgba, compositeCard),
+      textOnAccent: contrastRatio(textOnAccentRgba, accentRgba) },
   }
 }
 
@@ -418,10 +353,7 @@ export interface ApplyThemeOptions {
 /**
  * 将主题配置应用到 DOM :root，并刷新首屏防闪 localStorage 缓存。
  */
-export function applyTheme(
-  rawConfig: ThemeConfig,
-  opts: ApplyThemeOptions = {},
-): ComputedThemeResult {
+export function applyTheme(rawConfig: ThemeConfig, opts: ApplyThemeOptions = {}): ComputedThemeResult {
   const computed = resolveComputedTokens(rawConfig, undefined, opts.systemMode)
   const { config, effectiveMode, isGlass } = computed
   const root = opts.root || (typeof document !== 'undefined' ? document.documentElement : undefined)
@@ -458,18 +390,10 @@ export function applyTheme(
 
   if (opts.persistCache !== false && typeof localStorage !== 'undefined') {
     try {
-      const summary: ThemeCacheSummary = {
-        version: THEME_SCHEMA_VERSION,
-        preset: config.preset,
-        mode: effectiveMode,
-        isGlass,
-        bgWindowSolid: computed.windowSolidHex,
-        textPrimary: computed.textPrimaryHex,
-        seedAccent: config.seed.accent,
-        seedNeutral: config.seed.neutral,
-        appBgOpacity: config.appBgOpacity,
-        overrides: config.overrides,
-      }
+      const summary: ThemeCacheSummary = { version: THEME_SCHEMA_VERSION, preset: config.preset, mode: effectiveMode,
+        isGlass, bgWindowSolid: computed.windowSolidHex, textPrimary: computed.textPrimaryHex,
+        seedAccent: config.seed.accent, seedNeutral: config.seed.neutral, appBgOpacity: config.appBgOpacity,
+        overrides: config.overrides }
       localStorage.setItem(THEME_STORAGE_CACHE_KEY, JSON.stringify(summary))
     } catch {
       // 隐私模式或存储受限时静默忽略

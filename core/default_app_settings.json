@@ -27,6 +27,7 @@
     "mind_map_panel_height": 840,
     "mind_map_scrim_opacity": 0.72,
     "folder_cluster_zoom": 1.0,
+    "folder_cluster_wide_canvas": false,
     "spatial_rail": {
       "rows": 3,
       "row_gap": 10,
@@ -47,7 +48,10 @@
       "blur_px": 0,
       "playback_rate": 1.0,
       "muted": true,
-      "pause_when_hidden": true
+      "pause_when_hidden": true,
+      "home_favorites_opacity": 0.88,
+      "home_favorites_edges": [],
+      "home_favorites_edge_span": 0.42
     }
   },
   "plugins_global": {

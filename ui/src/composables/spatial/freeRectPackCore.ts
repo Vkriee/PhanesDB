@@ -1,14 +1,10 @@
-// @role: 主页默认收藏夹居中有机紧密聚簇自由矩形装箱公开 API 与作品槽位匹配
+// @role: 主页默认收藏夹居中有机紧密聚簇与贴边内凹自由矩形装箱公开 API 与作品槽位匹配
 import type { WorkItem } from '../../types/media.ts'
-import {
-  buildTinyFallbackCluster,
-  measureClusterBounds,
-  packClusterOnce,
-  type ClusterBounds,
-  type ClusterCardSpec,
-  type ClusterPlacedRect,
-  type ClusterSafeBox,
-} from './freeRectPackCluster.ts'
+import type { HomeFavoritesEdge } from '../../types/system.ts'
+import { buildTinyFallbackCluster, measureClusterBounds, packClusterOnce, type ClusterBounds, type ClusterCardSpec,
+  type ClusterPlacedRect, type ClusterSafeBox } from './freeRectPackCluster.ts'
+import { computeEdgeAnchoredRects, type EdgeCardCandidate } from './freeRectPackEdges.ts'
+import { clampHomeFavoritesEdgeSpan, normalizeHomeFavoritesEdges } from './wallpaperPrefs.ts'
 
 export type FreeRectClusterBounds = ClusterBounds
 
@@ -44,6 +40,10 @@ export interface FreeRectPackConfig {
   minSlotHeight?: number
   maxSlots?: number
   seed?: number
+  /** 贴边布局集合（空数组保持居中四边不规则聚簇） */
+  edges?: ReadonlyArray<HomeFavoritesEdge>
+  /** 贴边布局最大占屏比例（0.25..0.65，默认 0.42） */
+  edgeSpan?: number
 }
 
 export interface FreeRectPackResult {
@@ -68,9 +68,8 @@ const MAX_AUTO_SLOTS = 16
 const MAX_FIT_PASSES = 7
 
 /** 缺省未传入 items 时的自然宽高比分布（兼顾长竖图、竖图、方图、横图与宽横图） */
-const SYNTHETIC_ASPECT_PALETTE: ReadonlyArray<number> = [
-  0.56, 1.48, 1.62, 0.62, 0.72, 1.56, 0.68, 1.24, 0.76, 1.68, 0.58, 1.42, 0.84, 1.32, 0.65, 1.52,
-]
+const SYNTHETIC_ASPECT_PALETTE: ReadonlyArray<number> = [0.56, 1.48, 1.62, 0.62, 0.72, 1.56, 0.68, 1.24, 0.76, 1.68,
+  0.58, 1.42, 0.84, 1.32, 0.65, 1.52]
 
 function finiteOr(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
@@ -120,10 +119,8 @@ export function dedupeWorksByIdentity(items: ReadonlyArray<WorkItem>): WorkItem[
 }
 
 /** 解析并温和钳制作品宽高比到 [0.46, 2.25]，屏蔽 0/NaN/负数与极端长条变形 */
-export function resolveSafeAspectRatio(
-  item: Pick<WorkItem, 'source' | 'work_id' | 'id' | 'cover_width' | 'cover_height'>,
-  ratios?: Readonly<Record<string, number>>,
-): number {
+export function resolveSafeAspectRatio(item: Pick<WorkItem,
+  'source' | 'work_id' | 'id' | 'cover_width' | 'cover_height'>, ratios?: Readonly<Record<string, number>>): number {
   const live = ratios?.[workIdentityKey(item)]
   let raw = 1
   if (typeof live === 'number' && Number.isFinite(live) && live > 0) {
@@ -148,11 +145,7 @@ export function computeAspectMismatch(slotAspect: number, itemAspect: number): n
   return Math.abs(Math.log(s / a))
 }
 
-function resolveSafePadding(
-  config: FreeRectPackConfig,
-  containerW: number,
-  containerH: number,
-): ClusterSafeBox {
+function resolveSafePadding(config: FreeRectPackConfig, containerW: number, containerH: number): ClusterSafeBox {
   const hasEdge = hasFinite(config.edgePadding)
   const hasAnyPad =
     hasFinite(config.paddingLeft) ||
@@ -179,22 +172,11 @@ function resolveSafePadding(
   const padT = sumY > maxPadSumY && sumY > 0 ? Math.floor((rawT / sumY) * maxPadSumY) : rawT
   const padB = sumY > maxPadSumY && sumY > 0 ? Math.max(0, maxPadSumY - padT) : rawB
 
-  return {
-    left: padL,
-    top: padT,
-    right: containerW - padR,
-    bottom: containerH - padB,
-    width: Math.max(1, containerW - padL - padR),
-    height: Math.max(1, containerH - padT - padB),
-  }
+  return { left: padL, top: padT, right: containerW - padR, bottom: containerH - padB,
+    width: Math.max(1, containerW - padL - padR), height: Math.max(1, containerH - padT - padB) }
 }
 
-function resolveTargetSlotCount(
-  stageW: number,
-  stageH: number,
-  availableItems: number,
-  maxSlots: number,
-): number {
+function resolveTargetSlotCount(stageW: number, stageH: number, availableItems: number, maxSlots: number): number {
   if (availableItems <= 0 || stageW <= 0 || stageH <= 0) return 0
   if (availableItems <= 3) return Math.min(availableItems, maxSlots)
   const byArea = Math.round((stageW * stageH) / DEFAULT_TARGET_AREA_PX)
@@ -204,11 +186,7 @@ function resolveTargetSlotCount(
   return clamp(byArea, autoMin, Math.max(autoMin, autoMax))
 }
 
-function buildCardSpecs(
-  targetCount: number,
-  config: FreeRectPackConfig,
-  rng: () => number,
-): ClusterCardSpec[] {
+function buildCardSpecs(targetCount: number, config: FreeRectPackConfig, rng: () => number): ClusterCardSpec[] {
   const specs: ClusterCardSpec[] = []
   if (config.items && config.items.length > 0) {
     const pool = dedupeWorksByIdentity(config.items)
@@ -218,11 +196,8 @@ function buildCardSpecs(
     }
     const count = Math.min(targetCount, pool.length)
     for (let i = 0; i < count; i++) {
-      specs.push({
-        aspect: resolveSafeAspectRatio(pool[i], config.ratios),
-        weight: 0.72 + rng() * 0.56,
-        preferredItemKey: workIdentityKey(pool[i]),
-      })
+      specs.push({ aspect: resolveSafeAspectRatio(pool[i], config.ratios), weight: 0.72 + rng() * 0.56,
+        preferredItemKey: workIdentityKey(pool[i]) })
     }
   } else {
     const palette = SYNTHETIC_ASPECT_PALETTE.slice()
@@ -232,10 +207,8 @@ function buildCardSpecs(
     }
     for (let i = 0; i < targetCount; i++) {
       const base = palette[i % palette.length]
-      specs.push({
-        aspect: clamp(base * (0.92 + rng() * 0.16), MIN_ITEM_ASPECT, MAX_ITEM_ASPECT),
-        weight: 0.68 + rng() * 0.62,
-      })
+      specs.push({ aspect: clamp(base * (0.92 + rng() * 0.16), MIN_ITEM_ASPECT, MAX_ITEM_ASPECT),
+        weight: 0.68 + rng() * 0.62 })
     }
   }
 
@@ -270,44 +243,59 @@ export function computeFreeRectPackLayout(config: FreeRectPackConfig): FreeRectP
   const emptyBounds: FreeRectClusterBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 }
 
   if (containerWidth === 0 || containerHeight === 0 || effectiveAvailable === 0) {
-    return {
-      slots: [],
-      containerWidth,
-      containerHeight,
-      contentWidth: 0,
-      contentHeight: 0,
-      clusterBounds: emptyBounds,
-      safeBounds: emptyBounds,
-    }
+    return { slots: [], containerWidth, containerHeight, contentWidth: 0, contentHeight: 0, clusterBounds: emptyBounds,
+      safeBounds: emptyBounds }
   }
 
   const safeBox = resolveSafePadding(config, containerWidth, containerHeight)
-  const safeBounds: FreeRectClusterBounds = {
-    minX: safeBox.left,
-    minY: safeBox.top,
-    maxX: safeBox.right,
-    maxY: safeBox.bottom,
-    width: safeBox.width,
-    height: safeBox.height,
-  }
+  const safeBounds: FreeRectClusterBounds = { minX: safeBox.left, minY: safeBox.top, maxX: safeBox.right,
+    maxY: safeBox.bottom, width: safeBox.width, height: safeBox.height }
   const gapX = Math.min(Math.max(0, Math.round(finiteOr(config.gapX, DEFAULT_GAP_X))), Math.max(0, Math.floor(safeBox.width * 0.08)))
   const gapY = Math.min(Math.max(0, Math.round(finiteOr(config.gapY, DEFAULT_GAP_Y))), Math.max(0, Math.floor(safeBox.height * 0.08)))
   const maxSlots = Math.max(1, Math.round(finiteOr(config.maxSlots, DEFAULT_MAX_SLOTS)))
   // 基于舞台尺寸（而非收缩后的安全区）决定槽位数，拖动边缘留白滑块时不增减/闪烁卡片
   const targetCount = resolveTargetSlotCount(containerWidth, containerHeight, effectiveAvailable, maxSlots)
   const seed = finiteOr(config.seed, 20260417)
+  const edges = normalizeHomeFavoritesEdges(config.edges)
+  if (edges.length > 0) {
+    const rng = createSeededRng(seed)
+    const edgeCandidates: EdgeCardCandidate[] = []
+    if (config.items && config.items.length > 0) {
+      const pool = dedupeWorksByIdentity(config.items)
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1))
+        const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp
+      }
+      const limit = Math.min(pool.length, Math.max(effectiveAvailable, 36))
+      for (let i = 0; i < limit; i++) {
+        edgeCandidates.push({ aspect: resolveSafeAspectRatio(pool[i], config.ratios), key: workIdentityKey(pool[i]) })
+      }
+    } else {
+      const palette = SYNTHETIC_ASPECT_PALETTE.slice()
+      for (let i = palette.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1))
+        const tmp = palette[i]; palette[i] = palette[j]; palette[j] = tmp
+      }
+      const limit = Math.min(Math.max(effectiveAvailable, 1), 36)
+      for (let i = 0; i < limit; i++) {
+        edgeCandidates.push({ aspect: clamp(palette[i % palette.length] * (0.92 + rng() * 0.16), MIN_ITEM_ASPECT, MAX_ITEM_ASPECT) })
+      }
+    }
+    const edgeRects = computeEdgeAnchoredRects({ safeBox, edges, edgeSpan: clampHomeFavoritesEdgeSpan(config.edgeSpan),
+      candidates: edgeCandidates, gapX, gapY, rng })
+    const edgeBounds = measureClusterBounds(edgeRects)
+    const edgeSlots: PackedRectSlot[] = edgeRects.map((r, index) => ({ slotId: `mosaic-slot-${index}`, index, x: r.x,
+      y: r.y, width: r.width, height: r.height, aspect: r.width / Math.max(1, r.height), area: r.width * r.height,
+      ...(r.preferredItemKey ? { preferredItemKey: r.preferredItemKey } : {}) }))
+    return { slots: edgeSlots, containerWidth, containerHeight, contentWidth: edgeBounds.width,
+      contentHeight: edgeBounds.height, clusterBounds: edgeBounds, safeBounds }
+  }
+
   const specs = buildCardSpecs(targetCount, config, createSeededRng(seed))
 
   if (specs.length === 0) {
-    return {
-      slots: [],
-      containerWidth,
-      containerHeight,
-      contentWidth: 0,
-      contentHeight: 0,
-      clusterBounds: emptyBounds,
-      safeBounds,
-    }
+    return { slots: [], containerWidth, containerHeight, contentWidth: 0, contentHeight: 0, clusterBounds: emptyBounds,
+      safeBounds }
   }
 
   const safeArea = safeBox.width * safeBox.height
@@ -344,16 +332,10 @@ export function computeFreeRectPackLayout(config: FreeRectPackConfig): FreeRectP
 
   const finalRects = bestPlaced && bestPlaced.length > 0 ? bestPlaced : buildTinyFallbackCluster(specs, safeBox, gapX, gapY)
   const rawBounds = measureClusterBounds(finalRects)
-  const offsetX = clamp(
-    Math.round(safeBox.left + (safeBox.width - rawBounds.width) / 2 - rawBounds.minX),
-    safeBox.left - rawBounds.minX,
-    safeBox.right - rawBounds.maxX,
-  )
-  const offsetY = clamp(
-    Math.round(safeBox.top + (safeBox.height - rawBounds.height) / 2 - rawBounds.minY),
-    safeBox.top - rawBounds.minY,
-    safeBox.bottom - rawBounds.maxY,
-  )
+  const offsetX = clamp(Math.round(safeBox.left + (safeBox.width - rawBounds.width) / 2 - rawBounds.minX),
+    safeBox.left - rawBounds.minX, safeBox.right - rawBounds.maxX)
+  const offsetY = clamp(Math.round(safeBox.top + (safeBox.height - rawBounds.height) / 2 - rawBounds.minY),
+    safeBox.top - rawBounds.minY, safeBox.bottom - rawBounds.maxY)
   for (let i = 0; i < finalRects.length; i++) {
     finalRects[i].x += offsetX
     finalRects[i].y += offsetY
@@ -361,39 +343,20 @@ export function computeFreeRectPackLayout(config: FreeRectPackConfig): FreeRectP
   finalRects.sort((a, b) => (Math.abs(a.y - b.y) > 24 ? a.y - b.y : a.x - b.x))
 
   const clusterBounds = measureClusterBounds(finalRects)
-  const slots: PackedRectSlot[] = finalRects.map((r, index) => ({
-    slotId: `mosaic-slot-${index}`,
-    index,
-    x: r.x,
-    y: r.y,
-    width: r.width,
-    height: r.height,
-    aspect: r.width / Math.max(1, r.height),
-    area: r.width * r.height,
-    ...(r.preferredItemKey ? { preferredItemKey: r.preferredItemKey } : {}),
-  }))
+  const slots: PackedRectSlot[] = finalRects.map((r, index) => ({ slotId: `mosaic-slot-${index}`, index, x: r.x, y: r.y,
+    width: r.width, height: r.height, aspect: r.width / Math.max(1, r.height), area: r.width * r.height,
+    ...(r.preferredItemKey ? { preferredItemKey: r.preferredItemKey } : {}) }))
 
-  return {
-    slots,
-    containerWidth,
-    containerHeight,
-    contentWidth: clusterBounds.width,
-    contentHeight: clusterBounds.height,
-    clusterBounds,
-    safeBounds,
-  }
+  return { slots, containerWidth, containerHeight, contentWidth: clusterBounds.width,
+    contentHeight: clusterBounds.height, clusterBounds, safeBounds }
 }
 
 /**
  * 为一组自由矩形槽位分配互不重复的初始作品（严格按 (source, work_id) 去重）。
  * 若槽位携带 preferredItemKey 且未被占用则优先精确归位；其余槽位按宽高比失配度最小匹配。
  */
-export function assignWorksToPackedSlots(
-  slots: ReadonlyArray<PackedRectSlot>,
-  items: ReadonlyArray<WorkItem>,
-  ratios?: Readonly<Record<string, number>>,
-  seed = 20260417,
-): Map<string, WorkItem> {
+export function assignWorksToPackedSlots(slots: ReadonlyArray<PackedRectSlot>, items: ReadonlyArray<WorkItem>,
+  ratios?: Readonly<Record<string, number>>, seed = 20260417): Map<string, WorkItem> {
   const result = new Map<string, WorkItem>()
   const unique = dedupeWorksByIdentity(items)
   if (slots.length === 0 || unique.length === 0) return result
@@ -456,15 +419,9 @@ export function assignWorksToPackedSlots(
 export const DEFAULT_MAX_REPLACEMENT_MISMATCH = 0.22
 
 /** 为指定槽位挑选未在屏幕/在途替换集合中出现且宽高比最相近（<= maxMismatch）的 top-K 随机替代作品 */
-export function findBestReplacementWork(
-  slotAspect: number,
-  candidates: ReadonlyArray<WorkItem>,
-  excludedKeys: ReadonlySet<string>,
-  ratios?: Readonly<Record<string, number>>,
-  rng: () => number = Math.random,
-  topK = 8,
-  maxMismatch = DEFAULT_MAX_REPLACEMENT_MISMATCH,
-): WorkItem | null {
+export function findBestReplacementWork(slotAspect: number, candidates: ReadonlyArray<WorkItem>,
+  excludedKeys: ReadonlySet<string>, ratios?: Readonly<Record<string, number>>, rng: () => number = Math.random,
+  topK = 8, maxMismatch = DEFAULT_MAX_REPLACEMENT_MISMATCH): WorkItem | null {
   const scored: Array<{ work: WorkItem; mismatch: number }> = []
   const seen = new Set<string>()
   const maxScan = Math.min(candidates.length, 240)

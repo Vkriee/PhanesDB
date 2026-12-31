@@ -43,11 +43,8 @@ export interface RailViewportProbeConfig {
   watchdogDelaysMs: readonly number[]
 }
 
-export const DEFAULT_PROBE_CONFIG: Readonly<RailViewportProbeConfig> = {
-  intersectionMarginPx: 120,
-  settleDelayMs: 90,
-  watchdogDelaysMs: [180, 520],
-}
+export const DEFAULT_PROBE_CONFIG: Readonly<RailViewportProbeConfig> = { intersectionMarginPx: 120, settleDelayMs: 90,
+  watchdogDelaysMs: [180, 520] }
 
 export type ProbeReason = 'resume' | 'pointerup' | 'inertia-stop' | 'settle' | 'resize' | 'watchdog' | 'manual'
 
@@ -71,11 +68,7 @@ export interface UseRailViewportProbeOptions {
 }
 
 /** 判定卡片矩形是否与视口矩形（含水平扩展容差）相交 */
-export function isRectIntersectingViewport(
-  rect: RectLike,
-  viewport: RectLike,
-  marginPx = 0,
-): boolean {
+export function isRectIntersectingViewport(rect: RectLike, viewport: RectLike, marginPx = 0): boolean {
   if (
     !Number.isFinite(rect.left) ||
     !Number.isFinite(rect.right) ||
@@ -116,11 +109,8 @@ export function classifyMountedCardDomState(input: MountedCardDomStateInput): Ca
 }
 
 /** 判定当前可视卡片中是否存在匹配 `(source, workIds)` 的条目 */
-export function hasVisibleCardMatchingDelta(
-  cards: readonly SpatialRailCard[],
-  source: string,
-  workIds: readonly number[],
-): boolean {
+export function hasVisibleCardMatchingDelta(cards: readonly SpatialRailCard[], source: string,
+  workIds: readonly number[]): boolean {
   const srcLower = typeof source === 'string' ? source.trim().toLowerCase() : ''
   if (!srcLower || workIds.length === 0 || cards.length === 0) return false
   const idSet = new Set<number>()
@@ -142,9 +132,7 @@ export function shouldTriggerWatchdogHeal(input: WatchdogHealInput): boolean {
   return input.missingCount > 0 || input.activeCount > 0
 }
 
-function mapProbeReason(
-  reason: ProbeReason,
-): 'resume' | 'probe' | 'settle' | 'inertia-stop' | 'manual' {
+function mapProbeReason(reason: ProbeReason): 'resume' | 'probe' | 'settle' | 'inertia-stop' | 'manual' {
   if (reason === 'resume') return 'resume'
   if (reason === 'settle') return 'settle'
   if (reason === 'inertia-stop') return 'inertia-stop'
@@ -169,8 +157,7 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
   const cfg: RailViewportProbeConfig = {
     intersectionMarginPx: options.config?.intersectionMarginPx ?? DEFAULT_PROBE_CONFIG.intersectionMarginPx,
     settleDelayMs: options.config?.settleDelayMs ?? DEFAULT_PROBE_CONFIG.settleDelayMs,
-    watchdogDelaysMs: options.config?.watchdogDelaysMs ?? DEFAULT_PROBE_CONFIG.watchdogDelaysMs,
-  }
+    watchdogDelaysMs: options.config?.watchdogDelaysMs ?? DEFAULT_PROBE_CONFIG.watchdogDelaysMs }
 
   const observedVisibleIndices = new Set<number>()
   let intersectionObserver: IntersectionObserver | null = null
@@ -254,11 +241,8 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
             else observedVisibleIndices.delete(idx)
           }
         },
-        {
-          root: el,
-          rootMargin: `0px ${cfg.intersectionMarginPx}px 0px ${cfg.intersectionMarginPx}px`,
-          threshold: 0.01,
-        },
+        { root: el, rootMargin: `0px ${cfg.intersectionMarginPx}px 0px ${cfg.intersectionMarginPx}px`,
+          threshold: 0.01 },
       )
       syncObservedCardElements()
     }
@@ -324,11 +308,7 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
 
       const isObserved = observedVisibleIndices.has(idx)
       const isGeomVisible = hasVpRect
-        ? isRectIntersectingViewport(
-            cardEl.getBoundingClientRect(),
-            vpRect,
-            cfg.intersectionMarginPx * 0.5,
-          )
+        ? isRectIntersectingViewport(cardEl.getBoundingClientRect(), vpRect, cfg.intersectionMarginPx * 0.5)
         : false
       if (!isObserved && !isGeomVisible) continue
 
@@ -338,17 +318,10 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
       const queued = options.isCardQueued(card)
       if (inFlight || queued) activeCount += 1
 
-      const action = classifyMountedCardDomState({
-        isLoadedKey: options.isLoadedKey(card.key),
-        imgPresent: Boolean(imgEl),
-        imgComplete: Boolean(imgEl?.complete),
-        imgNaturalWidth: imgEl?.naturalWidth ?? 0,
-        hasCache: options.hasCardCache(card),
-        inFlight,
-        queued,
-        failed: options.isCardFailed(card),
-        canRetryFailed: options.canRetryCard(card),
-      })
+      const action = classifyMountedCardDomState({ isLoadedKey: options.isLoadedKey(card.key),
+        imgPresent: Boolean(imgEl), imgComplete: Boolean(imgEl?.complete), imgNaturalWidth: imgEl?.naturalWidth ?? 0,
+        hasCache: options.hasCardCache(card), inFlight, queued, failed: options.isCardFailed(card),
+        canRetryFailed: options.canRetryCard(card) })
 
       if (action === 'hydrate-loaded') {
         options.onHydrateLoaded(card.key)
@@ -366,12 +339,8 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
       watchdogStep = 0
     }
     if (
-      shouldTriggerWatchdogHeal({
-        paused: Boolean(options.paused.value),
-        interactionActive: options.isInteractionActive(),
-        missingCount: missingCount + healed,
-        activeCount,
-      })
+      shouldTriggerWatchdogHeal({ paused: Boolean(options.paused.value),
+        interactionActive: options.isInteractionActive(), missingCount: missingCount + healed, activeCount })
     ) {
       scheduleNextWatchdog()
     }
@@ -465,12 +434,5 @@ export function useRailViewportProbe(options: UseRailViewportProbeOptions) {
     disconnectObservers()
   })
 
-  return {
-    probeNow,
-    triggerProbeNow,
-    scheduleProbe,
-    notifyScrollActivity,
-    syncObservedCardElements,
-    clearTimers,
-  }
+  return { probeNow, triggerProbeNow, scheduleProbe, notifyScrollActivity, syncObservedCardElements, clearTimers }
 }

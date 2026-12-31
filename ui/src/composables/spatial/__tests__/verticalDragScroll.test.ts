@@ -2,16 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
-import {
-  computeReleaseScrollVelocity,
-  RAIL_DRAG_SCROLL_DEFAULTS,
-  stepRailInertia,
-  type DragSample,
-} from '../railDragScrollCore.ts'
-import {
-  isPointerOnVerticalScrollbar,
-  useVerticalDragScroll,
-} from '../useVerticalDragScroll.ts'
+import { computeReleaseScrollVelocity, RAIL_DRAG_SCROLL_DEFAULTS, stepRailInertia,
+  type DragSample } from '../railDragScrollCore.ts'
+import { isPointerOnVerticalScrollbar, useVerticalDragScroll } from '../useVerticalDragScroll.ts'
 
 class FakeElement {
   matchesFn: (selector: string) => boolean
@@ -41,10 +34,7 @@ class FakeEventTarget {
     const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture)
     const list = this.listeners.get(type)
     if (!list) return
-    this.listeners.set(
-      type,
-      list.filter((entry) => entry.fn !== fn || entry.capture !== capture),
-    )
+    this.listeners.set(type, list.filter((entry) => entry.fn !== fn || entry.capture !== capture))
   }
 
   dispatch(type: string, ev: Record<string, any> = {}, capture?: boolean): void {
@@ -82,11 +72,8 @@ function makeClickEvent() {
   const flags = { prevented: false, stopped: false, immediate: false }
   return {
     flags,
-    ev: {
-      preventDefault: () => { flags.prevented = true },
-      stopPropagation: () => { flags.stopped = true },
-      stopImmediatePropagation: () => { flags.immediate = true },
-    },
+    ev: { preventDefault: () => { flags.prevented = true }, stopPropagation: () => { flags.stopped = true },
+      stopImmediatePropagation: () => { flags.immediate = true } },
   }
 }
 
@@ -154,30 +141,17 @@ function installTestEnv(initialNow = 1000): HarnessEnv {
 test('isPointerOnVerticalScrollbar detects only classic scrollbar track on overflowing container', () => {
   // No overflow -> never treated as scrollbar
   assert.equal(
-    isPointerOnVerticalScrollbar(
-      { clientWidth: 300, scrollHeight: 400, clientHeight: 400, getBoundingClientRect: () => ({ left: 100, width: 316 }) },
-      410,
-    ),
-    false,
-  )
+    isPointerOnVerticalScrollbar({ clientWidth: 300, scrollHeight: 400, clientHeight: 400, getBoundingClientRect: () => ({ left: 100, width: 316 }) }, 410),
+    false)
 
   // Overlay scrollbar (width === clientWidth) -> false
   assert.equal(
-    isPointerOnVerticalScrollbar(
-      { clientWidth: 300, scrollHeight: 900, clientHeight: 400, getBoundingClientRect: () => ({ left: 100, width: 300 }) },
-      399,
-    ),
-    false,
-  )
+    isPointerOnVerticalScrollbar({ clientWidth: 300, scrollHeight: 900, clientHeight: 400, getBoundingClientRect: () => ({ left: 100, width: 300 }) }, 399),
+    false)
 
   // Classic scrollbar with 2px left border and 10px scrollbar track
-  const el = {
-    clientWidth: 300,
-    clientLeft: 2,
-    scrollHeight: 900,
-    clientHeight: 400,
-    getBoundingClientRect: () => ({ left: 100, width: 312 }),
-  }
+  const el = { clientWidth: 300, clientLeft: 2, scrollHeight: 900, clientHeight: 400,
+    getBoundingClientRect: () => ({ left: 100, width: 312 }) }
   assert.equal(isPointerOnVerticalScrollbar(el, 401), false)
   assert.equal(isPointerOnVerticalScrollbar(el, 402), true)
   assert.equal(isPointerOnVerticalScrollbar(el, 411), true)
@@ -191,13 +165,8 @@ test('vertical drag respects deadzone, updates scrollTop, captures pointer, and 
   const env = installTestEnv(1000)
   try {
     const root = new FakeEventTarget()
-    const scroll = Object.assign(root, {
-      scrollTop: 200,
-      scrollHeight: 2200,
-      clientHeight: 600,
-      clientWidth: 500,
-      getBoundingClientRect: () => ({ left: 0, width: 506 }),
-    })
+    const scroll = Object.assign(root, { scrollTop: 200, scrollHeight: 2200, clientHeight: 600, clientWidth: 500,
+      getBoundingClientRect: () => ({ left: 0, width: 506 }) })
     const card = new FakeElement(() => false)
     root.contained.add(card)
 
@@ -233,12 +202,8 @@ test('vertical drag respects deadzone, updates scrollTop, captures pointer, and 
     assert.equal(tapClick.flags.prevented, false)
 
     // Drag upward by 40px per 16ms -> scrollTop increases; compare directly with railDragScrollCore
-    const expectedSamples: DragSample[] = [
-      { x: 500, t: 2000 },
-      { x: 460, t: 2016 },
-      { x: 420, t: 2032 },
-      { x: 380, t: 2048 },
-    ]
+    const expectedSamples: DragSample[] = [{ x: 500, t: 2000 }, { x: 460, t: 2016 }, { x: 420, t: 2032 },
+      { x: 380, t: 2048 }]
     env.setNow(2000)
     root.dispatch('pointerdown', { pointerId: 2, button: 0, pointerType: 'mouse', clientX: 120, clientY: 500, target: card }, true)
     env.setNow(2016)
@@ -312,12 +277,9 @@ test('inertia stops at top/bottom boundaries and is interrupted by wheel event',
     root.contained.add(item)
 
     const reasons: string[] = []
-    const drag = useVerticalDragScroll({
-      rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
-      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement),
-      enabled: ref(true),
-      onInertiaEnd: (_pos, reason) => reasons.push(reason),
-    })
+    const drag = useVerticalDragScroll({ rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
+      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement), enabled: ref(true),
+      onInertiaEnd: (_pos, reason) => reasons.push(reason) })
 
     // Flick downward (clientY increases) to hit top boundary 0
     env.setNow(1000)
@@ -379,13 +341,8 @@ test('pointer filters ignore non-primary buttons, touch, modifiers, scrollbar tr
   const env = installTestEnv(1000)
   try {
     const root = new FakeEventTarget()
-    const scroll = Object.assign(root, {
-      scrollTop: 100,
-      scrollHeight: 1500,
-      clientHeight: 500,
-      clientWidth: 300,
-      getBoundingClientRect: () => ({ left: 0, width: 310 }),
-    })
+    const scroll = Object.assign(root, { scrollTop: 100, scrollHeight: 1500, clientHeight: 500, clientWidth: 300,
+      getBoundingClientRect: () => ({ left: 0, width: 310 }) })
     const clusterCard = new FakeElement((sel) => sel.includes('[role="button"]') && !sel.includes(':not(.cluster-card)'))
     const toolbarButton = new FakeElement((sel) => sel.includes('button'))
     const plain = new FakeElement(() => false)
@@ -393,12 +350,9 @@ test('pointer filters ignore non-primary buttons, touch, modifiers, scrollbar tr
     root.contained.add(toolbarButton)
     root.contained.add(plain)
 
-    const drag = useVerticalDragScroll({
-      rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
-      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement),
-      enabled: ref(true),
-      ignoreSelector: 'button, a, input, [role="button"]:not(.cluster-card)',
-    })
+    const drag = useVerticalDragScroll({ rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
+      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement), enabled: ref(true),
+      ignoreSelector: 'button, a, input, [role="button"]:not(.cluster-card)' })
 
     // Right click ignored
     root.dispatch('pointerdown', { pointerId: 1, button: 2, pointerType: 'mouse', clientX: 50, clientY: 200, target: plain }, true)
@@ -435,13 +389,8 @@ test('brake hold suppresses click across long press and fault injection keeps st
   try {
     const root = new FakeEventTarget()
     root.throwOnCapture = true // fault injection: setPointerCapture failure must not crash drag
-    const scroll = Object.assign(root, {
-      scrollTop: 200,
-      scrollHeight: 2000,
-      clientHeight: 500,
-      clientWidth: 400,
-      getBoundingClientRect: () => ({ left: 0, width: 406 }),
-    })
+    const scroll = Object.assign(root, { scrollTop: 200, scrollHeight: 2000, clientHeight: 500, clientWidth: 400,
+      getBoundingClientRect: () => ({ left: 0, width: 406 }) })
     const row = new FakeElement(() => false)
     root.contained.add(row)
 
@@ -451,15 +400,10 @@ test('brake hold suppresses click across long press and fault injection keeps st
     const inertiaEnds: string[] = []
     const dragEnds: boolean[] = []
 
-    const drag = useVerticalDragScroll({
-      rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
-      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement),
-      maxScrollTop,
-      enabled,
-      paused,
+    const drag = useVerticalDragScroll({ rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
+      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement), maxScrollTop, enabled, paused,
       onDragEnd: (_v, willCoast) => dragEnds.push(willCoast),
-      onInertiaEnd: (_pos, reason) => inertiaEnds.push(reason),
-    })
+      onInertiaEnd: (_pos, reason) => inertiaEnds.push(reason) })
 
     // 1. Capture failure still allows dragging & coasting
     env.setNow(1000)
@@ -533,22 +477,14 @@ test('pointercancel cleans up drag session and suppresses click; enabled=false c
   const env = installTestEnv(1000)
   try {
     const root = new FakeEventTarget()
-    const scroll = Object.assign(root, {
-      scrollTop: 200,
-      scrollHeight: 1800,
-      clientHeight: 500,
-      clientWidth: 400,
-      getBoundingClientRect: () => ({ left: 0, width: 406 }),
-    })
+    const scroll = Object.assign(root, { scrollTop: 200, scrollHeight: 1800, clientHeight: 500, clientWidth: 400,
+      getBoundingClientRect: () => ({ left: 0, width: 406 }) })
     const row = new FakeElement(() => false)
     root.contained.add(row)
     const enabled = ref(true)
 
-    const drag = useVerticalDragScroll({
-      rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
-      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement),
-      enabled,
-    })
+    const drag = useVerticalDragScroll({ rootEl: ref<HTMLElement | null>(root as unknown as HTMLElement),
+      scrollEl: ref<HTMLElement | null>(scroll as unknown as HTMLElement), enabled })
 
     // pointercancel during drag
     env.setNow(1000)

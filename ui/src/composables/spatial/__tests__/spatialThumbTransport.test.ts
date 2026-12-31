@@ -2,12 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSpatialLruQueue, SPATIAL_PRIORITY } from '../spatialLruQueueCore.ts'
-import {
-  appendThumbPriorityParam,
-  createSpatialThumbPool,
-  DEFAULT_SHARED_THUMB_CONCURRENCY,
-  fetchSpatialThumbWithSignal,
-} from '../spatialThumbTransport.ts'
+import { appendThumbPriorityParam, createSpatialThumbPool, DEFAULT_SHARED_THUMB_CONCURRENCY,
+  fetchSpatialThumbWithSignal } from '../spatialThumbTransport.ts'
 
 interface Deferred<T> {
   promise: Promise<T>
@@ -37,12 +33,8 @@ test('VIEWPORT barrier blocks NEAR dispatch while any VIEWPORT task is queued, a
   const nearGate = createDeferred<string>()
   let nearAborted = false
 
-  const queue = createSpatialLruQueue<string>({
-    maxEntries: 20,
-    maxConcurrency: 2,
-    taskTimeoutMs: 0,
-    onError: (key) => errors.push(key),
-  })
+  const queue = createSpatialLruQueue<string>({ maxEntries: 20, maxConcurrency: 2, taskTimeoutMs: 0,
+    onError: (key) => errors.push(key) })
 
   // 1. 在途 NEAR 任务被 setFastScrolling(true) 立即取消且槽位 0ms 归还，不触发 onError
   const pNearInFlight = queue.enqueue({
@@ -65,11 +57,8 @@ test('VIEWPORT barrier blocks NEAR dispatch while any VIEWPORT task is queued, a
 
   // 被 abort 的卡重新入队可正常加载
   queue.setFastScrolling(false)
-  const rNearRetry = await queue.enqueue({
-    key: 'tw:near-inflight:0',
-    priority: SPATIAL_PRIORITY.VIEWPORT,
-    run: async () => 'recovered-after-abort',
-  })
+  const rNearRetry = await queue.enqueue({ key: 'tw:near-inflight:0', priority: SPATIAL_PRIORITY.VIEWPORT,
+    run: async () => 'recovered-after-abort' })
   assert.equal(rNearRetry.status, 'loaded')
   assert.equal(rNearRetry.value, 'recovered-after-abort')
 
@@ -124,32 +113,18 @@ test('shared thumb pool switches scopes 3 times, aborts old in-flight, preserves
   const revoked: string[] = []
   const evictedByListenerA: string[] = []
   const evictedByListenerB: string[] = []
-  const pool = createSpatialThumbPool({
-    maxEntries: 3,
-    maxConcurrency: DEFAULT_SHARED_THUMB_CONCURRENCY,
-    taskTimeoutMs: 0,
-    revokeObjectUrl: (url) => revoked.push(url),
-  })
+  const pool = createSpatialThumbPool({ maxEntries: 3, maxConcurrency: DEFAULT_SHARED_THUMB_CONCURRENCY,
+    taskTimeoutMs: 0, revokeObjectUrl: (url) => revoked.push(url) })
 
-  const scope1 = pool.registerScope({
-    scopeId: 'folder-1',
-    onEvict: (key) => evictedByListenerA.push(key),
-  })
-  const scope2 = pool.registerScope({
-    scopeId: 'folder-2',
-    onEvict: (key) => evictedByListenerB.push(key),
-  })
+  const scope1 = pool.registerScope({ scopeId: 'folder-1', onEvict: (key) => evictedByListenerA.push(key) })
+  const scope2 = pool.registerScope({ scopeId: 'folder-2', onEvict: (key) => evictedByListenerB.push(key) })
   const scope3 = pool.registerScope({ scopeId: 'folder-3' })
 
   // 1. Scope1 先完成一张图，并挂起一张在途图
   scope1.activate()
   assert.equal(pool.isScopeActive('folder-1'), true)
-  const rCached = await pool.enqueue({
-    key: 'twitter:1:0::/api/thumb/1/0?h=420&source=twitter',
-    scopeId: scope1.scopeId,
-    priority: SPATIAL_PRIORITY.NEAR,
-    run: async () => ({ value: 'blob:folder1-img1', byteSize: 1024 }),
-  })
+  const rCached = await pool.enqueue({ key: 'twitter:1:0::/api/thumb/1/0?h=420&source=twitter', scopeId: scope1.scopeId,
+    priority: SPATIAL_PRIORITY.NEAR, run: async () => ({ value: 'blob:folder1-img1', byteSize: 1024 }) })
   assert.equal(rCached.status, 'loaded')
   assert.equal(pool.getStats().totalBytes, 1024)
 
@@ -210,21 +185,14 @@ test('shared thumb pool switches scopes 3 times, aborts old in-flight, preserves
   assert.equal(ranAgain, false)
 
   // 5. 验证优先级查询参数附加不影响无 p= 缓存键
-  assert.equal(
-    appendThumbPriorityParam('/api/thumb/1/0?h=420&source=twitter', SPATIAL_PRIORITY.VIEWPORT),
-    '/api/thumb/1/0?h=420&source=twitter&p=0',
-  )
-  assert.equal(
-    appendThumbPriorityParam('/api/thumb/1/0?h=420&p=2&source=twitter', SPATIAL_PRIORITY.NEAR),
-    '/api/thumb/1/0?h=420&source=twitter&p=1',
-  )
+  assert.equal(appendThumbPriorityParam('/api/thumb/1/0?h=420&source=twitter', SPATIAL_PRIORITY.VIEWPORT),
+    '/api/thumb/1/0?h=420&source=twitter&p=0')
+  assert.equal(appendThumbPriorityParam('/api/thumb/1/0?h=420&p=2&source=twitter', SPATIAL_PRIORITY.NEAR),
+    '/api/thumb/1/0?h=420&source=twitter&p=1')
 
   // 6. Node fallback 返回原始 url 且不崩溃
-  const fallbackRes = await fetchSpatialThumbWithSignal(
-    '/api/thumb/9/0?h=420&source=twitter',
-    new AbortController().signal,
-    SPATIAL_PRIORITY.NEAR,
-  )
+  const fallbackRes = await fetchSpatialThumbWithSignal('/api/thumb/9/0?h=420&source=twitter',
+    new AbortController().signal, SPATIAL_PRIORITY.NEAR)
   assert.equal(fallbackRes.value, '/api/thumb/9/0?h=420&source=twitter')
 
   // 7. 填满超出 maxEntries=3 触发 LRU 淘汰 -> 自动调用 revokeObjectURL 且多个订阅者均收到通知
@@ -248,16 +216,12 @@ function createMockThumbResponse(status: number, contentType: string): Response 
     status,
     headers: new Headers(contentType ? { 'content-type': contentType } : undefined),
     blob: async () =>
-      new Blob([new Uint8Array([1, 2, 3, 4])], {
-        type: contentType || 'application/octet-stream',
-      }),
+      new Blob([new Uint8Array([1, 2, 3, 4])], { type: contentType || 'application/octet-stream' }),
   } as unknown as Response
 }
 
-async function withMockedBrowserThumbEnv(
-  mockFetch: typeof fetch,
-  run: (getCreateCount: () => number) => Promise<void>,
-): Promise<void> {
+async function withMockedBrowserThumbEnv(mockFetch: typeof fetch,
+  run: (getCreateCount: () => number) => Promise<void>): Promise<void> {
   const g = globalThis as Record<string, unknown>
   const hadWindow = Object.prototype.hasOwnProperty.call(g, 'window')
   const prevWindow = g.window
@@ -298,11 +262,8 @@ test('fetchSpatialThumbWithSignal retries once with cache=reload when stale HTTP
   }) as typeof fetch
 
   await withMockedBrowserThumbEnv(mockFetch, async (getCreateCount) => {
-    const res = await fetchSpatialThumbWithSignal(
-      '/api/thumb/2132644572241289625/0?h=420&source=twitter',
-      new AbortController().signal,
-      SPATIAL_PRIORITY.VIEWPORT,
-    )
+    const res = await fetchSpatialThumbWithSignal('/api/thumb/2132644572241289625/0?h=420&source=twitter',
+      new AbortController().signal, SPATIAL_PRIORITY.VIEWPORT)
     assert.equal(calls.length, 2)
     assert.equal(calls[0].cache, undefined)
     assert.equal(calls[1].cache, 'reload')
@@ -320,16 +281,9 @@ test('fetchSpatialThumbWithSignal throws and never creates blob URL when respons
 
   await withMockedBrowserThumbEnv(mockFetch, async (getCreateCount) => {
     await assert.rejects(
-      () =>
-        fetchSpatialThumbWithSignal(
-          '/api/thumb/2132644572241289625/0?h=420&source=twitter',
-          new AbortController().signal,
-          SPATIAL_PRIORITY.VIEWPORT,
-        ),
-      /non-image/,
-    )
+      () => fetchSpatialThumbWithSignal('/api/thumb/2132644572241289625/0?h=420&source=twitter', new AbortController().signal, SPATIAL_PRIORITY.VIEWPORT),
+      /non-image/)
     assert.equal(fetchCount, 2)
     assert.equal(getCreateCount(), 0)
   })
 })
-

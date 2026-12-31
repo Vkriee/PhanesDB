@@ -77,12 +77,8 @@ const showMoveFavoriteBtn = computed(() =>
       (props.detail.supports_move_favorite ?? sourceManifest.value?.supports_move_favorite),
   ),
 )
-const isUnfavoritedInTrash = computed(() =>
-  Boolean(
-    Number(props.detail.trashed_at || 0) > 0 &&
-      props.detail.trash_info?.action_type === 'unfavorite',
-  ),
-)
+const isUnfavoritedInTrash = computed(
+  () => Boolean(Number(props.detail.trashed_at || 0) > 0 && props.detail.trash_info?.action_type === 'unfavorite'))
 const onlineUnfavTip = computed(() =>
   isUnfavoritedInTrash.value
     ? '已取消收藏（回收站中）· 点击还原'
@@ -104,27 +100,17 @@ async function onBookmarkClick() {
 
 const sortOptions = computed<FluentSelectOption[]>(() =>
   isChapterListMode.value
-    ? [
-        { value: 'page_asc', label: '话序正序' },
-        { value: 'page_desc', label: '话序倒序' },
-      ]
-    : [
-        { value: 'page_asc', label: '页序正序' },
-        { value: 'page_desc', label: '页序倒序' },
-      ],
+    ? [{ value: 'page_asc', label: '话序正序' }, { value: 'page_desc', label: '话序倒序' }]
+    : [{ value: 'page_asc', label: '页序正序' }, { value: 'page_desc', label: '页序倒序' }],
 )
 
-const rowHeightOptions: FluentSelectOption[] = [
-  { value: 170, label: '紧凑网格' },
-  { value: 247, label: '舒适网格' },
-  { value: 344, label: '大图网格' },
-]
+const rowHeightOptions: FluentSelectOption[] = [{ value: 170, label: '紧凑网格' }, { value: 247, label: '舒适网格' },
+  { value: 344, label: '大图网格' }]
 
 const normalizedRowHeight = computed(() => {
   const sizes = [170, 247, 344]
-  return sizes.reduce((best, val) =>
-    Math.abs(val - props.targetRowHeight) < Math.abs(best - props.targetRowHeight) ? val : best,
-  )
+  return sizes.reduce(
+    (best, val) => Math.abs(val - props.targetRowHeight) < Math.abs(best - props.targetRowHeight) ? val : best)
 })
 
 const siteBadgeLabel = computed(() => getPluginBadgeLabel(props.detail.source))
@@ -140,9 +126,7 @@ const coverMediaIndex = computed(() => {
   if (isSeries.value && !props.activeChapter) return props.firstChapter?.coverMedia.media_index ?? 0
   return props.activeChapter?.coverMedia.media_index ?? 0
 })
-const coverWorkId = computed(() =>
-  props.activeChapter?.workRowId ?? props.firstChapter?.workRowId ?? props.detail.id,
-)
+const coverWorkId = computed(() => props.activeChapter?.workRowId ?? props.firstChapter?.workRowId ?? props.detail.id)
 
 function parentDir(pathStr: string, levels = 1): string {
   let cur = pathStr.trim().replace(/[\\/]+$/, '')
@@ -218,45 +202,22 @@ function onClickTag(tag: TagItem) {
   <div class="pinned-work-header">
     <div class="pw-top-row">
       <div class="pw-left">
-        <button
-          v-if="showBackBtn"
-          type="button"
-          class="pw-back-btn"
-          :data-tip="activeChapter ? '返回章节列表' : '返回上一级'"
-          @click="emit('goBack')"
-          v-html="ICONS.arrowLeft"
-        ></button>
+        <button v-if="showBackBtn" type="button" class="pw-back-btn" :data-tip="activeChapter ? '返回章节列表' : '返回上一级'"
+          @click="emit('goBack')" v-html="ICONS.arrowLeft"></button>
 
-        <img
-          class="pw-cover"
-          :class="{ clickable: Boolean(webUrl) }"
+        <img class="pw-cover" :class="{ clickable: Boolean(webUrl) }"
           :src="thumbUrl(coverWorkId, coverMediaIndex, 240, detail.source)"
           :alt="activeChapter ? activeChapter.title : detail.title || detail.work_id"
-          :data-tip="webUrl ? '访问原网页' : undefined"
-          @click="openExternalWeb"
-        />
+          :data-tip="webUrl ? '访问原网页' : undefined" @click="openExternalWeb" />
 
         <div class="pw-info">
           <div class="pw-title-row">
-            <input
-              v-if="renaming"
-              v-model="renameInput"
-              class="pw-title-input"
-              type="text"
-              maxlength="120"
-              autofocus
-              @keydown.enter.prevent="commitRename"
-              @keydown.esc.prevent="renaming = false"
-              @blur="commitRename"
-            />
-            <span
-              v-else
-              class="pw-title selectable-text"
+            <input v-if="renaming" v-model="renameInput" class="pw-title-input" type="text" maxlength="120" autofocus
+              @keydown.enter.prevent="commitRename" @keydown.esc.prevent="renaming = false" @blur="commitRename" />
+            <span v-else class="pw-title selectable-text"
               :class="{ clickable: Boolean(webUrl) || (isSeries && !activeChapter) }"
-              :data-tip="isSeries && !activeChapter ? '双击重命名系列' : webUrl ? '访问原网页' : undefined"
-              @click="openExternalWeb"
-              @dblclick="startRename"
-            >
+              :data-tip="isSeries && !activeChapter ? '双击重命名系列' : webUrl ? '访问原网页' : undefined" @click="openExternalWeb"
+              @dblclick="startRename">
               {{ activeChapter ? activeChapter.title : detail.title || detail.work_id }}
             </span>
             <span v-if="isSeries" class="series-pill">系列{{ series?.is_locked ? ' · 已锁定' : '' }}</span>
@@ -266,23 +227,14 @@ function onClickTag(tag: TagItem) {
           <div class="pw-stats">
             <template v-if="activeChapter">
               <div class="pw-breadcrumb">
-                <button
-                  v-if="detail.creator_id"
-                  type="button"
-                  class="pw-parent-link"
-                  data-tip="进入所属文件夹"
-                  @click="emit('selectCreator', detail.creator_id, detail.source)"
-                >
+                <button v-if="detail.creator_id" type="button" class="pw-parent-link" data-tip="进入所属文件夹"
+                  @click="emit('selectCreator', detail.creator_id, detail.source)">
                   <span class="pw-parent-ico" v-html="ICONS.folder"></span>
                   <span>{{ detail.creator_display_name || detail.creator_handle }}</span>
                 </button>
                 <span v-if="detail.creator_id" class="pw-crumb-sep">/</span>
-                <button
-                  type="button"
-                  class="pw-parent-link pw-crumb-work"
-                  :data-tip="`返回章节列表：${detail.title || detail.work_id}`"
-                  @click="emit('exitChapter')"
-                >
+                <button type="button" class="pw-parent-link pw-crumb-work"
+                  :data-tip="`返回章节列表：${detail.title || detail.work_id}`" @click="emit('exitChapter')">
                   <span class="pw-crumb-text">{{ detail.title || detail.work_id }}</span>
                 </button>
                 <span class="pw-crumb-sep">/</span>
@@ -292,13 +244,8 @@ function onClickTag(tag: TagItem) {
               <span v-if="totalBytes > 0">本地占用 {{ formatBytes(totalBytes) }}</span>
             </template>
             <template v-else>
-              <button
-                v-if="detail.creator_id"
-                type="button"
-                class="pw-parent-link"
-                data-tip="进入所属文件夹"
-                @click="emit('selectCreator', detail.creator_id, detail.source)"
-              >
+              <button v-if="detail.creator_id" type="button" class="pw-parent-link" data-tip="进入所属文件夹"
+                @click="emit('selectCreator', detail.creator_id, detail.source)">
                 <span class="pw-parent-ico" v-html="ICONS.folder"></span>
                 <span>{{ detail.creator_display_name || detail.creator_handle }}</span>
               </button>
@@ -316,138 +263,60 @@ function onClickTag(tag: TagItem) {
       <div class="pw-right">
         <div class="toolbar">
           <div v-if="activeChapter" class="pw-chapter-nav">
-            <button
-              type="button"
-              class="pw-ch-btn"
-              :disabled="!prevChapter"
+            <button type="button" class="pw-ch-btn" :disabled="!prevChapter"
               :data-tip="prevChapter ? `上一话：${prevChapter.title}` : '已是第一话'"
-              @click="prevChapter && emit('selectChapter', prevChapter.key)"
-              v-html="ICONS.chevLeft"
-            ></button>
-            <button
-              type="button"
-              class="pw-ch-index-btn"
-              data-tip="返回章节列表"
-              @click="emit('exitChapter')"
-            >
+              @click="prevChapter && emit('selectChapter', prevChapter.key)" v-html="ICONS.chevLeft"></button>
+            <button type="button" class="pw-ch-index-btn" data-tip="返回章节列表" @click="emit('exitChapter')">
               {{ activeChapter.index }} / {{ chapterCount || 1 }}
             </button>
-            <button
-              type="button"
-              class="pw-ch-btn"
-              :disabled="!nextChapter"
+            <button type="button" class="pw-ch-btn" :disabled="!nextChapter"
               :data-tip="nextChapter ? `下一话：${nextChapter.title}` : '已是最后一话'"
-              @click="nextChapter && emit('selectChapter', nextChapter.key)"
-              v-html="ICONS.chevRight"
-            ></button>
+              @click="nextChapter && emit('selectChapter', nextChapter.key)" v-html="ICONS.chevRight"></button>
           </div>
-          <button
-            type="button"
-            class="tb-icon fav-icon-btn"
+          <button type="button" class="tb-icon fav-icon-btn"
             :class="{ liked: detail.is_favorite, bouncing: heartBouncing }"
             :data-tip="isSeries ? (detail.is_favorite ? '取消收藏整个系列' : '收藏整个系列') : detail.is_favorite ? '取消收藏图集' : '收藏图集'"
-            @click="onHeartClick"
-            v-html="detail.is_favorite ? ICONS.heartFill : ICONS.heart"
-          ></button>
+            @click="onHeartClick" v-html="detail.is_favorite ? ICONS.heartFill : ICONS.heart"></button>
 
-          <button
-            v-if="showBookmarkedBtn"
-            type="button"
-            class="tb-icon"
-            :class="{ 'bookmarked-icon-btn': !isUnfavoritedInTrash }"
-            :data-tip="onlineUnfavTip"
-            @click="onBookmarkClick"
-            v-html="isUnfavoritedInTrash ? ICONS.bookmark : ICONS.bookmarkFilled"
-          ></button>
+          <button v-if="showBookmarkedBtn" type="button" class="tb-icon"
+            :class="{ 'bookmarked-icon-btn': !isUnfavoritedInTrash }" :data-tip="onlineUnfavTip"
+            @click="onBookmarkClick" v-html="isUnfavoritedInTrash ? ICONS.bookmark : ICONS.bookmarkFilled"></button>
 
-          <button
-            v-if="showMoveFavoriteBtn"
-            type="button"
-            class="tb-icon"
-            data-tip="移动到收藏夹"
-            @click="workActions.moveFavoriteSingle(detail, detail.creator_id)"
-            v-html="ICONS.folderMove"
-          ></button>
+          <button v-if="showMoveFavoriteBtn" type="button" class="tb-icon" data-tip="移动到收藏夹"
+            @click="workActions.moveFavoriteSingle(detail, detail.creator_id)" v-html="ICONS.folderMove"></button>
 
-          <button
-            v-if="displayTags.length > 0"
-            type="button"
-            class="tb-icon tags-toggle-btn"
-            :class="{ active: tagsExpanded }"
-            :data-tip="tagsExpanded ? '收起标签' : `展开标签 (${displayTags.length})`"
-            @click="tagsExpanded = !tagsExpanded"
-          >
+          <button v-if="displayTags.length > 0" type="button" class="tb-icon tags-toggle-btn"
+            :class="{ active: tagsExpanded }" :data-tip="tagsExpanded ? '收起标签' : `展开标签 (${displayTags.length})`"
+            @click="tagsExpanded = !tagsExpanded">
             <span class="tags-hash">#</span>
             <span class="tags-count">{{ displayTags.length }}</span>
           </button>
 
-          <FluentSelect
-            :model-value="sortBy"
-            :options="sortOptions"
-            :icon="ICONS.tbSort"
-            icon-only
-            tip="排序方式"
-            @update:model-value="emit('update:sortBy', $event as WorkFolderSortBy)"
-          />
+          <FluentSelect :model-value="sortBy" :options="sortOptions" :icon="ICONS.tbSort" icon-only tip="排序方式"
+            @update:model-value="emit('update:sortBy', $event as WorkFolderSortBy)" />
 
-          <FluentSelect
-            :model-value="normalizedRowHeight"
-            :options="rowHeightOptions"
-            :icon="ICONS.tbGrid"
-            icon-only
-            tip="视图尺寸"
-            @update:model-value="emit('update:targetRowHeight', Number($event))"
-          />
+          <FluentSelect :model-value="normalizedRowHeight" :options="rowHeightOptions" :icon="ICONS.tbGrid" icon-only
+            tip="视图尺寸" @update:model-value="emit('update:targetRowHeight', Number($event))" />
 
-          <button
-            v-if="localFolderTarget"
-            type="button"
-            class="tb-icon"
-            :data-tip="localFolderTarget"
-            @click="openLocalFolder"
-            v-html="ICONS.folderExplorer"
-          ></button>
+          <button v-if="localFolderTarget" type="button" class="tb-icon" :data-tip="localFolderTarget"
+            @click="openLocalFolder" v-html="ICONS.folderExplorer"></button>
 
-          <button
-            v-if="webUrl"
-            type="button"
-            class="tb-icon"
-            :data-tip="webUrl"
-            @click="openExternalWeb"
-            v-html="ICONS.share"
-          ></button>
+          <button v-if="webUrl" type="button" class="tb-icon" :data-tip="webUrl" @click="openExternalWeb"
+            v-html="ICONS.share"></button>
 
-          <button
-            v-if="isSeries"
-            type="button"
-            class="tb-icon"
-            data-tip="管理系列（调序 / 移出单话 / 解散）"
-            @click="emit('manageSeries')"
-            v-html="ICONS.sliders"
-          ></button>
+          <button v-if="isSeries" type="button" class="tb-icon" data-tip="管理系列（调序 / 移出单话 / 解散）"
+            @click="emit('manageSeries')" v-html="ICONS.sliders"></button>
 
-          <button
-            v-else
-            type="button"
-            class="tb-icon danger-icon-btn"
-            data-tip="删除整本图集及本地文件"
-            @click="workActions.deleteSingleWork(detail)"
-            v-html="ICONS.trash"
-          ></button>
+          <button v-else type="button" class="tb-icon danger-icon-btn" data-tip="删除整本图集及本地文件"
+            @click="workActions.deleteSingleWork(detail)" v-html="ICONS.trash"></button>
         </div>
       </div>
     </div>
 
     <Transition name="tags-collapse">
       <div v-if="tagsExpanded && displayTags.length > 0" class="pw-tags-panel">
-        <button
-          v-for="tg in displayTags"
-          :key="`${tg.namespace || ''}:${tg.name}`"
-          type="button"
-          class="pw-tag-chip"
-          :data-tip="tg.namespace ? `${tg.namespace}:${tg.name}` : tg.name"
-          @click="onClickTag(tg)"
-        >
+        <button v-for="tg in displayTags" :key="`${tg.namespace || ''}:${tg.name}`" type="button" class="pw-tag-chip"
+          :data-tip="tg.namespace ? `${tg.namespace}:${tg.name}` : tg.name" @click="onClickTag(tg)">
           <span v-if="tg.namespace" class="pw-tag-ns">{{ tg.namespace }}</span>
           <span>{{ tg.translated_name || tg.name }}</span>
         </button>
@@ -455,19 +324,12 @@ function onClickTag(tag: TagItem) {
     </Transition>
 
     <div v-if="detail?.ai_tags && detail.ai_tags.length > 0" class="pw-ai-tags-row">
-      <DetailAiTagsPanel
-        :detail="detail"
-        :current-media="null"
-        @search-tag="emit('searchTag', $event)"
-      />
+      <DetailAiTagsPanel :detail="detail" :current-media="null" @search-tag="emit('searchTag', $event)" />
     </div>
   </div>
 </template>
 
 <style scoped src="./WorkFolderHeader.css"></style>
 <style scoped>
-.pw-ai-tags-row {
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-}
+.pw-ai-tags-row { padding-top: 8px; border-top: 1px solid var(--border-subtle); }
 </style>

@@ -17,11 +17,8 @@ export interface PluginCapabilityLike {
   manifest?: SourceCapabilityLike | null
 }
 
-export const SEARCH_RESULT_TABS: ReadonlyArray<SearchResultTabOption> = Object.freeze([
-  { id: 'works', label: '作品' },
-  { id: 'galleries', label: '图集' },
-  { id: 'creators', label: '作者' },
-])
+export const SEARCH_RESULT_TABS: ReadonlyArray<SearchResultTabOption> = Object.freeze([{ id: 'works', label: '作品' },
+  { id: 'galleries', label: '图集' }, { id: 'creators', label: '作者' }])
 
 const VALID_TABS = new Set<string>(['works', 'galleries', 'creators'])
 const VALID_WORK_KINDS = new Set<string>(['all', 'works', 'galleries'])
@@ -52,8 +49,7 @@ export function workKindForSearchTab(tab: SearchResultTab, isFavorites?: boolean
 
 /** 从插件清单构建 source/id -> { work_as_folder } 能力映射（零站点名硬编码）。 */
 export function buildCapabilitiesBySource(
-  plugins?: ReadonlyArray<PluginCapabilityLike> | null,
-): Record<string, SourceCapabilityLike> {
+  plugins?: ReadonlyArray<PluginCapabilityLike> | null): Record<string, SourceCapabilityLike> {
   const map: Record<string, SourceCapabilityLike> = {}
   if (!Array.isArray(plugins)) return map
   for (const p of plugins) {
@@ -89,10 +85,8 @@ export function extractQuerySourceFilter(query: string): string {
 }
 
 /** 严格依据能力映射中的 work_as_folder 判定来源是否为图集型站点（零硬编码）。 */
-export function isFolderSource(
-  source: string,
-  capabilitiesBySource?: Record<string, SourceCapabilityLike> | null,
-): boolean {
+export function isFolderSource(source: string, capabilitiesBySource?: Record<string,
+  SourceCapabilityLike> | null): boolean {
   const src = String(source || '').trim().toLowerCase()
   if (!src || !capabilitiesBySource) return false
   if (Object.prototype.hasOwnProperty.call(capabilitiesBySource, src)) {
@@ -107,11 +101,8 @@ export function isFolderSource(
 }
 
 /** 按显式 sourceFilter 或查询串 `source:` 解析新搜索默认页签；图集源默认进 'galleries'。 */
-export function resolveDefaultSearchTab(
-  sourceFilter: string,
-  query: string,
-  capabilitiesBySource?: Record<string, SourceCapabilityLike> | null,
-): SearchResultTab {
+export function resolveDefaultSearchTab(sourceFilter: string, query: string, capabilitiesBySource?: Record<string,
+  SourceCapabilityLike> | null): SearchResultTab {
   const direct = String(sourceFilter || '').trim().toLowerCase()
   if (direct) {
     return isFolderSource(direct, capabilitiesBySource) ? 'galleries' : 'works'
@@ -134,10 +125,8 @@ export function formatSearchTabCount(tab: SearchResultTab, count: number, loadin
   return `${formatCount(count)} 项`
 }
 
-export function getSearchTabHeading(
-  tab: SearchResultTab,
-  options?: { isFavorites?: boolean; isAiSearch?: boolean; favoritesLabel?: string },
-): string {
+export function getSearchTabHeading(tab: SearchResultTab,
+  options?: { isFavorites?: boolean; isAiSearch?: boolean; favoritesLabel?: string }): string {
   if (options?.isFavorites) return options.favoritesLabel || '收藏图鉴'
   const norm = normalizeSearchResultTab(tab)
   if (norm === 'creators') return '匹配作者'
@@ -159,10 +148,8 @@ export function getSearchTabEmptyText(tab: SearchResultTab, isFavorites?: boolea
   return '未匹配到作品 · 可调整描述或按鼠标侧键返回'
 }
 
-export function getSearchTabLoadingText(
-  tab: SearchResultTab,
-  options?: { isFavorites?: boolean; aiLoading?: boolean },
-): string {
+export function getSearchTabLoadingText(tab: SearchResultTab,
+  options?: { isFavorites?: boolean; aiLoading?: boolean }): string {
   if (options?.isFavorites) return '加载收藏图鉴中...'
   if (options?.aiLoading) return '正在解析搜索意图...'
   const norm = normalizeSearchResultTab(tab)
@@ -171,10 +158,8 @@ export function getSearchTabLoadingText(
   return '正在检索作品...'
 }
 
-export function getSearchTabListTitle(
-  tab: SearchResultTab,
-  options?: { isFavorites?: boolean; aiRawQuery?: string; authorHandle?: string; searchQuery?: string },
-): string {
+export function getSearchTabListTitle(tab: SearchResultTab,
+  options?: { isFavorites?: boolean; aiRawQuery?: string; authorHandle?: string; searchQuery?: string }): string {
   if (options?.isFavorites) return '收藏图鉴'
   const fallback = normalizeSearchResultTab(tab) === 'galleries' ? '图集结果' : '搜索结果'
   return options?.aiRawQuery || options?.authorHandle || options?.searchQuery || fallback

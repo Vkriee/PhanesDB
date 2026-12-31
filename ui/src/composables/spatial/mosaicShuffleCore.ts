@@ -1,14 +1,7 @@
 // @role: 主页默认收藏夹拼图定时随机淡化替换状态机（支持定时器与随机源注入）
 import type { WorkItem } from '../../types/media.ts'
-import {
-  assignWorksToPackedSlots,
-  computeAspectMismatch,
-  dedupeWorksByIdentity,
-  findBestReplacementWork,
-  resolveSafeAspectRatio,
-  workIdentityKey,
-  type PackedRectSlot,
-} from './freeRectPackCore.ts'
+import { assignWorksToPackedSlots, computeAspectMismatch, dedupeWorksByIdentity, findBestReplacementWork,
+  resolveSafeAspectRatio, workIdentityKey, type PackedRectSlot } from './freeRectPackCore.ts'
 
 export type MosaicSlotPhase = 'idle' | 'fading-out' | 'loading' | 'fading-in'
 
@@ -54,15 +47,10 @@ export interface MosaicShuffleController {
   getNextDelayMs(): number | null
   isPaused(): boolean
   isDisposed(): boolean
-  syncLayout(
-    layoutSlots: ReadonlyArray<PackedRectSlot>,
-    candidates: ReadonlyArray<WorkItem>,
-    ratios?: Readonly<Record<string, number>>,
-  ): void
-  syncCandidates(
-    candidates: ReadonlyArray<WorkItem>,
-    ratios?: Readonly<Record<string, number>>,
-  ): { needsRelayout: boolean }
+  syncLayout(layoutSlots: ReadonlyArray<PackedRectSlot>, candidates: ReadonlyArray<WorkItem>,
+    ratios?: Readonly<Record<string, number>>): void
+  syncCandidates(candidates: ReadonlyArray<WorkItem>, ratios?: Readonly<Record<string,
+    number>>): { needsRelayout: boolean }
   setEnabled(enabled: boolean): void
   setPaused(paused: boolean): void
   setHidden(hidden: boolean): void
@@ -83,10 +71,8 @@ export const DEFAULT_FADE_IN_MS = 560
 export const DEFAULT_LOAD_TIMEOUT_MS = 8_000
 const MAX_LAYOUT_ASPECT_MISMATCH = 0.18
 
-const DEFAULT_TIMERS: MosaicTimerApi = {
-  setTimeout: (fn, delayMs) => setTimeout(fn, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-}
+const DEFAULT_TIMERS: MosaicTimerApi = { setTimeout: (fn, delayMs) => setTimeout(fn, delayMs),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) }
 
 function clampUnit(value: number): number {
   if (!Number.isFinite(value)) return 0.5
@@ -109,17 +95,12 @@ function shuffleInPlace<T>(arr: T[], rng: () => number): void {
   }
 }
 
-export function createMosaicShuffleController(
-  options: MosaicShuffleOptions,
-): MosaicShuffleController {
+export function createMosaicShuffleController(options: MosaicShuffleOptions): MosaicShuffleController {
   const rng = options.random ?? Math.random
   const now = options.now ?? Date.now
   const timers = options.timers ?? DEFAULT_TIMERS
   const minIntervalMs = Math.max(1, Math.round(options.minIntervalMs ?? SHUFFLE_MIN_INTERVAL_MS))
-  const maxIntervalMs = Math.max(
-    minIntervalMs,
-    Math.round(options.maxIntervalMs ?? SHUFFLE_MAX_INTERVAL_MS),
-  )
+  const maxIntervalMs = Math.max(minIntervalMs, Math.round(options.maxIntervalMs ?? SHUFFLE_MAX_INTERVAL_MS))
   const minBatch = Math.max(1, Math.round(options.minBatch ?? SHUFFLE_MIN_BATCH))
   const maxBatch = Math.max(minBatch, Math.round(options.maxBatch ?? SHUFFLE_MAX_BATCH))
   const fadeOutMs = Math.max(0, Math.round(options.fadeOutMs ?? DEFAULT_FADE_OUT_MS))
@@ -309,11 +290,7 @@ export function createMosaicShuffleController(
     )
   }
 
-  function startSlotTransition(
-    slot: MosaicSlotState,
-    nextWork: WorkItem,
-    allowHovered = false,
-  ): boolean {
+  function startSlotTransition(slot: MosaicSlotState, nextWork: WorkItem, allowHovered = false): boolean {
     if (!allowHovered && hoveredSlotIds.has(slot.slotId)) {
       return false
     }
@@ -352,10 +329,7 @@ export function createMosaicShuffleController(
       commitFadeSwap(slot, nextGen, allowHovered)
     }
 
-    slotLoadTimers.set(
-      slot.slotId,
-      timers.setTimeout(() => finishLoad(false), loadTimeoutMs),
-    )
+    slotLoadTimers.set(slot.slotId, timers.setTimeout(() => finishLoad(false), loadTimeoutMs))
 
     let promise: Promise<boolean>
     try {
@@ -364,10 +338,7 @@ export function createMosaicShuffleController(
       finishLoad(false)
       return true
     }
-    promise.then(
-      (ok) => finishLoad(Boolean(ok)),
-      () => finishLoad(false),
-    )
+    promise.then((ok) => finishLoad(Boolean(ok)), () => finishLoad(false))
     return true
   }
 
@@ -392,13 +363,7 @@ export function createMosaicShuffleController(
       const slot = picked[i]
       if (hoveredSlotIds.has(slot.slotId)) continue
       const aspect = layoutAspectById.get(slot.slotId) ?? 1
-      const replacement = findBestReplacementWork(
-        aspect,
-        candidatePool,
-        excluded,
-        ratioMap,
-        rng,
-      )
+      const replacement = findBestReplacementWork(aspect, candidatePool, excluded, ratioMap, rng)
       if (!replacement) continue
       const repKey = workIdentityKey(replacement)
       if (!startSlotTransition(slot, replacement)) continue
@@ -408,11 +373,8 @@ export function createMosaicShuffleController(
     return started
   }
 
-  function syncLayout(
-    layoutSlots: ReadonlyArray<PackedRectSlot>,
-    candidates: ReadonlyArray<WorkItem>,
-    ratios?: Readonly<Record<string, number>>,
-  ): void {
+  function syncLayout(layoutSlots: ReadonlyArray<PackedRectSlot>, candidates: ReadonlyArray<WorkItem>,
+    ratios?: Readonly<Record<string, number>>): void {
     if (disposed) return
     ratioMap = ratios
     candidatePool = dedupeWorksByIdentity(candidates)
@@ -441,9 +403,8 @@ export function createMosaicShuffleController(
     const missingLayoutSlots: Array<{ idx: number; meta: PackedRectSlot }> = []
     const canKeep = (meta: PackedRectSlot, work: WorkItem): boolean =>
       computeAspectMismatch(meta.aspect, resolveSafeAspectRatio(work, ratioMap)) <= MAX_LAYOUT_ASPECT_MISMATCH
-    const reuse = (prev: MosaicSlotState, slotId: string, work: WorkItem): MosaicSlotState => ({
-      ...prev, slotId, work, thumbUrl: options.resolveThumbUrl(work), visible: true,
-    })
+    const reuse = (prev: MosaicSlotState, slotId: string, work: WorkItem): MosaicSlotState => ({ ...prev, slotId, work,
+      thumbUrl: options.resolveThumbUrl(work), visible: true })
     // 第一优先级：按 preferredItemKey 复用在屏旧槽位状态（严格校验比例失配 <= 0.18）
     for (let i = 0; i < layoutSlots.length; i++) {
       const meta = layoutSlots[i]
@@ -472,12 +433,8 @@ export function createMosaicShuffleController(
     // 第二轮：对新增/失效槽位，按比例匹配从剩余未上屏作品补齐
     if (missingLayoutSlots.length > 0) {
       const remaining = candidatePool.filter((w) => !usedKeys.has(workIdentityKey(w)))
-      const assigned = assignWorksToPackedSlots(
-        missingLayoutSlots.map((m) => m.meta),
-        remaining,
-        ratioMap,
-        Math.floor(clampUnit(rng()) * 1_000_000),
-      )
+      const assigned = assignWorksToPackedSlots(missingLayoutSlots.map((m) => m.meta), remaining, ratioMap,
+        Math.floor(clampUnit(rng()) * 1_000_000))
       const ts = now()
       for (let i = 0; i < missingLayoutSlots.length; i++) {
         const { idx, meta } = missingLayoutSlots[i]
@@ -485,26 +442,14 @@ export function createMosaicShuffleController(
         if (!work) continue
         const key = workIdentityKey(work)
         usedKeys.add(key)
-        nextSlots[idx] = {
-          slotId: meta.slotId,
-          itemKey: key,
-          work,
-          thumbUrl: options.resolveThumbUrl(work),
-          visible: true,
-          phase: 'idle',
-          pendingWork: null,
-          pendingItemKey: null,
-          pendingThumbUrl: null,
-          generation: 1,
-          updatedAt: ts,
-        }
+        nextSlots[idx] = { slotId: meta.slotId, itemKey: key, work, thumbUrl: options.resolveThumbUrl(work),
+          visible: true, phase: 'idle', pendingWork: null, pendingItemKey: null, pendingThumbUrl: null, generation: 1,
+          updatedAt: ts }
       }
     }
 
     // 清理被移除的旧槽位定时器与悬停锁
-    const nextIds = new Set(
-      nextSlots.filter((s): s is MosaicSlotState => s !== null).map((s) => s.slotId),
-    )
+    const nextIds = new Set(nextSlots.filter((s): s is MosaicSlotState => s !== null).map((s) => s.slotId))
     for (const oldId of Array.from(slotTimers.keys())) {
       if (!nextIds.has(oldId)) clearSlotTimers(oldId)
     }
@@ -523,10 +468,8 @@ export function createMosaicShuffleController(
     }
   }
 
-  function syncCandidates(
-    candidates: ReadonlyArray<WorkItem>,
-    ratios?: Readonly<Record<string, number>>,
-  ): { needsRelayout: boolean } {
+  function syncCandidates(candidates: ReadonlyArray<WorkItem>, ratios?: Readonly<Record<string,
+    number>>): { needsRelayout: boolean } {
     if (disposed) return { needsRelayout: false }
     ratioMap = ratios
     candidatePool = dedupeWorksByIdentity(candidates)
@@ -649,13 +592,7 @@ export function createMosaicShuffleController(
       if (!slot) return false
       const excluded = collectExcludedKeys()
       const aspect = layoutAspectById.get(slot.slotId) ?? 1
-      const replacement = findBestReplacementWork(
-        aspect,
-        candidatePool,
-        excluded,
-        ratioMap,
-        rng,
-      )
+      const replacement = findBestReplacementWork(aspect, candidatePool, excluded, ratioMap, rng)
       if (!replacement) return false
       return startSlotTransition(slot, replacement, true)
     },

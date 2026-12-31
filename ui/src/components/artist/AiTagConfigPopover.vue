@@ -2,10 +2,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, formatNumber } from '../../api'
-import {
-  loadSavedAiTagOptions,
-  type SavedAiTagOptions,
-} from '../../composables/useAiTagging'
+import { loadSavedAiTagOptions, type SavedAiTagOptions } from '../../composables/useAiTagging'
 import { ICONS } from '../../icons'
 import type { AiFolderStats, AiRuntimeStatus, AiTaggingOptions } from '../../types'
 import FluentSelect from '../FluentSelect.vue'
@@ -33,13 +30,8 @@ function persistPopoverOptions(opts: SavedAiTagOptions, mode: PopoverSamplingMod
   try {
     localStorage.setItem(
       AI_TAG_OPTIONS_STORAGE_KEY,
-      JSON.stringify({
-        enable_wd14: opts.enable_wd14,
-        enable_rating: opts.enable_rating,
-        enable_face_extract: opts.enable_face_extract,
-        gallery_sampling: mode,
-        sample_k: opts.sample_k,
-      }),
+      JSON.stringify({ enable_wd14: opts.enable_wd14, enable_rating: opts.enable_rating,
+        enable_face_extract: opts.enable_face_extract, gallery_sampling: mode, sample_k: opts.sample_k }),
     )
   } catch {
     // 忽略隐私模式或配额限制
@@ -65,11 +57,8 @@ const samplingMode = ref<PopoverSamplingMode>(loadSavedSamplingMode())
 const runtime = ref<AiRuntimeStatus | null>(null)
 const runtimeLoading = ref(false)
 
-const samplingOptions: { label: string; value: PopoverSamplingMode }[] = [
-  { label: '智能防漏（推荐）', value: 'adaptive' },
-  { label: '快速抽样', value: 'sample_k' },
-  { label: '全页扫描', value: 'all' },
-]
+const samplingOptions: { label: string; value: PopoverSamplingMode }[] = [{ label: '智能防漏（推荐）', value: 'adaptive' },
+  { label: '快速抽样', value: 'sample_k' }, { label: '全页扫描', value: 'all' }]
 
 const installedMap = computed(() => {
   const m = new Map<string, boolean>()
@@ -98,13 +87,9 @@ const envIssue = computed<string | null>(() => {
   return null
 })
 
-const anyStageSelected = computed(
-  () => form.enable_wd14 || form.enable_rating || form.enable_face_extract,
-)
+const anyStageSelected = computed(() => form.enable_wd14 || form.enable_rating || form.enable_face_extract)
 
-const canSubmit = computed(
-  () => !props.disabled && !runtimeLoading.value && anyStageSelected.value && !envIssue.value,
-)
+const canSubmit = computed(() => !props.disabled && !runtimeLoading.value && anyStageSelected.value && !envIssue.value)
 
 function buildOptions(): AiTaggingOptions {
   persistPopoverOptions(form, samplingMode.value)
@@ -197,12 +182,8 @@ onMounted(async () => {
 
     <div class="ai-pop-row">
       <span class="ai-row-label">多页图集策略</span>
-      <FluentSelect
-        :model-value="samplingMode"
-        :options="samplingOptions"
-        min-width="148px"
-        @update:model-value="onSamplingModeChange"
-      />
+      <FluentSelect :model-value="samplingMode" :options="samplingOptions" min-width="148px"
+        @update:model-value="onSamplingModeChange" />
     </div>
 
     <div class="ai-pop-row">
@@ -215,30 +196,15 @@ onMounted(async () => {
 
     <div class="ai-pop-actions">
       <template v-if="selectMode && (selectedCount || 0) > 0">
-        <button
-          type="button"
-          class="ai-btn-primary"
-          :disabled="!canSubmit"
-          @click="submit('selected')"
-        >
+        <button type="button" class="ai-btn-primary" :disabled="!canSubmit" @click="submit('selected')">
           仅对已选 {{ selectedCount }} 项执行
         </button>
-        <button
-          type="button"
-          class="ai-btn-secondary"
-          :disabled="!canSubmit"
-          @click="submit('folder')"
-        >
+        <button type="button" class="ai-btn-secondary" :disabled="!canSubmit" @click="submit('folder')">
           对整夹执行
         </button>
       </template>
       <template v-else>
-        <button
-          type="button"
-          class="ai-btn-primary full"
-          :disabled="!canSubmit"
-          @click="submit('folder')"
-        >
+        <button type="button" class="ai-btn-primary full" :disabled="!canSubmit" @click="submit('folder')">
           开始打标
         </button>
       </template>
@@ -247,231 +213,75 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.ai-tag-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  width: 312px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border-menu);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-menu);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  color: var(--text-primary);
-}
+.ai-tag-popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 312px; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--border-menu); background: var(--bg-elevated); box-shadow: var(--shadow-menu); display: flex;
+  flex-direction: column; gap: 10px; color: var(--text-primary); }
 
-.ai-pop-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+.ai-pop-head { display: flex; flex-direction: column; gap: 4px; }
 
-.ai-pop-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
+.ai-pop-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
 
-.ai-pop-ico {
-  display: inline-flex;
-  color: var(--accent);
-}
+.ai-pop-ico { display: inline-flex; color: var(--accent); }
 
-.ai-pop-stats {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
+.ai-pop-stats { font-size: 11.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
-.ai-pop-stats strong {
-  color: var(--text-primary);
-  font-weight: 600;
-}
+.ai-pop-stats strong { color: var(--text-primary); font-weight: 600; }
 
-.ai-stat-sep {
-  margin: 0 5px;
-  color: var(--text-muted);
-}
+.ai-stat-sep { margin: 0 5px; color: var(--text-muted); }
 
-.ai-pop-alert {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 9px;
-  border-radius: 7px;
-  background: var(--status-warning-bg);
-  border: 1px solid var(--status-warning-border);
-  font-size: 11.5px;
-  color: var(--status-warning);
-}
+.ai-pop-alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 7px;
+  background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); font-size: 11.5px; color: var(--status-warning); }
 
-.ai-pop-alert-text {
-  line-height: 1.35;
-  flex: 1;
-}
+.ai-pop-alert-text { line-height: 1.35; flex: 1; }
 
-.ai-pop-link-btn {
-  flex-shrink: 0;
-  padding: 4px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--status-warning-border);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.ai-pop-link-btn:hover {
-  background: var(--bg-hover);
-}
+.ai-pop-link-btn { flex-shrink: 0; padding: 4px 8px; border-radius: 5px; border: 1px solid var(--status-warning-border);
+  background: var(--bg-surface); color: var(--text-primary); font-size: 11.5px; cursor: pointer; }
+.ai-pop-link-btn:hover { background: var(--bg-hover); }
 
-.ai-pop-section {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
+.ai-pop-section { display: flex; flex-direction: column; gap: 7px; }
 
-.ai-check-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  cursor: pointer;
-  user-select: none;
-}
+.ai-check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--text-primary); cursor: pointer;
+  user-select: none; }
 
-.ai-check-row input[type='checkbox'] {
-  margin-top: 2px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
+.ai-check-row input[type='checkbox'] { margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
 
-.ai-check-label {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  line-height: 1.35;
-}
+.ai-check-label { display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
 
-.ai-check-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-}
+.ai-check-hint { font-size: 11px; color: var(--text-muted); }
 
-.ai-pop-divider {
-  height: 1px;
-  background: var(--border-subtle);
-}
+.ai-pop-divider { height: 1px; background: var(--border-subtle); }
 
-.ai-pop-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
+.ai-pop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
-.ai-row-label {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
+.ai-row-label { font-size: 12px; color: var(--text-secondary); }
 
-.ai-mini-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 34px;
-  height: 18px;
-  cursor: pointer;
-}
+.ai-mini-switch { position: relative; display: inline-flex; align-items: center; width: 34px; height: 18px; cursor: pointer; }
 
-.ai-mini-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
+.ai-mini-switch input { opacity: 0; width: 0; height: 0; }
 
-.ai-mini-track {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  border: 1px solid var(--border-control);
-  background: var(--bg-input);
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
+.ai-mini-track { position: absolute; inset: 0; border-radius: 999px; border: 1px solid var(--border-control); background: var(--bg-input);
+  transition: background 0.14s ease, border-color 0.14s ease; }
 
-.ai-mini-track::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--text-secondary);
-  transition: transform 0.14s ease, background 0.14s ease;
-}
+.ai-mini-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-secondary); transition: transform 0.14s ease, background 0.14s ease; }
 
-.ai-mini-switch input:checked + .ai-mini-track {
-  background: var(--accent);
-  border-color: var(--accent);
-}
+.ai-mini-switch input:checked + .ai-mini-track { background: var(--accent); border-color: var(--accent); }
 
-.ai-mini-switch input:checked + .ai-mini-track::after {
-  transform: translateX(16px);
-  background: var(--text-on-accent);
-}
+.ai-mini-switch input:checked + .ai-mini-track::after { transform: translateX(16px); background: var(--text-on-accent); }
 
-.ai-pop-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 2px;
-}
+.ai-pop-actions { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
 
 .ai-btn-primary,
-.ai-btn-secondary {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.14s ease, opacity 0.14s ease;
-}
+.ai-btn-secondary { height: 30px; padding: 0 12px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background 0.14s ease, opacity 0.14s ease; }
 
-.ai-btn-primary {
-  flex: 1;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
-.ai-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-.ai-btn-primary.full {
-  width: 100%;
-}
+.ai-btn-primary { flex: 1; border: 1px solid var(--accent); background: var(--accent); color: var(--text-on-accent); }
+.ai-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.ai-btn-primary.full { width: 100%; }
 
-.ai-btn-secondary {
-  border: 1px solid var(--border-control);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-}
-.ai-btn-secondary:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
+.ai-btn-secondary { border: 1px solid var(--border-control); background: var(--bg-surface); color: var(--text-primary); }
+.ai-btn-secondary:hover:not(:disabled) { background: var(--bg-hover); }
 
 .ai-btn-primary:disabled,
-.ai-btn-secondary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
+.ai-btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

@@ -48,7 +48,7 @@
   --dialog-seg-active-bg: #1a1a20;
 
   /* L2 语义层 — text */
-  --text-primary: color-mix(in srgb, var(--pal-ink) 95%, var(--pal-neutral-base));
+  --text-primary: #ffffff;
   --text-secondary: color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base));
   --text-muted: color-mix(in srgb, var(--pal-ink) 49%, var(--pal-neutral-base));
   --text-link: var(--pal-accent-light);
@@ -142,164 +142,77 @@
 
 /* 浅色模式基元与差异锚点（light 与 system 浅色态共用） */
 :root[data-theme-mode='light'],
-.theme-light {
-  color-scheme: light;
-  --pal-ink: #111827;
-  --pal-canvas: #ffffff;
-  --pal-neutral-deep: var(--pal-canvas);
-  --pal-neutral-surface: color-mix(in srgb, var(--seed-neutral) 97%, var(--pal-ink));
-  --pal-neutral-elevated: var(--pal-canvas);
-  --pal-accent-light: color-mix(in srgb, var(--seed-accent) 72%, var(--pal-canvas));
-  --pal-success: #059669;
-  --pal-warning: #d97706;
-  --pal-danger: #dc2626;
-  --pal-favorite: #e11d48;
-  --pal-purple: #7c3aed;
-  --bg-surface-subtle: color-mix(in srgb, var(--pal-ink) 4%, transparent);
-  --bg-active: color-mix(in srgb, var(--pal-ink) 10%, transparent);
-  --bg-hover: color-mix(in srgb, var(--pal-ink) 6%, transparent);
-  --bg-menu: var(--pal-canvas);
-  --dialog-panel-bg: var(--pal-canvas);
+.theme-light { color-scheme: light; --pal-ink: #111827; --pal-canvas: #ffffff; --pal-neutral-deep: var(--pal-canvas);
+  --pal-neutral-surface: color-mix(in srgb, var(--seed-neutral) 97%, var(--pal-ink)); --pal-neutral-elevated: var(--pal-canvas);
+  --pal-accent-light: color-mix(in srgb, var(--seed-accent) 72%, var(--pal-canvas)); --pal-success: #059669; --pal-warning: #d97706;
+  --pal-danger: #dc2626; --pal-favorite: #e11d48; --pal-purple: #7c3aed;
+  --bg-surface-subtle: color-mix(in srgb, var(--pal-ink) 4%, transparent); --bg-active: color-mix(in srgb, var(--pal-ink) 10%, transparent);
+  --bg-hover: color-mix(in srgb, var(--pal-ink) 6%, transparent); --bg-menu: var(--pal-canvas); --dialog-panel-bg: var(--pal-canvas);
   --dialog-sidebar-bg: color-mix(in srgb, var(--seed-neutral) 95%, var(--pal-ink));
   --dialog-card-bg: color-mix(in srgb, var(--seed-neutral) 97%, var(--pal-ink));
   --dialog-nav-active-bg: color-mix(in srgb, var(--pal-ink) 8%, transparent);
-  --dialog-seg-track-bg: color-mix(in srgb, var(--pal-ink) 6%, transparent);
-  --dialog-seg-active-bg: #ffffff;
-  --text-primary: #000000;
+  --dialog-seg-track-bg: color-mix(in srgb, var(--pal-ink) 6%, transparent); --dialog-seg-active-bg: #ffffff; --text-primary: #000000;
   --text-secondary: color-mix(in srgb, var(--pal-ink) 68%, var(--pal-neutral-base));
-  --text-muted: color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base));
-  --text-link: var(--accent);
-  --text-on-accent: #ffffff;
-  --border-subtle: color-mix(in srgb, var(--pal-ink) 8%, transparent);
-  --border-strong: color-mix(in srgb, var(--pal-ink) 14%, transparent);
+  --text-muted: color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base)); --text-link: var(--accent); --text-on-accent: #ffffff;
+  --border-subtle: color-mix(in srgb, var(--pal-ink) 8%, transparent); --border-strong: color-mix(in srgb, var(--pal-ink) 14%, transparent);
   --border-control: color-mix(in srgb, var(--pal-ink) 22%, transparent);
   --dialog-border: color-mix(in srgb, var(--pal-ink) 10%, transparent);
-  --dialog-divider: color-mix(in srgb, var(--pal-ink) 7%, transparent);
-  --status-info: var(--accent);
-  --overlay-backdrop: color-mix(in srgb, #111827 28%, transparent);
-  --detail-backdrop-scrim: color-mix(in srgb, #ffffff 82%, transparent);
-  --switch-track-bg: color-mix(in srgb, var(--pal-ink) 16%, transparent);
-  --switch-thumb-bg: #ffffff;
+  --dialog-divider: color-mix(in srgb, var(--pal-ink) 7%, transparent); --status-info: var(--accent);
+  --overlay-backdrop: color-mix(in srgb, #111827 28%, transparent); --detail-backdrop-scrim: color-mix(in srgb, #ffffff 82%, transparent);
+  --switch-track-bg: color-mix(in srgb, var(--pal-ink) 16%, transparent); --switch-thumb-bg: #ffffff;
   --spatial-aurora-primary: color-mix(in srgb, var(--accent) 52%, var(--pal-canvas));
-  --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 46%, var(--pal-canvas));
-  --spatial-aurora-cool: #72d8ff;
+  --spatial-aurora-secondary: color-mix(in srgb, var(--pal-purple) 46%, var(--pal-canvas)); --spatial-aurora-cool: #72d8ff;
   --spatial-library-scrim: color-mix(in srgb, var(--pal-canvas) 82%, transparent);
-  --spatial-library-divider: color-mix(in srgb, var(--pal-ink) 10%, transparent);
-  --wallpaper-dim-color: transparent;
-  --wallpaper-vignette: transparent;
-  --spatial-legibility-halo: color-mix(in srgb, var(--pal-canvas) 0%, transparent);
-  --search-halo-1: #db2777;
-  --search-halo-2: #7c3aed;
-  --search-halo-3: #0284c7;
-  --search-halo-4: #ea580c;
-  --search-halo-5: #ca8a04;
-}
+  --spatial-library-divider: color-mix(in srgb, var(--pal-ink) 10%, transparent); --wallpaper-dim-color: transparent;
+  --wallpaper-vignette: transparent; --spatial-legibility-halo: color-mix(in srgb, var(--pal-canvas) 0%, transparent);
+  --search-halo-1: #db2777; --search-halo-2: #7c3aed; --search-halo-3: #0284c7; --search-halo-4: #ea580c; --search-halo-5: #ca8a04; }
 
 /* 浅色模式：SVG 图标本身统一纯黑（不改组件背景色及次要/弱化文字），保留深底/主色实底/语义状态图标原色 */
-:where(:root[data-theme-mode='light'], .theme-light) svg {
-  color: var(--text-primary);
-}
-:is(:root[data-theme-mode='light'], .theme-light) :is(
-  .st-win-close:hover,
-  .win-btn.close:hover,
-  .center-pause-indicator,
-  .strip-pause-badge,
-  .cluster-video-badge,
-  .tf-vid-dot,
-  .tfct-video-badge,
-  .ai-failed-badge,
-  .sts-act-btn,
-  .trash-act-btn,
-  .tfct-act-btn,
-  .sts-action-pill,
-  .hero-drag-tip,
-  .select-check,
-  .col-checkbox.checked,
-  .fav-checkbox.checked,
-  .ssd-submit-btn.is-ready,
-  .floating-strip-btn.active,
-  .hunt-go-btn,
-  .sho-empty-cta,
-  .ctrl-action-btn.accent,
-  .dock-action-btn.accent,
-  .sap-btn-accent,
-  .ai-btn-primary,
-  .verify-btn.primary,
-  .thumb-dot,
-  .orb-trigger,
-  .orb-quick-btn,
-  .sap-credit-badge,
-  .sap-credit-spark,
-  .swt-icon-btn.liked,
-  .meta-icon-act.liked,
-  .verify-icon,
-  .zone-accept .dz-ico,
-  .fd-title-ico,
-  .error-pill-icon,
-  .ssc-error-icon,
-  .save-pill.saved,
-  .status-pill.saved,
-  .wcm-item.danger,
-  .fcm-item.danger,
-  .sft-icon-btn.danger:hover,
-  .sft-pill.danger,
-  .sst-pill.danger,
-  .stt-pill.danger,
-  .trash-empty-icon-btn:hover,
-  .tb-blacklist,
-  .session-del-btn:hover,
-  .mm-remove-btn:hover,
-  .queue-act-btn.danger:hover,
-  .single-crawl-btn.queued,
-  .swb-ch-item.danger
-) svg {
-  color: inherit;
-}
+:where(:root[data-theme-mode='light'], .theme-light) svg { color: var(--text-primary); }
+:is(:root[data-theme-mode='light'], .theme-light) :is(.st-win-close:hover, .win-btn.close:hover, .center-pause-indicator,
+  .strip-pause-badge, .cluster-video-badge, .tf-vid-dot, .tfct-video-badge, .ai-failed-badge, .sts-act-btn, .trash-act-btn, .tfct-act-btn,
+  .sts-action-pill, .hero-drag-tip, .select-check, .col-checkbox.checked, .fav-checkbox.checked, .ssd-submit-btn.is-ready,
+  .floating-strip-btn.active, .hunt-go-btn, .sho-empty-cta, .ctrl-action-btn.accent, .dock-action-btn.accent, .sap-btn-accent,
+  .ai-btn-primary, .verify-btn.primary, .thumb-dot, .orb-trigger, .orb-quick-btn, .sap-credit-badge, .sap-credit-spark, .swt-icon-btn.liked,
+  .meta-icon-act.liked, .verify-icon, .zone-accept .dz-ico, .fd-title-ico, .error-pill-icon, .ssc-error-icon, .save-pill.saved,
+  .status-pill.saved, .wcm-item.danger, .fcm-item.danger, .sft-icon-btn.danger:hover, .sft-pill.danger, .sst-pill.danger, .stt-pill.danger,
+  .trash-empty-icon-btn:hover, .tb-blacklist, .session-del-btn:hover, .mm-remove-btn:hover, .queue-act-btn.danger:hover,
+  .single-crawl-btn.queued, .swb-ch-item.danger) svg { color: inherit; }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* 沉浸模式深色模式：SVG 图标本身统一纯白（不改图标背景色及次要/弱化提示文字），保留实底高对比与语义状态图标原色 */
+:where(:root[data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) svg { color: var(--text-primary); }
+:is(:root[data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) :is(.st-win-close:hover, .win-btn.close:hover,
+  .center-pause-indicator, .strip-pause-badge, .cluster-video-badge, .tf-vid-dot, .tfct-video-badge, .ai-failed-badge, .sts-act-btn,
+  .trash-act-btn, .tfct-act-btn, .sts-action-pill, .hero-drag-tip, .select-check, .col-checkbox.checked, .fav-checkbox.checked,
+  .ssd-submit-btn.is-ready, .floating-strip-btn.active, .hunt-go-btn, .sho-empty-cta, .ctrl-action-btn.accent, .dock-action-btn.accent,
+  .sap-btn-accent, .tb-pill.accent, .ai-btn-primary, .verify-btn.primary, .thumb-dot, .orb-quick-btn.is-stop, .sap-credit-badge,
+  .sap-credit-spark, .swt-icon-btn.liked, .meta-icon-act.liked, .meta-icon-act.danger:hover, .verify-icon, .zone-accept .dz-ico,
+  .zone-favorite .dz-ico, .hunter-drag-pill.zone-favorite, .hunter-drag-pill.zone-accept, .fd-title-ico, .error-pill-icon,
+  .ssc-error-icon, .save-pill.saved, .status-pill.saved, .wcm-item.danger, .fcm-item.danger, .sft-icon-btn.danger:hover, .sft-pill.danger,
+  .sst-pill.danger, .stt-pill.danger, .trash-empty-icon-btn:hover, .tb-blacklist, .session-del:hover, .session-del-btn:hover,
+  .mm-remove-btn:hover, .queue-act-btn.danger:hover, .single-crawl-btn.queued, .single-crawl-btn.queued:hover, .single-crawl-btn.running,
+  .swb-ch-item.danger, .tag-chip.neg .rm-btn) svg { color: inherit; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
 input[type='number']::-webkit-outer-spin-button,
-input[type='number']::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-input[type='number'] {
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
+input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 
 html,
 body,
-#app {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--bg-shell);
-  color: var(--text-primary);
+#app { width: 100%; height: 100%; overflow: hidden; background: var(--bg-shell); color: var(--text-primary);
   font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-}
+  -webkit-font-smoothing: antialiased; user-select: none; }
 
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-}
+button,
+input,
+select,
+textarea { font-family: inherit; }
 
-.selectable-text {
-  user-select: text;
-}
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+.selectable-text { user-select: text; }

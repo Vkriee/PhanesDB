@@ -142,6 +142,7 @@ export interface WorkDetail extends WorkItem {
   can_move_favorite?: boolean
   supports_online_unfavorite?: boolean
   supports_move_favorite?: boolean
+  author_creator_id?: number | null
   trashed_at?: number
   trash_info?: WorkTrashInfo | null
   trash_folder_info?: TrashFolderInfo | null
@@ -189,6 +190,8 @@ export interface CreatorItem {
   folder_role_label?: string
   in_target_list?: boolean
   can_link_to_config?: boolean
+  has_folder?: boolean
+  is_virtual?: boolean
 }
 
 export interface FavoriteFolderOption {

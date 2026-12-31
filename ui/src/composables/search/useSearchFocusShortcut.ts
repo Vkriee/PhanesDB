@@ -45,65 +45,22 @@ export interface UseSearchFocusShortcutOptions {
 }
 
 /** 拦截裸 Enter 聚焦搜索框的可交互元素选择器（覆盖原生与 ARIA 控件） */
-export const INTERACTIVE_ELEMENT_SELECTOR = [
-  'input',
-  'textarea',
-  'select',
-  '[contenteditable="true"]',
-  '[contenteditable=""]',
-  'button',
-  'a[href]',
-  'summary',
-  '[role="button"]',
-  '[role="switch"]',
-  '[role="tab"]',
-  '[role="menuitem"]',
-  '[role="option"]',
-  '[role="checkbox"]',
-  '[role="radio"]',
-  '[role="slider"]',
-  '[role="combobox"]',
-].join(', ')
+export const INTERACTIVE_ELEMENT_SELECTOR = ['input', 'textarea', 'select', '[contenteditable="true"]',
+  '[contenteditable=""]', 'button', 'a[href]', 'summary', '[role="button"]', '[role="switch"]', '[role="tab"]',
+  '[role="menuitem"]', '[role="option"]', '[role="checkbox"]', '[role="radio"]', '[role="slider"]',
+  '[role="combobox"]'].join(', ')
 
 /** 当前页面内会拦截裸 Enter 的真实覆盖层/模态/菜单/详情页选择器 */
-export const BLOCKING_OVERLAY_SELECTOR = [
-  '.modal-backdrop',
-  '[role="dialog"]',
-  '[aria-modal="true"]',
-  '[role="menu"]',
-  '[role="listbox"]',
-  '.sof-backdrop',
-  '.ssm-backdrop',
-  '.spatial-ctrl-backdrop',
-  '.spatial-detail-backdrop',
-  '.detail-pane-root',
-  '.work-ctx-menu',
-  '.fselect-menu',
-  '.swb-ch-menu',
-  '.wf-ch-menu',
-  '.series-menu',
-  '.sft-menu',
-  '.rating-menu',
-  '.ai-tag-popover',
-  '.ssd-source-menu',
-  '.smp-popover',
-  '.swp-popover',
-  '.search-suggest-pop',
-].join(', ')
+export const BLOCKING_OVERLAY_SELECTOR = ['.modal-backdrop', '[role="dialog"]', '[aria-modal="true"]', '[role="menu"]',
+  '[role="listbox"]', '.sof-backdrop', '.ssm-backdrop', '.spatial-ctrl-backdrop', '.spatial-detail-backdrop',
+  '.detail-pane-root', '.work-ctx-menu', '.fselect-menu', '.swb-ch-menu', '.wf-ch-menu', '.series-menu', '.sft-menu',
+  '.rating-menu', '.ai-tag-popover', '.ssd-source-menu', '.smp-popover', '.swp-popover',
+  '.search-suggest-pop'].join(', ')
 
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 const INTERACTIVE_TAGS = new Set(['BUTTON', 'SUMMARY'])
-const INTERACTIVE_ROLES = new Set([
-  'button',
-  'switch',
-  'tab',
-  'menuitem',
-  'option',
-  'checkbox',
-  'radio',
-  'slider',
-  'combobox',
-])
+const INTERACTIVE_ROLES = new Set(['button', 'switch', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'slider',
+  'combobox'])
 
 function isTargetLike(value: unknown): value is SearchShortcutTargetLike {
   if (!value || typeof value !== 'object') return false
@@ -159,10 +116,8 @@ export function hasVisibleBlockingOverlay(doc: OverlayDocumentLike | null | unde
  * - 保留 Ctrl+K / Meta+K（受 shortcutDisabled、defaultPrevented、IME 约束）
  * - 新增裸 Enter（额外受 repeat、覆盖层开启态、焦点可编辑/交互控件严格守卫）
  */
-export function shouldFocusSearchOnKeydown(
-  ev: SearchShortcutKeyEventLike,
-  options: SearchShortcutCheckOptions = {},
-): boolean {
+export function shouldFocusSearchOnKeydown(ev: SearchShortcutKeyEventLike,
+  options: SearchShortcutCheckOptions = {}): boolean {
   if (options.shortcutDisabled) return false
   if (ev.defaultPrevented) return false
   if (ev.isComposing || ev.keyCode === 229) return false
@@ -192,11 +147,9 @@ export function shouldFocusSearchOnKeydown(
 
 export function useSearchFocusShortcut(options: UseSearchFocusShortcutOptions): void {
   function onGlobalKeyDown(ev: KeyboardEvent): void {
-    const shouldFocus = shouldFocusSearchOnKeydown(ev, {
-      shortcutDisabled: Boolean(toValue(options.shortcutDisabled)),
+    const shouldFocus = shouldFocusSearchOnKeydown(ev, { shortcutDisabled: Boolean(toValue(options.shortcutDisabled)),
       hasBlockingOverlay: typeof document !== 'undefined' ? hasVisibleBlockingOverlay(document) : false,
-      activeElement: typeof document !== 'undefined' ? (document.activeElement as SearchShortcutTargetLike | null) : null,
-    })
+      activeElement: typeof document !== 'undefined' ? (document.activeElement as SearchShortcutTargetLike | null) : null })
     if (!shouldFocus) return
     ev.preventDefault()
     options.onFocus(ev)

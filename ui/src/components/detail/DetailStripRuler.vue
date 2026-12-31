@@ -188,102 +188,23 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.strip-ruler {
-  position: absolute;
-  right: 0;
-  top: 52px;
-  bottom: 8px;
-  width: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 0;
-  user-select: none;
-  z-index: 29;
-  background: var(--surface-transparent);
-  border-radius: 8px 0 0 8px;
-}
-.tl-arrow-btn {
-  width: 28px;
-  height: 18px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  border-radius: 3px;
-  transition: color 0.12s ease, background 0.12s ease;
-}
+.strip-ruler { position: absolute; right: 0; top: 52px; bottom: 8px; width: 44px; display: flex; flex-direction: column;
+  align-items: center; padding: 2px 0; user-select: none; z-index: 29; background: var(--surface-transparent); border-radius: 8px 0 0 8px; }
+.tl-arrow-btn { width: 28px; height: 18px; background: transparent; border: none; color: var(--text-muted); display: flex;
+  align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; border-radius: 3px;
+  transition: color 0.12s ease, background 0.12s ease; }
 .tl-arrow-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
-.tl-track {
-  position: relative;
-  flex: 1;
-  width: 100%;
-  margin: 6px 0;
-  cursor: pointer;
-}
-.tl-current-bar {
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  height: 2px;
-  background: var(--ruler-indicator);
-  border-radius: 2px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: 3;
-}
-.tl-year-label {
-  position: absolute;
-  right: 5px;
-  transform: translateY(-50%);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  line-height: 1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  letter-spacing: 0.2px;
-}
-.tl-month-dot {
-  position: absolute;
-  right: 10px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.tl-hover-tick {
-  position: absolute;
-  left: 6px;
-  right: 4px;
-  height: 2px;
-  background: var(--text-secondary);
-  border-radius: 1px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: 4;
-}
-.tl-hover-badge {
-  position: absolute;
-  right: 48px;
-  transform: translateY(-50%);
-  background: var(--dialog-card-bg);
-  border: 1px solid var(--dialog-border);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 5px 11px;
-  border-radius: 6px;
-  white-space: nowrap;
-  box-shadow: var(--shadow-menu);
-  pointer-events: none;
-  z-index: 30;
-}
+.tl-track { position: relative; flex: 1; width: 100%; margin: 6px 0; cursor: pointer; }
+.tl-current-bar { position: absolute; left: 4px; right: 4px; height: 2px; background: var(--ruler-indicator); border-radius: 2px;
+  transform: translateY(-50%); pointer-events: none; z-index: 3; }
+.tl-year-label { position: absolute; right: 5px; transform: translateY(-50%); font-size: 11px; font-weight: 500;
+  color: var(--text-secondary); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+  letter-spacing: 0.2px; }
+.tl-month-dot { position: absolute; right: 10px; width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted);
+  transform: translateY(-50%); pointer-events: none; }
+.tl-hover-tick { position: absolute; left: 6px; right: 4px; height: 2px; background: var(--text-secondary); border-radius: 1px;
+  transform: translateY(-50%); pointer-events: none; z-index: 4; }
+.tl-hover-badge { position: absolute; right: 48px; transform: translateY(-50%); background: var(--dialog-card-bg);
+  border: 1px solid var(--dialog-border); color: var(--text-primary); font-size: 12px; font-weight: 500; padding: 5px 11px;
+  border-radius: 6px; white-space: nowrap; box-shadow: var(--shadow-menu); pointer-events: none; z-index: 30; }
 </style>

@@ -50,22 +50,27 @@ const STUB_MODULES: Record<string, string> = {
   './folderClusterLayoutCore': `
     export const DEFAULT_CLUSTER_MAX_PREVIEWS = 6
     export const DEFAULT_FOLDER_CLUSTER_ZOOM = 1
-    export const layoutFolderClusters = (inputs) => ({
-      clusters: inputs.map((x, i) => ({
-        key: x.key, creatorId: x.creatorId, source: x.source, rawName: x.displayName, label: x.displayName,
-        workCount: x.workCount || 0, x: 0, y: i * 100, width: 200, height: 90,
-        headerHeight: 22, mediaOffsetY: 28, mediaWidth: 200, mediaHeight: 62, tiles: [],
-      })),
-      canvasWidth: 1200, canvasHeight: inputs.length * 100, contentLeft: 0, contentWidth: 1200,
-      interGapX: 50, interGapY: 56, titleFontSize: 12, zoom: 1,
-    })
+    export const layoutFolderClusters = (inputs, options) => {
+      globalThis.__fcgTestLayoutOptions.push(options)
+      return {
+        clusters: inputs.map((x, i) => ({
+          key: x.key, creatorId: x.creatorId, source: x.source, rawName: x.displayName, label: x.displayName,
+          workCount: x.workCount || 0, x: 0, y: i * 100, width: 200, height: 90,
+          headerHeight: 22, mediaOffsetY: 28, mediaWidth: 200, mediaHeight: 62, titleOffsetX: 0, titleWidth: 200, tiles: [],
+        })),
+        canvasWidth: 1200, canvasHeight: inputs.length * 100, contentLeft: 0, contentWidth: 1200,
+        interGapX: 50, interGapY: 56, titleFontSize: 12, zoom: 1,
+      }
+    }
     export const queryVisibleClusters = (clusters) => clusters
   `,
 }
 
+const layoutOptionsLog: Array<Record<string, unknown>> = []
 const g = globalThis as Record<string, unknown>
 g.__fcgTestWatchers = watchers
 g.__fcgTestUnmounts = unmountCallbacks
+g.__fcgTestLayoutOptions = layoutOptionsLog
 g.__fcgTestGallery = (params: Record<string, unknown>, signal?: AbortSignal) => mockGalleryHandler(params, signal)
 g.__fcgTestApiGet = (url: string, signal?: AbortSignal) => mockApiGetHandler(url, signal)
 
@@ -83,7 +88,10 @@ registerHooks({
 })
 
 const mod = await import('../useFolderClusterGallery.ts')
+const helpersMod = await import('../folderClusterGalleryHelpers.ts')
 const bus = await import('../../libraryDeltaBus.ts')
+
+const { resolveFolderSortFromGallerySort } = helpersMod
 
 const {
   useFolderClusterGallery,
@@ -113,21 +121,9 @@ function makeCreator(source: string, id: number, overrides: TestCreator = {}): T
     latest_published_at: 1000,
     latest_updated_at: 1000,
     preview_works: [
-      {
-        id: id * 10,
-        source,
-        work_id: `w_${id}`,
-        title: `t_${id}`,
-        cover_rel_path: `${source}/${id}.jpg`,
-        cover_type: 'photo',
-        cover_width: 800,
-        cover_height: 600,
-        cover_duration_ms: 0,
-        media_count: 1,
-        has_video: false,
-        is_favorite: false,
-        rating_level: 'safe',
-      },
+      { id: id * 10, source, work_id: `w_${id}`, title: `t_${id}`, cover_rel_path: `${source}/${id}.jpg`,
+        cover_type: 'photo', cover_width: 800, cover_height: 600, cover_duration_ms: 0, media_count: 1,
+        has_video: false, is_favorite: false, rating_level: 'safe' },
     ],
     ...overrides,
   }
@@ -137,6 +133,7 @@ interface CreateInstanceOpts {
   plugins?: MockRef<Array<Record<string, unknown>>>
   creatorsTree?: MockRef<Record<string, TestCreator[]>>
   refreshTick?: MockRef<number>
+  wideCanvas?: MockRef<boolean>
   initialSource?: MockRef<string>
   initialSortBy?: MockRef<string>
   onPersistPrefs?: (patch: { source?: string; sortBy?: string }) => void
@@ -159,16 +156,10 @@ function createInstance(refreshTickOrOpts: MockRef<number> | CreateInstanceOpts 
   const refreshTick = opts.refreshTick ?? makeRef(0)
   const startUnmountIdx = unmountCallbacks.length
   const startWatcherIdx = watchers.length
-  const inst = useFolderClusterGallery({
-    plugins: opts.plugins ?? makeRef([]),
-    creatorsTree: opts.creatorsTree ?? makeRef({}),
-    refreshTick,
-    containerWidth: makeRef(1280),
-    viewportHeight: makeRef(800),
-    initialSource: opts.initialSource,
-    initialSortBy: opts.initialSortBy,
-    onPersistPrefs: opts.onPersistPrefs,
-  } as never)
+  const inst = useFolderClusterGallery({ plugins: opts.plugins ?? makeRef([]),
+    creatorsTree: opts.creatorsTree ?? makeRef({}), refreshTick, containerWidth: makeRef(1280),
+    viewportHeight: makeRef(800), wideCanvas: opts.wideCanvas, initialSource: opts.initialSource,
+    initialSortBy: opts.initialSortBy, onPersistPrefs: opts.onPersistPrefs } as never)
   const unmount = () => {
     const cbs = unmountCallbacks.splice(startUnmountIdx)
     for (const cb of cbs) cb()
@@ -238,10 +229,7 @@ test('splitDeltaCreatorIds deduplicates, isolates by (source, id), and chunks kn
 })
 
 test('mergeTargetedClusterCreators updates strictly by (source, id) and respects forceBumpThumb', () => {
-  const initial = [
-    makeCreator('pixiv', 1, { work_count: 2 }),
-    makeCreator('twitter', 1, { work_count: 5 }),
-  ]
+  const initial = [makeCreator('pixiv', 1, { work_count: 2 }), makeCreator('twitter', 1, { work_count: 5 })]
   const incoming = [
     makeCreator('pixiv', 1, { work_count: 3, folder_role: 'favorite_folder', folder_role_label: '收藏夹' }),
     makeCreator('twitter', 1, { work_count: 99 }), // mismatched source must be ignored
@@ -275,13 +263,8 @@ test('library_delta debounces, batches targeted GET, updates in-place, and bumps
   mockApiGetHandler = async (url) => {
     apiGetCalls.push(url)
     return {
-      items: [
-        makeCreator('pixiv', 10, { work_count: 7 }),
-        makeCreator('pixiv', 20, { work_count: 8, folder_role: 'target_list', folder_role_label: '同步目标' }),
-      ],
-      total: 2,
-      targeted: true,
-    }
+      items: [makeCreator('pixiv', 10, { work_count: 7 }), makeCreator('pixiv', 20, { work_count: 8, folder_role: 'target_list', folder_role_label: '同步目标' })],
+      total: 2, targeted: true }
   }
 
   const a = createInstance()
@@ -345,11 +328,8 @@ test('hydrates persisted source and legacy updated_desc sort without calling onP
     return { items: [makeCreator('pixiv', 1)], total: 1, offset: 0, limit: 48 }
   }
 
-  const a = createInstance({
-    initialSource: makeRef('pixiv'),
-    initialSortBy: makeRef('updated_desc'),
-    onPersistPrefs: (patch) => persistCalls.push(patch),
-  })
+  const a = createInstance({ initialSource: makeRef('pixiv'), initialSortBy: makeRef('updated_desc'),
+    onPersistPrefs: (patch) => persistCalls.push(patch) })
   assert.equal(a.inst.selectedSource.value, 'pixiv')
   assert.equal(a.inst.sortBy.value, 'crawled_desc')
   a.inst.ensureInitialLoaded()
@@ -366,11 +346,8 @@ test('setSource and setSortBy persist preferences only on explicit user actions'
   const persistCalls: Array<{ source?: string; sortBy?: string }> = []
   mockGalleryHandler = async () => ({ items: [], total: 0, offset: 0, limit: 48 })
 
-  const a = createInstance({
-    initialSource: makeRef(''),
-    initialSortBy: makeRef('works_desc'),
-    onPersistPrefs: (patch) => persistCalls.push(patch),
-  })
+  const a = createInstance({ initialSource: makeRef(''), initialSortBy: makeRef('works_desc'),
+    onPersistPrefs: (patch) => persistCalls.push(patch) })
   a.inst.setSource('twitter')
   a.inst.setSortBy('published_desc')
   await flushMicrotasks()
@@ -385,12 +362,8 @@ test('empty siteTabs keeps persisted source; non-empty siteTabs missing source f
   const creatorsTree = makeRef<Record<string, TestCreator[]>>({})
   mockGalleryHandler = async () => ({ items: [], total: 0, offset: 0, limit: 48 })
 
-  const a = createInstance({
-    creatorsTree,
-    initialSource: makeRef('pixiv'),
-    initialSortBy: makeRef('works_desc'),
-    onPersistPrefs: (patch) => persistCalls.push(patch),
-  })
+  const a = createInstance({ creatorsTree, initialSource: makeRef('pixiv'), initialSortBy: makeRef('works_desc'),
+    onPersistPrefs: (patch) => persistCalls.push(patch) })
   flushWatchers()
   assert.equal(a.inst.selectedSource.value, 'pixiv')
   assert.equal(persistCalls.length, 0)
@@ -415,11 +388,8 @@ test('HTTP 404 on persisted source falls back in-memory to all, retries once, an
     return { items: [makeCreator('twitter', 7)], total: 1, offset: 0, limit: 48 }
   }
 
-  const a = createInstance({
-    initialSource: makeRef('gone'),
-    initialSortBy: makeRef('published_desc'),
-    onPersistPrefs: (patch) => persistCalls.push(patch),
-  })
+  const a = createInstance({ initialSource: makeRef('gone'), initialSortBy: makeRef('published_desc'),
+    onPersistPrefs: (patch) => persistCalls.push(patch) })
   a.inst.ensureInitialLoaded()
   await flushMicrotasks()
 
@@ -441,10 +411,7 @@ test('resetFolderClusterGallerySession clears items and scrollTop while preservi
     return { items: [makeCreator('pixiv', 1)], total: 1, offset: 0, limit: 48 }
   }
 
-  const a = createInstance({
-    initialSource: makeRef('pixiv'),
-    initialSortBy: makeRef('published_desc'),
-  })
+  const a = createInstance({ initialSource: makeRef('pixiv'), initialSortBy: makeRef('published_desc') })
   a.inst.ensureInitialLoaded()
   await flushMicrotasks()
   a.inst.loadMoreIfNeeded(420, 800)
@@ -463,4 +430,35 @@ test('resetFolderClusterGallerySession clears items and scrollTop while preservi
   assert.equal(galleryCalls[galleryCalls.length - 1]?.sort_by, 'published_desc')
   assert.equal(a.inst.items.value.length, 1)
   a.unmount()
+})
+
+test('forwards reactive wideCanvas option into layoutFolderClusters defaulting to false', () => {
+  resetFolderClusterGallerySession()
+  layoutOptionsLog.length = 0
+
+  const omitted = createInstance({})
+  void omitted.inst.layout.value
+  assert.equal(layoutOptionsLog[layoutOptionsLog.length - 1]?.wideCanvas, false)
+  omitted.unmount()
+
+  const wideCanvas = makeRef(false)
+  const reactive = createInstance({ wideCanvas })
+  void reactive.inst.layout.value
+  assert.equal(layoutOptionsLog[layoutOptionsLog.length - 1]?.wideCanvas, false)
+
+  wideCanvas.value = true
+  void reactive.inst.layout.value
+  assert.equal(layoutOptionsLog[layoutOptionsLog.length - 1]?.wideCanvas, true)
+  reactive.unmount()
+})
+
+test('resolveFolderSortFromGallerySort maps published_desc and crawled_desc (including legacy updated_desc) only', () => {
+  assert.equal(resolveFolderSortFromGallerySort('published_desc'), 'published_desc')
+  assert.equal(resolveFolderSortFromGallerySort('crawled_desc'), 'crawled_desc')
+  assert.equal(resolveFolderSortFromGallerySort('updated_desc'), 'crawled_desc')
+  assert.equal(resolveFolderSortFromGallerySort('works_desc'), null)
+  assert.equal(resolveFolderSortFromGallerySort('name_asc'), null)
+  assert.equal(resolveFolderSortFromGallerySort(''), null)
+  assert.equal(resolveFolderSortFromGallerySort(null), null)
+  assert.equal(resolveFolderSortFromGallerySort('unknown'), null)
 })

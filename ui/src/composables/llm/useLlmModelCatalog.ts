@@ -41,27 +41,19 @@ export interface ReasoningEffortOption {
 }
 
 export const REASONING_EFFORT_OPTIONS: readonly ReasoningEffortOption[] = [
-  { value: 'off', label: '关闭', shortLabel: '关' },
-  { value: 'low', label: '低', shortLabel: '低' },
-  { value: 'medium', label: '中', shortLabel: '中' },
-  { value: 'high', label: '高', shortLabel: '高' },
-  { value: 'max', label: '最高', shortLabel: '最高' },
-]
+  { value: 'off', label: '关闭', shortLabel: '关' }, { value: 'low', label: '低', shortLabel: '低' },
+  { value: 'medium', label: '中', shortLabel: '中' }, { value: 'high', label: '高', shortLabel: '高' },
+  { value: 'max', label: '最高', shortLabel: '最高' }]
 
 export const DEFAULT_REASONING_EFFORTS: LlmReasoningEffort[] = REASONING_EFFORT_OPTIONS.map((o) => o.value)
 
 const MAX_CACHE_ENTRIES = 12
 const catalogCache = new Map<string, LlmCatalogEntry>()
 
-const effortMetaMap = new Map<string, ReasoningEffortOption>(
-  REASONING_EFFORT_OPTIONS.map((opt) => [opt.value, opt]),
-)
+const effortMetaMap = new Map<string, ReasoningEffortOption>(REASONING_EFFORT_OPTIONS.map((opt) => [opt.value, opt]))
 
 /** 模块级最新自然语言搜图快切快照，供 useAiTagSearch 在未显式传参时读取 */
-let activeNlSearchSelection: { model: string; reasoning_effort: string } = {
-  model: '',
-  reasoning_effort: '',
-}
+let activeNlSearchSelection: { model: string; reasoning_effort: string } = { model: '', reasoning_effort: '' }
 
 export function normalizeReasoningEffort(value?: string | null): LlmReasoningEffort {
   const key = String(value ?? '').trim()
@@ -77,17 +69,13 @@ function normalizeOptionalReasoningEffort(value?: string | null): '' | LlmReason
 
 function sanitizeReasoningEfforts(list?: unknown): LlmReasoningEffort[] {
   if (!Array.isArray(list)) return [...DEFAULT_REASONING_EFFORTS]
-  const filtered = list.filter(
-    (v): v is LlmReasoningEffort => typeof v === 'string' && effortMetaMap.has(v),
-  )
+  const filtered = list.filter((v): v is LlmReasoningEffort => typeof v === 'string' && effortMetaMap.has(v))
   return filtered.length > 0 ? filtered : [...DEFAULT_REASONING_EFFORTS]
 }
 
 export function syncActiveNlSearchSelection(model?: string | null, reasoningEffort?: string | null): void {
-  activeNlSearchSelection = {
-    model: String(model ?? '').trim(),
-    reasoning_effort: normalizeOptionalReasoningEffort(reasoningEffort),
-  }
+  activeNlSearchSelection = { model: String(model ?? '').trim(),
+    reasoning_effort: normalizeOptionalReasoningEffort(reasoningEffort) }
 }
 
 export function getActiveNlSearchSelection(): { model: string; reasoning_effort: string } {
@@ -144,10 +132,8 @@ function hashFingerprint(input: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-export function resolveLlmFetchContext(
-  pluginsGlobal: PluginsGlobalConfig | null | undefined,
-  scope: LlmScope,
-): LlmCatalogContext {
+export function resolveLlmFetchContext(pluginsGlobal: PluginsGlobalConfig | null | undefined,
+  scope: LlmScope): LlmCatalogContext {
   const llm = pluginsGlobal?.llm
   const nl = pluginsGlobal?.nl_search
   const globalBase = normalizeApiBase(llm?.api_base)
@@ -156,18 +142,10 @@ export function resolveLlmFetchContext(
   const globalProxy = String(llm?.proxy ?? '').trim()
 
   if (scope === 'llm') {
-    return {
-      scope: 'llm',
-      api_base: llm?.api_base ?? '',
-      api_key: llm?.api_key ?? '',
-      use_system_proxy: globalUseSysProxy,
-      proxy: llm?.proxy ?? null,
-      effective_api_base: globalBase,
-      has_effective_key: Boolean(globalKey),
-      effective_use_system_proxy: Boolean(globalUseSysProxy),
-      effective_proxy: globalProxy,
-      key_fingerprint: hashFingerprint(globalKey),
-    }
+    return { scope: 'llm', api_base: llm?.api_base ?? '', api_key: llm?.api_key ?? '',
+      use_system_proxy: globalUseSysProxy, proxy: llm?.proxy ?? null, effective_api_base: globalBase,
+      has_effective_key: Boolean(globalKey), effective_use_system_proxy: Boolean(globalUseSysProxy),
+      effective_proxy: globalProxy, key_fingerprint: hashFingerprint(globalKey) }
   }
 
   const rawBase = normalizeApiBase(nl?.api_base)
@@ -182,18 +160,10 @@ export function resolveLlmFetchContext(
   const rawProxy = nl?.proxy === null || nl?.proxy === undefined ? null : String(nl.proxy).trim()
   const effectiveProxy = rawProxy === null ? globalProxy : rawProxy
 
-  return {
-    scope: 'nl_search',
-    api_base: nl?.api_base ?? '',
-    api_key: nl?.api_key ?? '',
-    use_system_proxy: nl?.use_system_proxy ?? null,
-    proxy: nl?.proxy ?? null,
-    effective_api_base: effectiveBase,
-    has_effective_key: hasEffectiveKey,
-    effective_use_system_proxy: useSysProxy,
-    effective_proxy: effectiveProxy,
-    key_fingerprint: hashFingerprint(effectiveKeyForHash),
-  }
+  return { scope: 'nl_search', api_base: nl?.api_base ?? '', api_key: nl?.api_key ?? '',
+    use_system_proxy: nl?.use_system_proxy ?? null, proxy: nl?.proxy ?? null, effective_api_base: effectiveBase,
+    has_effective_key: hasEffectiveKey, effective_use_system_proxy: useSysProxy, effective_proxy: effectiveProxy,
+    key_fingerprint: hashFingerprint(effectiveKeyForHash) }
 }
 
 export function resolveEffectiveNlSearch(pluginsGlobal: PluginsGlobalConfig | null | undefined) {
@@ -201,14 +171,8 @@ export function resolveEffectiveNlSearch(pluginsGlobal: PluginsGlobalConfig | nu
   const rawModel = String(pluginsGlobal?.nl_search?.model ?? '').trim()
   const globalEffort = normalizeReasoningEffort(pluginsGlobal?.llm?.reasoning_effort)
   const rawEffort = normalizeOptionalReasoningEffort(pluginsGlobal?.nl_search?.reasoning_effort)
-  return {
-    globalModel,
-    rawModel,
-    effectiveModel: rawModel || globalModel,
-    globalEffort,
-    rawEffort,
-    effectiveEffort: rawEffort || globalEffort,
-  }
+  return { globalModel, rawModel, effectiveModel: rawModel || globalModel, globalEffort, rawEffort,
+    effectiveEffort: rawEffort || globalEffort }
 }
 
 export function formatModelDockLabel(model: string, effort?: string | null): string {
@@ -297,10 +261,7 @@ export function useLlmModelCatalog() {
     errorCode.value = ''
   }
 
-  async function fetchModels(
-    ctx: LlmCatalogContext,
-    opts?: { force?: boolean },
-  ): Promise<boolean> {
+  async function fetchModels(ctx: LlmCatalogContext, opts?: { force?: boolean }): Promise<boolean> {
     const key = buildCatalogCacheKey(ctx)
     if (!opts?.force) {
       const hit = getCachedEntry(key)
@@ -319,13 +280,11 @@ export function useLlmModelCatalog() {
     error.value = ''
     errorCode.value = ''
 
-    const payload: LlmModelsQueryParams = {
-      scope: ctx.scope,
+    const payload: LlmModelsQueryParams = { scope: ctx.scope,
       ...(ctx.api_base !== undefined ? { api_base: ctx.api_base } : {}),
       ...(ctx.api_key !== undefined ? { api_key: ctx.api_key } : {}),
       ...(ctx.use_system_proxy !== undefined ? { use_system_proxy: ctx.use_system_proxy } : {}),
-      ...(ctx.proxy !== undefined ? { proxy: ctx.proxy } : {}),
-    }
+      ...(ctx.proxy !== undefined ? { proxy: ctx.proxy } : {}) }
 
     try {
       const res = await fetchLlmModels(payload, ac.signal)
@@ -343,11 +302,8 @@ export function useLlmModelCatalog() {
 
       const list = Array.isArray(res.models) ? res.models.filter((m) => m && m.id) : []
       const entry: LlmCatalogEntry = {
-        apiBase: res.api_base || normalizeApiBase(ctx.effective_api_base ?? ctx.api_base),
-        models: list,
-        reasoningEfforts: sanitizeReasoningEfforts(res.reasoning_efforts),
-        fetchedAt: Date.now(),
-      }
+        apiBase: res.api_base || normalizeApiBase(ctx.effective_api_base ?? ctx.api_base), models: list,
+        reasoningEfforts: sanitizeReasoningEfforts(res.reasoning_efforts), fetchedAt: Date.now() }
       setCachedEntry(key, entry)
       applyCached(entry, key)
       return true
@@ -369,17 +325,6 @@ export function useLlmModelCatalog() {
     cancel()
   })
 
-  return {
-    models,
-    reasoningEfforts,
-    loading,
-    error,
-    errorCode,
-    lastFetchedAt,
-    activeCacheKey,
-    readCache,
-    fetchModels,
-    clearError,
-    cancel,
-  }
+  return { models, reasoningEfforts, loading, error, errorCode, lastFetchedAt, activeCacheKey, readCache, fetchModels,
+    clearError, cancel }
 }

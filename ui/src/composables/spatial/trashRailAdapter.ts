@@ -42,20 +42,13 @@ export interface TrashStageStats {
 }
 
 export const TRASH_ACTION_FILTER_OPTIONS: ReadonlyArray<{ label: string; value: TrashActionFilter }> = [
-  { label: '全部', value: 'all' },
-  { label: '删除', value: 'delete' },
-  { label: '取消收藏', value: 'unfavorite' },
-  { label: '黑名单', value: 'blacklist' },
-]
+  { label: '全部', value: 'all' }, { label: '删除', value: 'delete' }, { label: '取消收藏', value: 'unfavorite' },
+  { label: '黑名单', value: 'blacklist' }]
 
 export const TRASH_SORT_OPTIONS: ReadonlyArray<{ label: string; value: TrashSortKey }> = [
-  { label: '移入最新', value: 'trashed_desc' },
-  { label: '移入最早', value: 'trashed_asc' },
-  { label: '即将清除', value: 'expires_asc' },
-  { label: '发布最新', value: 'published_desc' },
-  { label: '发布最早', value: 'published_asc' },
-  { label: '最高点赞', value: 'likes_desc' },
-]
+  { label: '移入最新', value: 'trashed_desc' }, { label: '移入最早', value: 'trashed_asc' },
+  { label: '即将清除', value: 'expires_asc' }, { label: '发布最新', value: 'published_desc' },
+  { label: '发布最早', value: 'published_asc' }, { label: '最高点赞', value: 'likes_desc' }]
 
 const DEFAULT_FALLBACK_DIM = 1000
 const EXPIRING_SOON_DAYS = 3
@@ -69,16 +62,11 @@ export function trashItemKey(item: Pick<WorkItem, 'id' | 'source'>): string {
 }
 
 export function toTrashRef(item: Pick<WorkItem, 'id' | 'source'>): TrashItemRef {
-  return {
-    id: item.id,
-    source: normalizeTrashSource(item.source),
-  }
+  return { id: item.id, source: normalizeTrashSource(item.source) }
 }
 
-export function toggleTrashSelection(
-  selectedKeys: ReadonlySet<string>,
-  item: Pick<WorkItem, 'id' | 'source'>,
-): Set<string> {
+export function toggleTrashSelection(selectedKeys: ReadonlySet<string>, item: Pick<WorkItem,
+  'id' | 'source'>): Set<string> {
   const key = trashItemKey(item)
   const next = new Set(selectedKeys)
   if (next.has(key)) next.delete(key)
@@ -86,10 +74,8 @@ export function toggleTrashSelection(
   return next
 }
 
-export function pruneSelectedTrashKeys(
-  items: readonly Pick<WorkItem, 'id' | 'source'>[],
-  selectedKeys: ReadonlySet<string>,
-): Set<string> {
+export function pruneSelectedTrashKeys(items: readonly Pick<WorkItem, 'id' | 'source'>[],
+  selectedKeys: ReadonlySet<string>): Set<string> {
   if (selectedKeys.size === 0) return new Set()
   const valid = new Set(items.map(trashItemKey))
   const next = new Set<string>()
@@ -99,10 +85,8 @@ export function pruneSelectedTrashKeys(
   return next
 }
 
-export function collectSelectedTrashRefs(
-  items: readonly Pick<WorkItem, 'id' | 'source'>[],
-  selectedKeys: ReadonlySet<string>,
-): TrashItemRef[] {
+export function collectSelectedTrashRefs(items: readonly Pick<WorkItem, 'id' | 'source'>[],
+  selectedKeys: ReadonlySet<string>): TrashItemRef[] {
   if (selectedKeys.size === 0) return []
   const out: TrashItemRef[] = []
   const seen = new Set<string>()
@@ -115,10 +99,8 @@ export function collectSelectedTrashRefs(
   return out
 }
 
-export function isAllTrashSelected(
-  items: readonly Pick<WorkItem, 'id' | 'source'>[],
-  selectedKeys: ReadonlySet<string>,
-): boolean {
+export function isAllTrashSelected(items: readonly Pick<WorkItem, 'id' | 'source'>[],
+  selectedKeys: ReadonlySet<string>): boolean {
   if (items.length === 0 || selectedKeys.size < items.length) return false
   for (const item of items) {
     if (!selectedKeys.has(trashItemKey(item))) return false
@@ -126,10 +108,7 @@ export function isAllTrashSelected(
   return true
 }
 
-export function sortTrashItems(
-  items: readonly TrashItem[],
-  sortBy: TrashSortKey,
-): TrashItem[] {
+export function sortTrashItems(items: readonly TrashItem[], sortBy: TrashSortKey): TrashItem[] {
   const list = items.slice()
   if (sortBy === 'trashed_desc') {
     return list
@@ -165,14 +144,7 @@ export function computeTrashStats(items: readonly TrashItem[]): TrashStageStats 
     if (it.last_error) retryCount += 1
     if (Number(it.remaining_days ?? 0) <= EXPIRING_SOON_DAYS) expiringSoonCount += 1
   }
-  return {
-    count: items.length,
-    photos,
-    videos,
-    bytes,
-    retryCount,
-    expiringSoonCount,
-  }
+  return { count: items.length, photos, videos, bytes, retryCount, expiringSoonCount }
 }
 
 export function formatTrashActionLabel(actionType: TrashActionType | string | undefined): string {
@@ -184,10 +156,7 @@ export function formatTrashActionLabel(actionType: TrashActionType | string | un
 export function formatTrashRemaining(days: number): { text: string; urgent: boolean } {
   const safeDays = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0
   if (safeDays <= 0) return { text: '即将清除', urgent: true }
-  return {
-    text: `${safeDays} 天后清除`,
-    urgent: safeDays <= EXPIRING_SOON_DAYS,
-  }
+  return { text: `${safeDays} 天后清除`, urgent: safeDays <= EXPIRING_SOON_DAYS }
 }
 
 export function getTrashEmptyText(actionFilter: TrashActionFilter): string {
@@ -219,22 +188,12 @@ function normalizeDim(raw: unknown): number {
 
 export function adaptTrashItemForRail(item: TrashItem): TrashItem {
   const source = normalizeTrashSource(item.source)
-  return {
-    ...item,
-    source,
-    cover_width: normalizeDim(item.cover_width),
-    cover_height: normalizeDim(item.cover_height),
-    media_count: Math.max(0, Number(item.media_count ?? 0)),
-    title: item.title ?? '',
-    content_text: item.content_text ?? '',
-    tags: Array.isArray(item.tags) ? item.tags : [],
-  }
+  return { ...item, source, cover_width: normalizeDim(item.cover_width), cover_height: normalizeDim(item.cover_height),
+    media_count: Math.max(0, Number(item.media_count ?? 0)), title: item.title ?? '',
+    content_text: item.content_text ?? '', tags: Array.isArray(item.tags) ? item.tags : [] }
 }
 
-export function adaptTrashItemsForRail(
-  items: readonly TrashItem[],
-  sortBy: TrashSortKey,
-): TrashItem[] {
+export function adaptTrashItemsForRail(items: readonly TrashItem[], sortBy: TrashSortKey): TrashItem[] {
   return sortTrashItems(items, sortBy).map(adaptTrashItemForRail)
 }
 
@@ -248,20 +207,11 @@ export function extractTrashCardMeta(item: WorkItem): TrashRailCardMeta {
   const remaining = formatTrashRemaining(remainingDays)
   const hasCoverHint = Number(trash.media_count ?? 0) > 0 || Boolean(trash.cover_rel_path || trash.cover_type)
 
-  return {
-    key: trashItemKey(item),
-    id: item.id,
-    source,
-    title: resolveTrashCardTitle(trash),
-    fallbackInitial: resolveTrashFallbackInitial(trash),
-    actionType,
-    actionLabel: formatTrashActionLabel(actionType),
+  return { key: trashItemKey(item), id: item.id, source, title: resolveTrashCardTitle(trash),
+    fallbackInitial: resolveTrashFallbackInitial(trash), actionType, actionLabel: formatTrashActionLabel(actionType),
     remainingDays: Number.isFinite(remainingDays) ? Math.max(0, Math.floor(remainingDays)) : 0,
-    remainingText: remaining.text,
-    remainingUrgent: remaining.urgent,
+    remainingText: remaining.text, remainingUrgent: remaining.urgent,
     linkedCount: Math.max(1, Number(trash.linked_count ?? 1)),
     linkedFolders: Array.isArray(trash.linked_folders) ? trash.linked_folders : [],
-    lastError: String(trash.last_error ?? '').trim(),
-    hasCoverHint,
-  }
+    lastError: String(trash.last_error ?? '').trim(), hasCoverHint }
 }

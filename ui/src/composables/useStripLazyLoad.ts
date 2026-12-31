@@ -1,14 +1,7 @@
 // @role: 条漫懒加载：页码同步、加载队列、播放限流
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
-import {
-  buildOffsets,
-  findPageAt,
-  isFlying,
-  pagesInRange,
-  planLoads,
-  resolveRatios,
-  type StripPageMeta,
-} from './stripLayout'
+import { buildOffsets, findPageAt, isFlying, pagesInRange, planLoads, resolveRatios,
+  type StripPageMeta } from './stripLayout'
 
 const WINDOW_SCREENS = 2.5 // 落地态加载窗口：视口上下各 2.5 屏
 const PLAY_MARGIN_SCREENS = 0.25 // 视频/GIF 播放判定的视口外边距
@@ -81,15 +74,8 @@ export function useStripLazyLoad(deps: UseStripLazyLoadDeps) {
     if (win) for (let i = win[0]; i <= win[1]; i++) windowPages.push(i)
     if (vis) for (let i = vis[0]; i <= vis[1]; i++) visiblePages.add(i)
 
-    const plan = planLoads({
-      windowPages,
-      visiblePages,
-      granted: granted.value,
-      done: doneSet.value,
-      offsets: off,
-      viewportCenter: top + h / 2,
-      maxInflight: MAX_INFLIGHT,
-    })
+    const plan = planLoads({ windowPages, visiblePages, granted: granted.value, done: doneSet.value, offsets: off,
+      viewportCenter: top + h / 2, maxInflight: MAX_INFLIGHT })
     if (plan.grant.length || plan.revoke.length) {
       const next = new Set(granted.value)
       let doneDirty = false
@@ -294,20 +280,6 @@ export function useStripLazyLoad(deps: UseStripLazyLoadDeps) {
     if (settleTimer) clearTimeout(settleTimer)
   })
 
-  return {
-    offsets,
-    currentPage,
-    flying,
-    granted,
-    doneSet,
-    playing,
-    landed,
-    markDone,
-    markFailed,
-    retry,
-    reportNaturalSize,
-    scrollToPage,
-    pump,
-    refresh,
-  }
+  return { offsets, currentPage, flying, granted, doneSet, playing, landed, markDone, markFailed, retry,
+    reportNaturalSize, scrollToPage, pump, refresh }
 }

@@ -78,10 +78,8 @@ export function useHunterSessionActions(deps: UseHunterSessionActionsDeps) {
     activeIndex.value = 0
     loadingSession.value = true
     try {
-      const [msgRes, candRes] = await Promise.all([
-        api.hunterMessages(session.value.id),
-        api.hunterResults(session.value.id),
-      ])
+      const [msgRes, candRes] = await Promise.all([api.hunterMessages(session.value.id),
+        api.hunterResults(session.value.id)])
       messages.value = msgRes.messages || []
       candidates.value = candRes.items || []
     } catch (err: any) {
@@ -107,14 +105,8 @@ export function useHunterSessionActions(deps: UseHunterSessionActionsDeps) {
     streamingText.value = ''
 
     const tempId = -Date.now()
-    messages.value.push({
-      id: tempId,
-      session_id: session.value.id,
-      role: 'user',
-      content: clean,
-      policy_diff: null,
-      created_at: Math.floor(Date.now() / 1000),
-    })
+    messages.value.push({ id: tempId, session_id: session.value.id, role: 'user', content: clean, policy_diff: null,
+      created_at: Math.floor(Date.now() / 1000) })
 
     try {
       const res = await api.hunterChat(session.value.id, clean)
@@ -129,14 +121,8 @@ export function useHunterSessionActions(deps: UseHunterSessionActionsDeps) {
       return true
     } catch (err: any) {
       streamingText.value = ''
-      messages.value.push({
-        id: tempId - 1,
-        session_id: session.value.id,
-        role: 'assistant',
-        content: `发送失败：${err?.message || err}`,
-        policy_diff: null,
-        created_at: Math.floor(Date.now() / 1000),
-      })
+      messages.value.push({ id: tempId - 1, session_id: session.value.id, role: 'assistant',
+        content: `发送失败：${err?.message || err}`, policy_diff: null, created_at: Math.floor(Date.now() / 1000) })
       onNotify(`对话失败: ${err?.message || err}`)
       return false
     } finally {
@@ -305,30 +291,8 @@ export function useHunterSessionActions(deps: UseHunterSessionActionsDeps) {
     }
   })
 
-  return {
-    messages,
-    candidates,
-    streamingText,
-    sending,
-    actionBusy,
-    batchBusy,
-    loadingSession,
-    decisionFilter,
-    busyCandidateIds,
-    pendingCount,
-    acceptedCount,
-    filteredCandidates,
-    safeActiveIndex,
-    activeCandidate,
-    loadSessionData,
-    onSendChat,
-    onStartHunt,
-    onPauseHunt,
-    onStopHunt,
-    executeZoneAction,
-    selectById,
-    stepCandidate,
-    onBatchAcceptAll,
-    executeBatchRejectAll,
-  }
+  return { messages, candidates, streamingText, sending, actionBusy, batchBusy, loadingSession, decisionFilter,
+    busyCandidateIds, pendingCount, acceptedCount, filteredCandidates, safeActiveIndex, activeCandidate,
+    loadSessionData, onSendChat, onStartHunt, onPauseHunt, onStopHunt, executeZoneAction, selectById, stepCandidate,
+    onBatchAcceptAll, executeBatchRejectAll }
 }

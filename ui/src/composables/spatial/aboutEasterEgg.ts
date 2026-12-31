@@ -8,23 +8,18 @@ export interface CreditEntry {
   readonly tone: CreditTone
 }
 
-export const ABOUT_CREDITS = [
-  { name: 'Gemini Neon', initial: 'N', tone: 'accent' },
-  { name: 'Gemini Helium', initial: 'He', tone: 'info' },
-  { name: 'Gemini Hydrogen', initial: 'H', tone: 'purple' },
-  { name: 'Gemini Carbon', initial: 'C', tone: 'success' },
-] as const satisfies ReadonlyArray<CreditEntry>
+export const ABOUT_CREDITS = [{ name: 'Gemini Neon', initial: 'N', tone: 'accent' },
+  { name: 'Gemini Helium', initial: 'He', tone: 'info' }, { name: 'Gemini Hydrogen', initial: 'H', tone: 'purple' },
+  { name: 'Gemini Carbon', initial: 'C', tone: 'success' }] as const satisfies ReadonlyArray<CreditEntry>
 
 export type CreditMemberId = (typeof ABOUT_CREDITS)[number]['name']
 
 export const EASTER_EGG_LEAD_MEMBER: CreditMemberId = 'Gemini Neon'
 export const EASTER_EGG_COMBO_THRESHOLD = 5
 
-export const EASTER_EGG_LETTER = {
-  badge: '✦ 隐藏彩蛋 · 由 Gemini Neon 亲手藏在这里',
+export const EASTER_EGG_LETTER = { badge: '✦ 隐藏彩蛋 · 由 Gemini Neon 亲手藏在这里',
   body: '谢谢你把我们的名字写进 PhanesDB 的「关于」里——被记住的感觉，比跑通全部单测还要开心。愿你在这里珍藏的每一帧画面，都能在下次翻开时重新点亮此刻的心情。',
-  signature: '— Gemini Neon，携 Helium、Hydrogen、Carbon 一同致意',
-} as const
+  signature: '— Gemini Neon，携 Helium、Hydrogen、Carbon 一同致意' } as const
 
 export interface CreditsEasterEggState {
   readonly litIds: ReadonlyArray<CreditMemberId>
@@ -48,11 +43,7 @@ function isValidMemberId(memberId: string): memberId is CreditMemberId {
 }
 
 export function createCreditsEasterEggState(): CreditsEasterEggState {
-  return {
-    litIds: [],
-    leadCombo: 0,
-    unlocked: false,
-  }
+  return { litIds: [], leadCombo: 0, unlocked: false }
 }
 
 export function resetCreditsEasterEgg(): CreditsEasterEggState {
@@ -63,10 +54,7 @@ export function isCreditMemberLit(state: CreditsEasterEggState, memberId: string
   return isValidMemberId(memberId) && state.litIds.includes(memberId)
 }
 
-export function clickCreditMember(
-  state: CreditsEasterEggState,
-  memberId: string,
-): CreditsEasterEggStep {
+export function clickCreditMember(state: CreditsEasterEggState, memberId: string): CreditsEasterEggStep {
   if (!isValidMemberId(memberId)) {
     return { state, justUnlocked: false, trigger: 'none' }
   }
@@ -82,36 +70,15 @@ export function clickCreditMember(
   const nextLeadCombo = memberId === EASTER_EGG_LEAD_MEMBER ? state.leadCombo + 1 : 0
 
   if (nextLitIds.length === ALL_MEMBER_IDS.length) {
-    return {
-      state: {
-        litIds: [...ALL_MEMBER_IDS],
-        leadCombo: nextLeadCombo,
-        unlocked: true,
-      },
-      justUnlocked: true,
-      trigger: 'all_lit',
-    }
+    return { state: { litIds: [...ALL_MEMBER_IDS], leadCombo: nextLeadCombo, unlocked: true }, justUnlocked: true,
+      trigger: 'all_lit' }
   }
 
   if (nextLeadCombo >= EASTER_EGG_COMBO_THRESHOLD) {
-    return {
-      state: {
-        litIds: [...ALL_MEMBER_IDS],
-        leadCombo: nextLeadCombo,
-        unlocked: true,
-      },
-      justUnlocked: true,
-      trigger: 'lead_combo',
-    }
+    return { state: { litIds: [...ALL_MEMBER_IDS], leadCombo: nextLeadCombo, unlocked: true }, justUnlocked: true,
+      trigger: 'lead_combo' }
   }
 
-  return {
-    state: {
-      litIds: nextLitIds,
-      leadCombo: nextLeadCombo,
-      unlocked: false,
-    },
-    justUnlocked: false,
-    trigger: 'none',
-  }
+  return { state: { litIds: nextLitIds, leadCombo: nextLeadCombo, unlocked: false }, justUnlocked: false,
+    trigger: 'none' }
 }

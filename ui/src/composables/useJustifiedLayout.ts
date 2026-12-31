@@ -1,13 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import type { WorkItem } from '../types'
-import {
-  computeJustifiedLayout,
-  LAYOUT_GAP,
-  layoutItemKey,
-  type IncrementalLayoutCache,
-  type LayoutCell,
-  type LayoutRow,
-} from './justifiedLayoutCore'
+import { computeJustifiedLayout, LAYOUT_GAP, layoutItemKey, type IncrementalLayoutCache, type LayoutCell,
+  type LayoutRow } from './justifiedLayoutCore'
 
 export type { LayoutCell, LayoutRow }
 
@@ -134,14 +128,7 @@ export function useJustifiedLayout(deps: UseJustifiedLayoutDeps) {
     const reflowStart = activeRatioReflowStartIdx
     activeRatioReflowStartIdx = null
 
-    const res = computeJustifiedLayout({
-      W,
-      targetH,
-      list,
-      ratios,
-      reflowStart,
-      prev: layoutCache,
-    })
+    const res = computeJustifiedLayout({ W, targetH, list, ratios, reflowStart, prev: layoutCache })
     layoutCache = res.cache
     return { rows: res.rows, totalHeight: res.totalHeight, itemIndexToRow: res.itemIndexToRow }
   })
@@ -319,10 +306,7 @@ export function useJustifiedLayout(deps: UseJustifiedLayoutDeps) {
     markFastScrollJump(false)
     const targetTop = where === 'top' ? 0 : effectiveTotalHeight.value + 200
     if (where === 'bottom') notifyNeedMoreForScroll(targetTop)
-    scrollEl.value.scrollTo({
-      top: targetTop,
-      behavior: 'smooth',
-    })
+    scrollEl.value.scrollTo({ top: targetTop, behavior: 'smooth' })
   }
 
   watch(items, () => {
@@ -376,18 +360,6 @@ export function useJustifiedLayout(deps: UseJustifiedLayoutDeps) {
     if (scrollRafId !== null) cancelAnimationFrame(scrollRafId)
   })
 
-  return {
-    layoutResult,
-    effectiveTotalHeight,
-    maxScrollTop,
-    currentScrollRatio,
-    visibleRows,
-    isViewportUnloaded,
-    isRowInViewport,
-    shouldLoadCell,
-    onThumbLoad,
-    onScroll,
-    scrubToRatio,
-    scrollToExtreme,
-  }
+  return { layoutResult, effectiveTotalHeight, maxScrollTop, currentScrollRatio, visibleRows, isViewportUnloaded,
+    isRowInViewport, shouldLoadCell, onThumbLoad, onScroll, scrubToRatio, scrollToExtreme }
 }

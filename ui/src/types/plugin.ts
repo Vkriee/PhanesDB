@@ -290,6 +290,7 @@ export interface PluginManifest {
   supports_collects_sync?: boolean
   supports_online_unfavorite?: boolean
   supports_move_favorite?: boolean
+  supports_work_metrics_refresh?: boolean
   work_as_folder?: boolean
   supports_subnav?: boolean
   hide_generic_controls?: boolean

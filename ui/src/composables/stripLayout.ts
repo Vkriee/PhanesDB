@@ -69,11 +69,8 @@ export function isFlying(deltaPx: number, dtMs: number, viewportH: number): bool
 }
 
 /** 按「页中心到视口中心距离」升序排列候选页 */
-export function sortByDistance(
-  candidates: ReadonlyArray<number>,
-  offsets: Float64Array,
-  viewportCenter: number,
-): number[] {
+export function sortByDistance(candidates: ReadonlyArray<number>, offsets: Float64Array,
+  viewportCenter: number): number[] {
   const dist = (i: number) => Math.abs((offsets[i] + offsets[i + 1]) / 2 - viewportCenter)
   return [...candidates].sort((a, b) => dist(a) - dist(b))
 }

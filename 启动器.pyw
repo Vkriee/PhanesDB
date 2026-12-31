@@ -5,8 +5,8 @@ PhanesDB 兼容启动入口 (启动器.pyw)。
 - 若 .venv 虚拟环境、前端产物与桌面宿主已全部就绪：
   - 当前已在 .venv 中 → 直接进入 app_host.amain()
   - 当前在系统 Python 中 → 无黑框转交 .venv\\Scripts\\pythonw.exe 启动并退出
-- 若任一环境尚未就绪（如从旧版首次更新至此版本）→ 弹出进度控制台运行 tools/bootstrap.py
-  完成 .venv 创建、依赖安装与产物检查后再自动拉起新版 PhanesDB。
+- 若任一环境尚未就绪（如从旧版首次更新至此版本）→ 优先无黑框拉起 tools/bootstrap.py 的图形进度窗口
+  （tools/update_window.py），缺少图形脚本或 pythonw.exe 时自动回退进度控制台 (--cli)。
 """
 
 import os
@@ -31,28 +31,47 @@ def _show_error_box(message: str) -> None:
     print(message, file=sys.stderr)
 
 
-def _launch_bootstrap_console() -> None:
+def _launch_bootstrap_ui() -> None:
+    bootstrap_py = os.path.join(ROOT, "tools", "bootstrap.py")
+    gui_script = os.path.join(ROOT, "tools", "update_window.py")
     py_exe = sys.executable
-    if py_exe.lower().endswith("pythonw.exe"):
+    use_gui = False
+    if os.path.isfile(gui_script):
+        if py_exe.lower().endswith("pythonw.exe"):
+            use_gui = True
+        elif py_exe.lower().endswith("python.exe"):
+            cand_pyw = py_exe[:-4] + "w.exe"
+            if os.path.isfile(cand_pyw):
+                py_exe = cand_pyw
+                use_gui = True
+    elif py_exe.lower().endswith("pythonw.exe"):
         cand = py_exe[:-5] + ".exe"
         if os.path.isfile(cand):
             py_exe = cand
-    bootstrap_py = os.path.join(ROOT, "tools", "bootstrap.py")
+
+    is_autostart = any(arg.lower() == "--autostart" for arg in sys.argv[1:])
     cmd = [
         py_exe,
         bootstrap_py,
         "--root",
         ROOT,
         "--launch-after",
-        "--pause-on-error",
+        *([] if is_autostart else ["--pause-on-error"]),
+        *([] if use_gui else ["--cli"]),
         *sys.argv[1:],
     ]
     creationflags = 0
     if os.name == "nt":
-        creationflags = (
-            getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        )
+        if use_gui:
+            creationflags = (
+                getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
+        else:
+            creationflags = (
+                getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
     subprocess.Popen(cmd, cwd=ROOT, creationflags=creationflags, close_fds=True)
 
 
@@ -65,7 +84,7 @@ def main() -> None:
 
     status = check_environment_ready(ROOT)
     if not status["ready"]:
-        _launch_bootstrap_console()
+        _launch_bootstrap_ui()
         return
 
     if not is_running_in_project_venv(ROOT):

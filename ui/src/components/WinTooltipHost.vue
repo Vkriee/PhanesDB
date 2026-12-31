@@ -56,12 +56,9 @@ function hideTip() {
 
 async function showNativeCaptionTip(kind: 'min' | 'max' | 'restore' | 'close') {
   hideTip()
-  const cfg: Record<string, { text: string; slotFromRight: number }> = {
-    min: { text: '最小化', slotFromRight: 2.5 },
-    max: { text: '最大化', slotFromRight: 1.5 },
-    restore: { text: '向下还原', slotFromRight: 1.5 },
-    close: { text: '隐藏到系统托盘', slotFromRight: 0.5 },
-  }
+  const cfg: Record<string, { text: string; slotFromRight: number }> = { min: { text: '最小化', slotFromRight: 2.5 },
+    max: { text: '最大化', slotFromRight: 1.5 }, restore: { text: '向下还原', slotFromRight: 1.5 },
+    close: { text: '隐藏到系统托盘', slotFromRight: 0.5 } }
   const info = cfg[kind]
   if (!info) return
   ncTipTimer = setTimeout(async () => {
@@ -119,10 +116,7 @@ async function placeTip() {
     top = Math.max(8, lastMouseY - th - 10)
   }
 
-  tipPos.value = {
-    left: Math.round(left),
-    top: Math.round(top),
-  }
+  tipPos.value = { left: Math.round(left), top: Math.round(top) }
 }
 
 function onMouseOver(ev: MouseEvent) {
@@ -189,12 +183,8 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="win-tip-fade">
-      <div
-        v-if="visible && tipText"
-        ref="tipEl"
-        class="win10-tooltip"
-        :style="{ left: `${tipPos.left}px`, top: `${tipPos.top}px` }"
-      >
+      <div v-if="visible && tipText" ref="tipEl" class="win10-tooltip"
+        :style="{ left: `${tipPos.left}px`, top: `${tipPos.top}px` }">
         {{ tipText }}
       </div>
     </Transition>
@@ -202,33 +192,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.win10-tooltip {
-  position: fixed;
-  z-index: 9999;
-  max-width: 340px;
-  background: var(--bg-menu);
-  backdrop-filter: blur(22px) saturate(145%);
-  border: 1px solid var(--border-menu);
-  border-radius: 6px;
-  padding: 5px 10px;
-  color: var(--text-primary);
-  font-size: 12px;
-  line-height: 1.38;
-  letter-spacing: 0.1px;
-  box-shadow: var(--shadow-menu);
-  pointer-events: none;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+.win10-tooltip { position: fixed; z-index: 9999; max-width: 340px; background: var(--bg-menu); backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--border-menu); border-radius: 6px; padding: 5px 10px; color: var(--text-primary); font-size: 12px;
+  line-height: 1.38; letter-spacing: 0.1px; box-shadow: var(--shadow-menu); pointer-events: none; white-space: pre-wrap;
+  word-break: break-word; }
 
-.win-tip-fade-enter-active {
-  transition: opacity 0.11s ease;
-}
-.win-tip-fade-leave-active {
-  transition: opacity 0.07s ease;
-}
+.win-tip-fade-enter-active { transition: opacity 0.11s ease; }
+.win-tip-fade-leave-active { transition: opacity 0.07s ease; }
 .win-tip-fade-enter-from,
-.win-tip-fade-leave-to {
-  opacity: 0;
-}
+.win-tip-fade-leave-to { opacity: 0; }
 </style>

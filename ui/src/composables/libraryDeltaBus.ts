@@ -13,13 +13,11 @@ const handlers = new Set<LibraryDeltaHandler>()
 
 export function emitLibraryDelta(payload: LibraryDeltaPayload): void {
   if (!payload || typeof payload.source !== 'string' || !payload.source.trim()) return
-  const normalized: LibraryDeltaPayload = {
-    source: payload.source.trim().toLowerCase(),
+  const normalized: LibraryDeltaPayload = { source: payload.source.trim().toLowerCase(),
     creator_ids: Array.isArray(payload.creator_ids) ? payload.creator_ids : [],
     work_ids: Array.isArray(payload.work_ids) ? payload.work_ids : [],
     file_saved_work_ids: Array.isArray(payload.file_saved_work_ids) ? payload.file_saved_work_ids : [],
-    ts: typeof payload.ts === 'number' ? payload.ts : undefined,
-  }
+    ts: typeof payload.ts === 'number' ? payload.ts : undefined }
   for (const handler of Array.from(handlers)) {
     try {
       handler(normalized)

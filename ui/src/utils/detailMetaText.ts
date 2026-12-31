@@ -39,12 +39,7 @@ export function stripDuplicateInlineTags(text: string, tags: TagItem[] | undefin
   if (!src || !tags || tags.length === 0) return src
 
   const uniqueTagNames = Array.from(
-    new Set(
-      tags
-        .map((t) => String(t?.name || '').trim().replace(/^[#＃]+/, ''))
-        .filter(Boolean),
-    ),
-  )
+    new Set(tags .map((t) => String(t?.name || '').trim().replace(/^[#＃]+/, '')) .filter(Boolean)))
   if (uniqueTagNames.length === 0) return src
 
   // 长标签优先匹配，避免短前缀误切长标签
@@ -147,9 +142,5 @@ export function resolveDetailMetaText(detail: WorkDetail): ResolvedDetailMetaTex
     title = `${author} 的作品 (${detail.work_id})`
   }
 
-  return {
-    title,
-    contentText,
-    contentSegments: splitContentUrlSegments(contentText),
-  }
+  return { title, contentText, contentSegments: splitContentUrlSegments(contentText) }
 }

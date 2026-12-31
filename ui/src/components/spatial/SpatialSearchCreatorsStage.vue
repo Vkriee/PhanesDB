@@ -12,15 +12,12 @@ const props = withDefaults(
     plugins?: PluginItem[]
     active?: boolean
   }>(),
-  {
-    sourceFilter: '',
-    plugins: () => [],
-    active: true,
-  },
+  { sourceFilter: '', plugins: () => [], active: true },
 )
 
 const emit = defineEmits<{
   (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'selectAuthor', handle: string, label: string, source: string): void
   (e: 'countChange', total: number, loading: boolean): void
 }>()
 
@@ -42,7 +39,13 @@ const cleanQuery = computed(() => sanitizeQuery(props.query))
 const normalizedSource = computed(() => (props.sourceFilter || '').trim().toLowerCase())
 
 function creatorKey(c: CreatorItem): string {
-  return `${c.source}:${c.id}`
+  return c.is_virtual || c.id <= 0 ? `${c.source}:virtual:${c.handle.toLowerCase()}` : `${c.source}:${c.id}`
+}
+
+function creatorAvatarSrc(c: CreatorItem): string {
+  if (!c.is_virtual && c.id > 0) return avatarUrl(c.id, c.source)
+  const first = (c.preview_works || [])[0]
+  return first ? thumbUrl(first.id, 0, 180, first.source) : ''
 }
 
 function creatorInitial(c: CreatorItem): string {
@@ -118,14 +121,8 @@ async function loadCreators(): Promise<void> {
 
   try {
     const res = await api.gallery(
-      {
-        search: q,
-        ...(normalizedSource.value ? { source: normalizedSource.value } : {}),
-        sort_by: 'works_desc',
-        offset: 0,
-        limit: 80,
-        preview_limit: 4,
-      },
+      { search: q, ...(normalizedSource.value ? { source: normalizedSource.value } : {}), sort_by: 'works_desc',
+        offset: 0, limit: 80, preview_limit: 4, include_virtual_authors: true },
       ac.signal,
     )
     if (gen !== reqGen || ac.signal.aborted) return
@@ -158,7 +155,8 @@ onBeforeUnmount(() => {
 function onSelectCreator(c: CreatorItem): void {
   const selectedText = window.getSelection()?.toString().trim()
   if (selectedText) return
-  emit('selectCreator', c.id, c.source)
+  if (!c.is_virtual && c.id > 0) emit('selectCreator', c.id, c.source)
+  else emit('selectAuthor', c.handle, c.display_name || c.handle, c.source)
 }
 </script>
 
@@ -188,27 +186,14 @@ function onSelectCreator(c: CreatorItem): void {
 
     <div v-else class="ssc-scroll">
       <div class="ssc-grid">
-        <article
-          v-for="c in creators"
-          :key="creatorKey(c)"
-          class="ssc-item"
-          role="button"
-          tabindex="0"
-          @click="onSelectCreator(c)"
-          @keydown.enter.prevent="onSelectCreator(c)"
-          @keydown.space.prevent="onSelectCreator(c)"
-        >
+        <article v-for="c in creators" :key="creatorKey(c)" class="ssc-item" role="button" tabindex="0"
+          @click="onSelectCreator(c)" @keydown.enter.prevent="onSelectCreator(c)"
+          @keydown.space.prevent="onSelectCreator(c)">
           <div class="ssc-head">
             <div class="ssc-avatar-wrap">
-              <img
-                v-if="!failedAvatars.has(creatorKey(c))"
-                class="ssc-avatar"
-                :src="avatarUrl(c.id, c.source)"
-                :alt="c.display_name || c.handle"
-                loading="lazy"
-                decoding="async"
-                @error="onAvatarError(c)"
-              />
+              <img v-if="creatorAvatarSrc(c) && !failedAvatars.has(creatorKey(c))" class="ssc-avatar"
+                :src="creatorAvatarSrc(c)"
+                :alt="c.display_name || c.handle" loading="lazy" decoding="async" @error="onAvatarError(c)" />
               <span v-else class="ssc-avatar-fallback">{{ creatorInitial(c) }}</span>
             </div>
 
@@ -224,20 +209,10 @@ function onSelectCreator(c: CreatorItem): void {
           </div>
 
           <div v-if="(c.preview_works || []).length > 0" class="ssc-previews">
-            <div
-              v-for="w in (c.preview_works || []).slice(0, 4)"
-              :key="`${w.source}:${w.id}`"
-              class="ssc-thumb-slot"
-            >
-              <img
-                v-if="!failedThumbs.has(`${w.source}:${w.id}`)"
-                class="ssc-thumb"
-                :src="thumbUrl(w.id, 0, 360, w.source)"
-                :alt="w.title || w.work_id"
-                loading="lazy"
-                decoding="async"
-                @error="onThumbError(w.source, w.id)"
-              />
+            <div v-for="w in (c.preview_works || []).slice(0, 4)" :key="`${w.source}:${w.id}`" class="ssc-thumb-slot">
+              <img v-if="!failedThumbs.has(`${w.source}:${w.id}`)" class="ssc-thumb"
+                :src="thumbUrl(w.id, 0, 360, w.source)" :alt="w.title || w.work_id" loading="lazy" decoding="async"
+                @error="onThumbError(w.source, w.id)" />
             </div>
           </div>
         </article>
@@ -247,35 +222,15 @@ function onSelectCreator(c: CreatorItem): void {
 </template>
 
 <style scoped>
-.ssc-root {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  background: transparent;
-}
+.ssc-root { position: relative; flex: 1; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column;
+  background: transparent; }
 
-.ssc-overlay {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
+.ssc-overlay { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
 
 .ssc-status-line,
 .ssc-empty-line,
-.ssc-error-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
-}
+.ssc-error-line { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary);
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo); }
 
 .ssc-empty-line { color: var(--text-muted); }
 .ssc-error-line { color: var(--text-primary); flex-wrap: wrap; justify-content: center; }
@@ -284,155 +239,53 @@ function onSelectCreator(c: CreatorItem): void {
 .ssc-error-icon :deep(svg),
 .ssc-empty-icon :deep(svg) { width: 14px; height: 14px; }
 
-.ssc-retry-btn {
-  padding: 4px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
+.ssc-retry-btn { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--accent-border); background: var(--accent-soft);
+  color: var(--text-primary); font-size: 12px; font-family: inherit; cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease; }
 .ssc-retry-btn:hover { background: var(--accent-hover); border-color: var(--accent); }
 
 @keyframes sscSpin { to { transform: rotate(360deg); } }
-.ssc-spinner {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  animation: sscSpin 0.8s linear infinite;
-  flex-shrink: 0;
-}
+.ssc-spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent);
+  animation: sscSpin 0.8s linear infinite; flex-shrink: 0; }
 
-.ssc-scroll {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px clamp(20px, 4vw, 52px) 28px;
-}
+.ssc-scroll { flex: 1; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; padding: 10px clamp(20px, 4vw, 52px) 28px; }
 
-.ssc-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 26px 28px;
-  max-width: 1560px;
-  margin: 0 auto;
-}
+.ssc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 26px 28px; max-width: 1560px;
+  margin: 0 auto; }
 
-.ssc-item {
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  padding: 4px 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  cursor: pointer;
-  outline: none;
-  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
+.ssc-item { display: flex; flex-direction: column; gap: 11px; padding: 4px 0; background: transparent; border: none; box-shadow: none;
+  cursor: pointer; outline: none; transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
 .ssc-item:hover { transform: translateY(-2px); }
 .ssc-item:hover .ssc-name { color: var(--accent); }
 .ssc-item:focus-visible .ssc-name { color: var(--accent); text-decoration: underline; }
 
-.ssc-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
+.ssc-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
-.ssc-avatar-wrap {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-elevated);
-}
+.ssc-avatar-wrap { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: flex; align-items: center;
+  justify-content: center; background: var(--bg-elevated); }
 
 .ssc-avatar { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ssc-avatar-fallback { font-size: 16px; font-weight: 600; color: var(--text-secondary); }
 
-.ssc-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
+.ssc-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 
-.ssc-name-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
+.ssc-name-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
 
-.ssc-name {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
-  transition: color 140ms ease;
-}
+.ssc-name { font-size: 14.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo); transition: color 140ms ease; }
 
+.ssc-sub-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--text-secondary);
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo); }
 
-.ssc-sub-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
-}
+.ssc-handle { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
 
-.ssc-handle {
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
+.ssc-counts { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.ssc-counts {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
+.ssc-previews { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 
-.ssc-previews {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
+.ssc-thumb-slot { aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: var(--skeleton-base); }
 
-.ssc-thumb-slot {
-  aspect-ratio: 1 / 1;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--skeleton-base);
-}
-
-.ssc-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
+.ssc-thumb { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
 .ssc-item:hover .ssc-thumb { transform: scale(1.04); }
 
 .theme-light .ssc-name { color: var(--text-primary); }

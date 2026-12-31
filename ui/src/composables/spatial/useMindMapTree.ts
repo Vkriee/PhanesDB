@@ -2,10 +2,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import type { CreatorItem } from '../../types/media.ts'
 import type { PluginItem } from '../../types/plugin.ts'
-import {
-  buildMindMapSites,
-  resolveInitialSelectedSource,
-} from './mindMapTreeCore.ts'
+import { buildMindMapSites, resolveInitialSelectedSource } from './mindMapTreeCore.ts'
 
 export interface UseMindMapTreeOptions {
   creatorsTree: Ref<Record<string, CreatorItem[]>>
@@ -17,9 +14,7 @@ export interface UseMindMapTreeOptions {
 const CREATORS_PAGE_SIZE = 120
 
 export function useMindMapTree(options: UseMindMapTreeOptions) {
-  const treeData = computed(() =>
-    buildMindMapSites(options.creatorsTree.value, options.plugins.value),
-  )
+  const treeData = computed(() => buildMindMapSites(options.creatorsTree.value, options.plugins.value))
   const sites = computed(() => treeData.value.sites)
   const totals = computed(() => treeData.value.totals)
 
@@ -29,10 +24,7 @@ export function useMindMapTree(options: UseMindMapTreeOptions) {
   watch(
     [sites, options.activeCreatorSource],
     ([nextSites, activeSrc]) => {
-      if (
-        !selectedSource.value ||
-        !nextSites.some((site) => site.source === selectedSource.value)
-      ) {
+      if (!selectedSource.value || !nextSites.some((site) => site.source === selectedSource.value)) {
         const fallback = options.preferredSource?.value || activeSrc
         selectedSource.value = resolveInitialSelectedSource(nextSites, fallback)
       }
@@ -55,22 +47,14 @@ export function useMindMapTree(options: UseMindMapTreeOptions) {
   }
 
   const activeSite = computed(() => {
-    return (
-      sites.value.find((site) => site.source === selectedSource.value) ??
-      sites.value[0] ??
-      null
-    )
+    return (sites.value.find((site) => site.source === selectedSource.value) ?? sites.value[0] ?? null)
   })
 
   const creators = computed(() => activeSite.value?.creators ?? [])
 
-  const visibleCreators = computed(() =>
-    creators.value.slice(0, visibleLimit.value),
-  )
+  const visibleCreators = computed(() => creators.value.slice(0, visibleLimit.value))
 
-  const hasMoreCreators = computed(
-    () => visibleLimit.value < creators.value.length,
-  )
+  const hasMoreCreators = computed(() => visibleLimit.value < creators.value.length)
 
   function selectSource(src: string): void {
     if (!src || src === selectedSource.value) return
@@ -83,15 +67,6 @@ export function useMindMapTree(options: UseMindMapTreeOptions) {
     visibleLimit.value += CREATORS_PAGE_SIZE
   }
 
-  return {
-    sites,
-    totals,
-    selectedSource,
-    activeSite,
-    creators,
-    visibleCreators,
-    hasMoreCreators,
-    selectSource,
-    loadMoreCreators,
-  }
+  return { sites, totals, selectedSource, activeSite, creators, visibleCreators, hasMoreCreators, selectSource,
+    loadMoreCreators }
 }

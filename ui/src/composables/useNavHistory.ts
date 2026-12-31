@@ -47,6 +47,8 @@ export interface NavHistoryEntry {
   catsGlobalPageId: string
   creatorId: number | null
   creatorSource: string
+  artistAuthorHandle?: string
+  artistAuthorLabel?: string
   workId: number | null
   workSource: string
   workChapterKey: string | null
@@ -132,6 +134,8 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       catsGlobalPageId: opts.activeCatsGlobalPageId.value || 'plugins',
       creatorId: ui.active_creator_id,
       creatorSource: ui.active_creator_source || '',
+      artistAuthorHandle: ui.active_author_handle || '',
+      artistAuthorLabel: ui.active_author_label || '',
       workId: ui.active_work_id ?? null,
       workSource: ui.active_work_source || '',
       workChapterKey: opts.activeWorkChapterKey.value || null,
@@ -142,11 +146,8 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       searchTab: ui.active_view === 'search' ? opts.activeSearchTab?.value : undefined,
       aiSearchGroups:
         ui.active_view === 'search' && opts.aiSearchGroups?.value?.length
-          ? opts.aiSearchGroups.value.map((g) => ({
-              ...g,
-              tags: [...g.tags],
-              display_tags: [...(g.display_tags || [])],
-            }))
+          ? opts.aiSearchGroups.value.map((g) => ({ ...g, tags: [...g.tags],
+            display_tags: [...(g.display_tags || [])] }))
           : [],
       aiSearchRawQuery:
         ui.active_view === 'search' && opts.aiSearchGroups?.value?.length
@@ -159,16 +160,11 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       spatialPickerOpen: spatial?.spatialPickerOpen ?? null,
       folderReturnPicker: spatial?.folderReturnPicker ?? null,
       detail: opts.detailContext.value
-        ? {
-            listTitle: opts.detailContext.value.listTitle,
-            items: opts.detailContext.value.items,
-            currentIndex: opts.detailContext.value.currentIndex,
-            mediaIndex: opts.detailContext.value.initialMediaIndex || 0,
-            originView: opts.detailContext.value.originView,
-            workFolderMode: opts.detailContext.value.workFolderMode,
-            seriesChapters: opts.detailContext.value.seriesChapters,
-            seriesTitle: opts.detailContext.value.seriesTitle,
-          }
+        ? { listTitle: opts.detailContext.value.listTitle, items: opts.detailContext.value.items,
+          currentIndex: opts.detailContext.value.currentIndex,
+          mediaIndex: opts.detailContext.value.initialMediaIndex || 0, originView: opts.detailContext.value.originView,
+          workFolderMode: opts.detailContext.value.workFolderMode,
+          seriesChapters: opts.detailContext.value.seriesChapters, seriesTitle: opts.detailContext.value.seriesTitle }
         : null,
     }
   }
@@ -192,6 +188,7 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       (a.view !== 'cats_global' || a.catsGlobalPageId === b.catsGlobalPageId) &&
       a.creatorId === b.creatorId &&
       a.creatorSource === b.creatorSource &&
+      (a.artistAuthorHandle || '') === (b.artistAuthorHandle || '') &&
       a.workId === b.workId &&
       a.workSource === b.workSource &&
       a.workChapterKey === b.workChapterKey &&
@@ -204,28 +201,11 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
   }
 
   function createHomeNavEntry(homeView: ActiveViewType): NavHistoryEntry {
-    return {
-      view: homeView,
-      pluginId: '',
-      pluginPageId: 'logs',
-      catsGlobalPageId: 'plugins',
-      creatorId: null,
-      creatorSource: '',
-      workId: null,
-      workSource: '',
-      workChapterKey: null,
-      workSeriesId: null,
-      hunterSessionId: null,
-      searchQuery: '',
-      searchAuthorHandle: '',
-      searchTab: undefined,
-      aiSearchGroups: [],
-      aiSearchRawQuery: '',
-      aiSearchMeta: null,
-      spatialPickerOpen: null,
-      folderReturnPicker: null,
-      detail: null,
-    }
+    return { view: homeView, pluginId: '', pluginPageId: 'logs', catsGlobalPageId: 'plugins', creatorId: null,
+      creatorSource: '', artistAuthorHandle: '', artistAuthorLabel: '',
+      workId: null, workSource: '', workChapterKey: null, workSeriesId: null, hunterSessionId: null,
+      searchQuery: '', searchAuthorHandle: '', searchTab: undefined, aiSearchGroups: [], aiSearchRawQuery: '',
+      aiSearchMeta: null, spatialPickerOpen: null, folderReturnPicker: null, detail: null }
   }
 
   /** 冷启动恢复非主页视图时，预置一条干净的主页底栈快照（不改动外部 ui_state，不触发持久化） */
@@ -297,6 +277,8 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
     opts.activeCatsGlobalPageId.value = entry.catsGlobalPageId || 'plugins'
     opts.settings.value.ui_state.active_creator_id = entry.creatorId
     opts.settings.value.ui_state.active_creator_source = entry.creatorSource
+    opts.settings.value.ui_state.active_author_handle = entry.artistAuthorHandle || ''
+    opts.settings.value.ui_state.active_author_label = entry.artistAuthorLabel || ''
     opts.settings.value.ui_state.active_work_id = entry.workId
     opts.settings.value.ui_state.active_work_source = entry.workSource
     opts.activeWorkChapterKey.value = entry.workChapterKey || null
@@ -313,24 +295,16 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
       opts.previousNonSettingsView.value = entry.view
     }
     if (entry.detail) {
-      opts.detailContext.value = {
-        listTitle: entry.detail.listTitle,
-        items: entry.detail.items,
-        currentIndex: entry.detail.currentIndex,
-        initialMediaIndex: entry.detail.mediaIndex,
-        originView: entry.detail.originView,
-        workFolderMode: entry.detail.workFolderMode,
-        seriesChapters: entry.detail.seriesChapters,
-        seriesTitle: entry.detail.seriesTitle,
-      }
+      opts.detailContext.value = { listTitle: entry.detail.listTitle, items: entry.detail.items,
+        currentIndex: entry.detail.currentIndex, initialMediaIndex: entry.detail.mediaIndex,
+        originView: entry.detail.originView, workFolderMode: entry.detail.workFolderMode,
+        seriesChapters: entry.detail.seriesChapters, seriesTitle: entry.detail.seriesTitle }
     } else {
       opts.detailContext.value = null
     }
     const applySpatial = opts.onApplySpatialState ?? activeSpatialNavAdapter?.apply
-    applySpatial?.(entry, {
-      spatialPickerOpen: entry.spatialPickerOpen ?? null,
-      folderReturnPicker: entry.folderReturnPicker ?? null,
-    })
+    applySpatial?.(entry, { spatialPickerOpen: entry.spatialPickerOpen ?? null,
+      folderReturnPicker: entry.folderReturnPicker ?? null })
     opts.schedulePersistUiState()
   }
 
@@ -393,19 +367,7 @@ export function useNavHistory(opts: UseNavHistoryOptions) {
     }
   })
 
-  return {
-    navHistory,
-    navCursor,
-    isHistoryNavigating,
-    seedHomeNavSnapshot,
-    resetToHomeSnapshot,
-    pushNavSnapshot,
-    replaceCurrentNavSnapshot,
-    peekPreviousNavEntry,
-    navigateHistoryBack,
-    navigateHistoryForward,
-    onGlobalMouseDown,
-    onGlobalMouseUp,
-    onHostWebMessage,
-  }
+  return { navHistory, navCursor, isHistoryNavigating, seedHomeNavSnapshot, resetToHomeSnapshot, pushNavSnapshot,
+    replaceCurrentNavSnapshot, peekPreviousNavEntry, navigateHistoryBack, navigateHistoryForward, onGlobalMouseDown,
+    onGlobalMouseUp, onHostWebMessage }
 }

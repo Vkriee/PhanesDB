@@ -53,12 +53,8 @@ export function appendThumbRetryParam(url: string, retryToken: number): string {
 }
 
 /** 按有界预算筛选匹配 `(source, workIds)` 的卡片用于低优先级提前预热 */
-export function selectDeltaPrefetchCards(
-  cards: readonly SpatialRailCard[],
-  source: string,
-  workIds: readonly number[],
-  maxCount = MAX_DELTA_PREFETCH_COUNT,
-): SpatialRailCard[] {
+export function selectDeltaPrefetchCards(cards: readonly SpatialRailCard[], source: string, workIds: readonly number[],
+  maxCount = MAX_DELTA_PREFETCH_COUNT): SpatialRailCard[] {
   const srcLower = source.trim().toLowerCase()
   const limit = Math.max(0, Math.min(32, Math.floor(maxCount)))
   if (!srcLower || workIds.length === 0 || limit === 0 || cards.length === 0) return []
@@ -79,12 +75,8 @@ export function selectDeltaPrefetchCards(
 }
 
 /** 识别增量同步新增卡片（最多返回 maxCount 张），跳过大批量分页追加 */
-export function selectNewlyAddedCards(
-  cards: readonly SpatialRailCard[],
-  prevKeys: ReadonlySet<string>,
-  maxCount = MAX_DELTA_PREFETCH_COUNT,
-  maxScanDiff = 64,
-): SpatialRailCard[] {
+export function selectNewlyAddedCards(cards: readonly SpatialRailCard[], prevKeys: ReadonlySet<string>,
+  maxCount = MAX_DELTA_PREFETCH_COUNT, maxScanDiff = 64): SpatialRailCard[] {
   const limit = Math.max(0, Math.min(32, Math.floor(maxCount)))
   if (prevKeys.size === 0 || cards.length === 0 || limit === 0) return []
   const added: SpatialRailCard[] = []
@@ -133,10 +125,8 @@ export interface SpatialThumbFailureTracker {
   reset: () => void
 }
 
-export function createSpatialThumbFailureTracker(
-  isUnmounted: () => boolean,
-  options: SpatialThumbFailureTrackerOptions = {},
-): SpatialThumbFailureTracker {
+export function createSpatialThumbFailureTracker(isUnmounted: () => boolean,
+  options: SpatialThumbFailureTrackerOptions = {}): SpatialThumbFailureTracker {
   const nowFn = options.now ?? Date.now
   const retryDelaysMs = options.retryDelaysMs ?? AUTO_THUMB_RETRY_DELAYS_MS
   const cooldownMs = options.cooldownMs ?? AUTO_THUMB_RETRY_COOLDOWN_MS
@@ -290,21 +280,9 @@ export function createSpatialThumbFailureTracker(
     workRetryTokens.clear()
   }
 
-  return {
-    failedKeySet,
-    recoveryVersion,
-    isFailed: (cacheKey: string) => failedKeySet.value.has(cacheKey),
-    markFailed,
-    clearFailedFlag,
-    clearFailed,
-    clearFailedByWorkIds,
-    getRetryToken,
-    getNextRetryDelayMs,
-    canRetry,
-    consumeRetry,
-    tryConsumeCooldownRetry,
-    reset,
-  }
+  return { failedKeySet, recoveryVersion, isFailed: (cacheKey: string) => failedKeySet.value.has(cacheKey), markFailed,
+    clearFailedFlag, clearFailed, clearFailedByWorkIds, getRetryToken, getNextRetryDelayMs, canRetry, consumeRetry,
+    tryConsumeCooldownRetry, reset }
 }
 
 export interface SpatialCardCooldownRetryOptions {

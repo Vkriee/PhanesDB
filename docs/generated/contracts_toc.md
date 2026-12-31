@@ -10,17 +10,17 @@ Contracts: **5** | Sections: **54**
 | `docs/contracts/README.md:L10-L19` | `##` | 一、契约文件清单 |
 | `docs/contracts/README.md:L21-L30` | `##` | 二、模块职责与归属矩阵 |
 | `docs/contracts/README.md:L32-L38` | `##` | 三、跨模块全局不变量（Invariants） |
-| `docs/contracts/frontend-backend-api.md:L9-L232` | `##` | 一、REST HTTP API 契约 |
+| `docs/contracts/frontend-backend-api.md:L9-L233` | `##` | 一、REST HTTP API 契约 |
 | `docs/contracts/frontend-backend-api.md:L13-L24` | `###` | 1. 系统、健康检查与多窗口控制 |
 | `docs/contracts/frontend-backend-api.md:L26-L81` | `###` | 2. 首屏启动、总览、图库与检索 |
-| `docs/contracts/frontend-backend-api.md:L83-L106` | `###` | 3. 作品详情、收藏、删除与画师详情 |
-| `docs/contracts/frontend-backend-api.md:L108-L118` | `###` | 4. 媒体、缩略图与头像流式接口 |
-| `docs/contracts/frontend-backend-api.md:L120-L162` | `###` | 5. 库扫描、全局设置、缓存与插件控制 |
-| `docs/contracts/frontend-backend-api.md:L164-L180` | `###` | 6. 哈基米（多会话与 Rive 舞台）API (`core/routes/hunter/`) |
-| `docs/contracts/frontend-backend-api.md:L182-L200` | `###` | 7. 跨图集多话系列 API (`core/routes/series.py`) |
-| `docs/contracts/frontend-backend-api.md:L202-L232` | `###` | 8. 本地 AI 自动打标与模型管理 API (`core/routes/ai_tagger.py`) |
-| `docs/contracts/frontend-backend-api.md:L234-L251` | `##` | 二、搜索表达式契约 (`parse_search_query` / `core/db/search_expr.py`) |
-| `docs/contracts/frontend-backend-api.md:L253-L297` | `##` | 三、WebSocket 实时同步协议 (`ws://127.0.0.1:<ws_port>`) |
+| `docs/contracts/frontend-backend-api.md:L83-L107` | `###` | 3. 作品详情、收藏、删除与画师详情 |
+| `docs/contracts/frontend-backend-api.md:L109-L119` | `###` | 4. 媒体、缩略图与头像流式接口 |
+| `docs/contracts/frontend-backend-api.md:L121-L163` | `###` | 5. 库扫描、全局设置、缓存与插件控制 |
+| `docs/contracts/frontend-backend-api.md:L165-L181` | `###` | 6. 哈基米（多会话与 Rive 舞台）API (`core/routes/hunter/`) |
+| `docs/contracts/frontend-backend-api.md:L183-L201` | `###` | 7. 跨图集多话系列 API (`core/routes/series.py`) |
+| `docs/contracts/frontend-backend-api.md:L203-L233` | `###` | 8. 本地 AI 自动打标与模型管理 API (`core/routes/ai_tagger.py`) |
+| `docs/contracts/frontend-backend-api.md:L235-L252` | `##` | 二、搜索表达式契约 (`parse_search_query` / `core/db/search_expr.py`) |
+| `docs/contracts/frontend-backend-api.md:L254-L298` | `##` | 三、WebSocket 实时同步协议 (`ws://127.0.0.1:<ws_port>`) |
 | `docs/contracts/host-multiwindow-ipc.md:L7-L19` | `##` | 一、`app_host.py` 启动参数契约 |
 | `docs/contracts/host-multiwindow-ipc.md:L21-L32` | `##` | 二、Windows 开机自启动契约 (`core/autostart.py`) |
 | `docs/contracts/host-multiwindow-ipc.md:L34-L60` | `##` | 三、`PhanesDBHost.exe` CLI 参数与编译契约 |

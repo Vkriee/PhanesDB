@@ -21,13 +21,7 @@ export function handleWorkOnlineUpdatedEvent(data: Record<string, any> | undefin
   const source = typeof data.source === 'string' ? data.source : ''
   const workId = typeof data.work_id === 'string' || typeof data.work_id === 'number' ? String(data.work_id) : ''
   workOnlinePatchSeq += 1
-  lastWorkOnlinePatch.value = {
-    id,
-    source,
-    workId,
-    extraMetadata: { ...extra },
-    seq: workOnlinePatchSeq,
-  }
+  lastWorkOnlinePatch.value = { id, source, workId, extraMetadata: { ...extra }, seq: workOnlinePatchSeq }
 }
 
 export function useWorkOnlineSync() {

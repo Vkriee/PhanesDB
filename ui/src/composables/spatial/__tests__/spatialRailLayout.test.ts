@@ -1,60 +1,20 @@
 // @role: 横向多行不等高不等宽排版算法与边界故障注入单测（node --test）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  clampAspectRatio,
-  computeIndexScrollLeft,
-  computePageScrollTarget,
-  computeSpatialRailLayout,
-  DEFAULT_SPATIAL_RAIL_PREFS,
-  estimateCurrentFirstIndex,
-  MIN_RAIL_VIEWPORT_WIDTH,
-  normalizeSpatialRailPrefs,
-  resolveRailEdgeInsets,
-  sliceVisibleRailCards,
-  spatialItemKey,
-  SPATIAL_RAIL_LIMITS,
-  type SpatialRailCard,
-} from '../spatialRailLayoutCore.ts'
+import { clampAspectRatio, computeIndexScrollLeft, computePageScrollTarget, computeSpatialRailLayout,
+  DEFAULT_SPATIAL_RAIL_PREFS, estimateCurrentFirstIndex, MIN_RAIL_VIEWPORT_WIDTH, normalizeSpatialRailPrefs,
+  resolveRailEdgeInsets, sliceVisibleRailCards, spatialItemKey, SPATIAL_RAIL_LIMITS,
+  type SpatialRailCard } from '../spatialRailLayoutCore.ts'
 import type { WorkItem } from '../../../types/media.ts'
 
-function makeWorkItem(
-  index: number,
-  overrides: Partial<WorkItem> = {},
-): WorkItem {
-  const aspectPairs = [
-    [1600, 900],
-    [900, 1600],
-    [1200, 1200],
-    [1400, 1000],
-    [800, 1200],
-    [1800, 820],
-  ]
+function makeWorkItem(index: number, overrides: Partial<WorkItem> = {}): WorkItem {
+  const aspectPairs = [[1600, 900], [900, 1600], [1200, 1200], [1400, 1000], [800, 1200], [1800, 820]]
   const [w, h] = aspectPairs[index % aspectPairs.length]
-  return {
-    id: index + 1,
-    source: 'twitter',
-    work_id: `w_${index + 1}`,
-    creator_id: 1,
-    title: `Work ${index + 1}`,
-    content_text: '',
-    is_favorite: false,
-    published_at: 1700000000 + index,
-    media_count: 1,
-    has_video: false,
-    cover_rel_path: `covers/${index + 1}.jpg`,
-    cover_type: 'image',
-    cover_width: w,
-    cover_height: h,
-    cover_duration_ms: 0,
-    tags: [],
-    author_handle: '@tester',
-    author_name: 'Tester',
-    like_count: 0,
-    retweet_count: 0,
-    view_count: 0,
-    ...overrides,
-  }
+  return { id: index + 1, source: 'twitter', work_id: `w_${index + 1}`, creator_id: 1, title: `Work ${index + 1}`,
+    content_text: '', is_favorite: false, published_at: 1700000000 + index, media_count: 1, has_video: false,
+    cover_rel_path: `covers/${index + 1}.jpg`, cover_type: 'image', cover_width: w, cover_height: h,
+    cover_duration_ms: 0, tags: [], author_handle: '@tester', author_name: 'Tester', like_count: 0, retweet_count: 0,
+    view_count: 0, ...overrides }
 }
 
 function rectsOverlap(a: SpatialRailCard, b: SpatialRailCard): boolean {
@@ -64,11 +24,7 @@ function rectsOverlap(a: SpatialRailCard, b: SpatialRailCard): boolean {
 }
 
 test('empty item list returns safe empty layout and scroll helpers', () => {
-  const layout = computeSpatialRailLayout([], {}, {
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    density: 'active',
-  })
+  const layout = computeSpatialRailLayout([], {}, { viewportWidth: 1280, viewportHeight: 720, density: 'active' })
 
   assert.equal(layout.cards.length, 0)
   assert.equal(layout.lanes.length, 0)
@@ -82,24 +38,12 @@ test('empty item list returns safe empty layout and scroll helpers', () => {
   assert.equal(computeIndexScrollLeft(layout, 5, 1280, 'start'), 0)
   assert.equal(computeIndexScrollLeft(layout, -3, 1280, 'center'), 0)
   assert.equal(estimateCurrentFirstIndex(layout, 240), 0)
-  assert.equal(
-    computePageScrollTarget({
-      scrollLeft: 0,
-      viewportWidth: 1280,
-      totalWidth: 0,
-      direction: 'right',
-    }),
-    0,
-  )
+  assert.equal(computePageScrollTarget({ scrollLeft: 0, viewportWidth: 1280, totalWidth: 0, direction: 'right' }), 0)
 })
 
 test('cards have uneven widths/heights and strict pairwise zero overlap', () => {
   const items = Array.from({ length: 120 }, (_, i) => makeWorkItem(i))
-  const layout = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    density: 'ambient',
-  })
+  const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1280, viewportHeight: 720, density: 'ambient' })
 
   assert.equal(layout.cards.length, items.length)
   assert.ok(layout.laneCount >= 2 && layout.laneCount <= 4)
@@ -113,27 +57,16 @@ test('cards have uneven widths/heights and strict pairwise zero overlap', () => 
     const a = layout.cards[i]
     for (let j = i + 1; j < layout.cards.length; j++) {
       const b = layout.cards[j]
-      assert.equal(
-        rectsOverlap(a, b),
-        false,
-        `cards #${a.index} (lane ${a.lane}) and #${b.index} (lane ${b.lane}) overlap`,
-      )
+      assert.equal(rectsOverlap(a, b), false,
+        `cards #${a.index} (lane ${a.lane}) and #${b.index} (lane ${b.lane}) overlap`)
     }
   }
 })
 
 test('ambient density uses larger spacing and smaller card heights than active', () => {
   const items = Array.from({ length: 60 }, (_, i) => makeWorkItem(i))
-  const ambient = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1280,
-    viewportHeight: 800,
-    density: 'ambient',
-  })
-  const active = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1280,
-    viewportHeight: 800,
-    density: 'active',
-  })
+  const ambient = computeSpatialRailLayout(items, {}, { viewportWidth: 1280, viewportHeight: 800, density: 'ambient' })
+  const active = computeSpatialRailLayout(items, {}, { viewportWidth: 1280, viewportHeight: 800, density: 'active' })
 
   const avgHeight = (cards: SpatialRailCard[]) =>
     cards.reduce((sum, c) => sum + c.height, 0) / cards.length
@@ -167,24 +100,16 @@ test('fault injection safely clamps degenerate and extreme aspect ratios', () =>
   assert.equal(clampAspectRatio(100, 100, 0.01), 0.45)
   assert.equal(clampAspectRatio(100, 100, Number.NaN), 1.0)
 
-  const faultItems: WorkItem[] = [
-    makeWorkItem(0, { cover_width: 0, cover_height: 0 }),
+  const faultItems: WorkItem[] = [makeWorkItem(0, { cover_width: 0, cover_height: 0 }),
     makeWorkItem(1, { cover_width: -800, cover_height: 600 }),
     makeWorkItem(2, { cover_width: Number.NaN, cover_height: Number.POSITIVE_INFINITY }),
     makeWorkItem(3, { cover_width: 10000, cover_height: 10 }),
-    makeWorkItem(4, { cover_width: 10, cover_height: 10000 }),
-  ]
-  const ratios: Record<string, number> = {
-    [spatialItemKey(faultItems[0])]: Number.NEGATIVE_INFINITY,
-    [spatialItemKey(faultItems[3])]: 100,
-    [spatialItemKey(faultItems[4])]: 0.02,
-  }
+    makeWorkItem(4, { cover_width: 10, cover_height: 10000 })]
+  const ratios: Record<string, number> = { [spatialItemKey(faultItems[0])]: Number.NEGATIVE_INFINITY,
+    [spatialItemKey(faultItems[3])]: 100, [spatialItemKey(faultItems[4])]: 0.02 }
 
-  const layout = computeSpatialRailLayout(faultItems, ratios, {
-    viewportWidth: 1000,
-    viewportHeight: 120,
-    density: 'active',
-  })
+  const layout = computeSpatialRailLayout(faultItems, ratios, { viewportWidth: 1000, viewportHeight: 120,
+    density: 'active' })
 
   for (const card of layout.cards) {
     assert.ok(Number.isFinite(card.x) && card.x >= 0)
@@ -196,11 +121,7 @@ test('fault injection safely clamps degenerate and extreme aspect ratios', () =>
 
 test('12,000-item virtualization matches brute-force slice exactly and stays fast', () => {
   const items = Array.from({ length: 12000 }, (_, i) => makeWorkItem(i))
-  const layout = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1440,
-    viewportHeight: 820,
-    density: 'active',
-  })
+  const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1440, viewportHeight: 820, density: 'active' })
 
   const scrollLeft = Math.floor(layout.totalWidth * 0.42)
   const viewportWidth = 1440
@@ -215,11 +136,7 @@ test('12,000-item virtualization matches brute-force slice exactly and stays fas
   }
   const elapsedMs = performance.now() - startMs
 
-  const bruteForceKeys = new Set(
-    layout.cards
-      .filter((c) => c.x + c.width >= minX && c.x <= maxX)
-      .map((c) => c.key),
-  )
+  const bruteForceKeys = new Set(layout.cards .filter((c) => c.x + c.width >= minX && c.x <= maxX) .map((c) => c.key))
   const slicedKeys = new Set(sliced.map((c) => c.key))
 
   assert.equal(sliced.length, slicedKeys.size)
@@ -228,51 +145,18 @@ test('12,000-item virtualization matches brute-force slice exactly and stays fas
 })
 
 test('computePageScrollTarget clamps left, right, and short content accurately', () => {
-  assert.equal(
-    computePageScrollTarget({
-      scrollLeft: 200,
-      viewportWidth: 1000,
-      totalWidth: 4000,
-      direction: 'right',
-    }),
-    920,
-  )
-  assert.equal(
-    computePageScrollTarget({
-      scrollLeft: 200,
-      viewportWidth: 1000,
-      totalWidth: 4000,
-      direction: 'left',
-    }),
-    0,
-  )
-  assert.equal(
-    computePageScrollTarget({
-      scrollLeft: 2800,
-      viewportWidth: 1000,
-      totalWidth: 4000,
-      direction: 'right',
-    }),
-    3000,
-  )
-  assert.equal(
-    computePageScrollTarget({
-      scrollLeft: 0,
-      viewportWidth: 1200,
-      totalWidth: 800,
-      direction: 'right',
-    }),
-    0,
-  )
+  assert.equal(computePageScrollTarget({ scrollLeft: 200, viewportWidth: 1000, totalWidth: 4000, direction: 'right' }),
+    920)
+  assert.equal(computePageScrollTarget({ scrollLeft: 200, viewportWidth: 1000, totalWidth: 4000, direction: 'left' }),
+    0)
+  assert.equal(computePageScrollTarget({ scrollLeft: 2800, viewportWidth: 1000, totalWidth: 4000, direction: 'right' }),
+    3000)
+  assert.equal(computePageScrollTarget({ scrollLeft: 0, viewportWidth: 1200, totalWidth: 800, direction: 'right' }), 0)
 })
 
 test('computeIndexScrollLeft and estimateCurrentFirstIndex handle bounds and centering', () => {
   const items = Array.from({ length: 200 }, (_, i) => makeWorkItem(i))
-  const layout = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1200,
-    viewportHeight: 720,
-    density: 'active',
-  })
+  const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1200, viewportHeight: 720, density: 'active' })
   const maxScroll = Math.max(0, layout.totalWidth - 1200)
 
   assert.equal(computeIndexScrollLeft(layout, -50, 1200, 'start'), layout.itemXByIndex[0])
@@ -293,16 +177,10 @@ test('computeIndexScrollLeft and estimateCurrentFirstIndex handle bounds and cen
 test('dataset switch regression keeps slice and index helpers bounded on reset and shorter datasets', () => {
   const prevItems = Array.from({ length: 120 }, (_, i) => makeWorkItem(i, { source: 'site_a' }))
   const nextItems = Array.from({ length: 8 }, (_, i) => makeWorkItem(i, { source: 'site_b' }))
-  const prevLayout = computeSpatialRailLayout(prevItems, {}, {
-    viewportWidth: 1200,
-    viewportHeight: 720,
-    density: 'ambient',
-  })
-  const nextLayout = computeSpatialRailLayout(nextItems, {}, {
-    viewportWidth: 1200,
-    viewportHeight: 720,
-    density: 'active',
-  })
+  const prevLayout = computeSpatialRailLayout(prevItems, {}, { viewportWidth: 1200, viewportHeight: 720,
+    density: 'ambient' })
+  const nextLayout = computeSpatialRailLayout(nextItems, {}, { viewportWidth: 1200, viewportHeight: 720,
+    density: 'active' })
 
   const prevScrollLeft = computeIndexScrollLeft(prevLayout, 80, 1200, 'start')
   assert.ok(prevScrollLeft > 0)
@@ -320,42 +198,16 @@ test('dataset switch regression keeps slice and index helpers bounded on reset a
 })
 
 test('DEFAULT_SPATIAL_RAIL_PREFS and normalizeSpatialRailPrefs enforce safe defaults and bounds', () => {
-  assert.deepEqual(DEFAULT_SPATIAL_RAIL_PREFS, {
-    rows: 3,
-    row_gap: 10,
-    col_gap: 10,
-    padding_top: 16,
-    padding_bottom: 11,
-    padding_left: 97,
-    padding_right: 97,
-    mosaic_edge_padding: 36,
-    layout_mode: 'interlocked',
-  })
+  assert.deepEqual(DEFAULT_SPATIAL_RAIL_PREFS, { rows: 3, row_gap: 10, col_gap: 10, padding_top: 16, padding_bottom: 11,
+    padding_left: 97, padding_right: 97, mosaic_edge_padding: 36, layout_mode: 'interlocked' })
 
   assert.deepEqual(normalizeSpatialRailPrefs(null), DEFAULT_SPATIAL_RAIL_PREFS)
   assert.deepEqual(
-    normalizeSpatialRailPrefs({
-      rows: 99,
-      row_gap: -8,
-      col_gap: Number.NaN,
-      padding_top: true as unknown as number,
-      padding_bottom: Number.POSITIVE_INFINITY,
-      padding_left: 500,
-      padding_right: 120,
-      mosaic_edge_padding: 999,
-      layout_mode: 'unknown' as 'interlocked',
-    }),
-    {
-      rows: 6,
-      row_gap: 0,
-      col_gap: 10,
-      padding_top: 16,
-      padding_bottom: 11,
-      padding_left: 240,
-      padding_right: 120,
-      mosaic_edge_padding: 160,
-      layout_mode: 'interlocked',
-    },
+    normalizeSpatialRailPrefs({ rows: 99, row_gap: -8, col_gap: Number.NaN, padding_top: true as unknown as number,
+      padding_bottom: Number.POSITIVE_INFINITY, padding_left: 500, padding_right: 120, mosaic_edge_padding: 999,
+      layout_mode: 'unknown' as 'interlocked' }),
+    { rows: 6, row_gap: 0, col_gap: 10, padding_top: 16, padding_bottom: 11, padding_left: 240, padding_right: 120,
+      mosaic_edge_padding: 160, layout_mode: 'interlocked' },
   )
   assert.equal(normalizeSpatialRailPrefs({ layout_mode: 'separated' }).layout_mode, 'separated')
 })
@@ -364,19 +216,9 @@ test('interlocked and separated modes honor explicit rows, paddings, gaps, and z
   const items = Array.from({ length: 90 }, (_, i) => makeWorkItem(i))
   for (const mode of ['interlocked', 'separated'] as const) {
     for (const rows of [1, 3, 6]) {
-      const layout = computeSpatialRailLayout(items, {}, {
-        viewportWidth: 1440,
-        viewportHeight: 820,
-        density: 'ambient',
-        rows,
-        gapY: 13,
-        gapX: 16,
-        paddingTop: 16,
-        paddingBottom: 11,
-        paddingLeft: 97,
-        paddingRight: 84,
-        layoutMode: mode,
-      })
+      const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1440, viewportHeight: 820, density: 'ambient',
+        rows, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11, paddingLeft: 97, paddingRight: 84,
+        layoutMode: mode })
 
       assert.equal(layout.laneCount, rows, `mode=${mode} expected ${rows} lanes`)
       assert.equal(layout.cards.length, items.length)
@@ -393,11 +235,8 @@ test('interlocked and separated modes honor explicit rows, paddings, gaps, and z
       for (let i = 0; i < layout.cards.length; i++) {
         const a = layout.cards[i]
         for (let j = i + 1; j < layout.cards.length; j++) {
-          assert.equal(
-            rectsOverlap(a, layout.cards[j]),
-            false,
-            `mode=${mode} rows=${rows} overlap between #${a.index} and #${j}`,
-          )
+          assert.equal(rectsOverlap(a, layout.cards[j]), false,
+            `mode=${mode} rows=${rows} overlap between #${a.index} and #${j}`)
         }
       }
     }
@@ -406,18 +245,8 @@ test('interlocked and separated modes honor explicit rows, paddings, gaps, and z
 
 test('interlocked mode removes rigid vertical slack gaps compared to separated mode', () => {
   const items = Array.from({ length: 80 }, (_, i) => makeWorkItem(i))
-  const common = {
-    viewportWidth: 1440,
-    viewportHeight: 820,
-    density: 'ambient' as const,
-    rows: 3,
-    gapY: 13,
-    gapX: 16,
-    paddingTop: 16,
-    paddingBottom: 11,
-    paddingLeft: 97,
-    paddingRight: 97,
-  }
+  const common = { viewportWidth: 1440, viewportHeight: 820, density: 'ambient' as const, rows: 3, gapY: 13, gapX: 16,
+    paddingTop: 16, paddingBottom: 11, paddingLeft: 97, paddingRight: 97 }
   const interlocked = computeSpatialRailLayout(items, {}, { ...common, layoutMode: 'interlocked' })
   const separated = computeSpatialRailLayout(items, {}, { ...common, layoutMode: 'separated' })
 
@@ -426,27 +255,15 @@ test('interlocked mode removes rigid vertical slack gaps compared to separated m
   const fillRatio = (layout: ReturnType<typeof computeSpatialRailLayout>) =>
     totalArea(layout.cards) / (layout.totalWidth * layout.contentHeight)
 
-  assert.ok(
-    fillRatio(interlocked) > fillRatio(separated),
-    `expected interlocked fillRatio (${fillRatio(interlocked).toFixed(3)}) > separated (${fillRatio(separated).toFixed(3)})`,
-  )
+  assert.ok(fillRatio(interlocked) > fillRatio(separated),
+    `expected interlocked fillRatio (${fillRatio(interlocked).toFixed(3)}) > separated (${fillRatio(separated).toFixed(3)})`)
 })
 
 test('interlocked fault injection safely clamps lane count on tiny viewport height', () => {
   const items = Array.from({ length: 20 }, (_, i) => makeWorkItem(i))
-  const layout = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 800,
-    viewportHeight: 120,
-    density: 'active',
-    rows: 6,
-    gapY: 13,
-    gapX: 16,
-    paddingTop: 16,
-    paddingBottom: 11,
-    paddingLeft: 97,
-    paddingRight: 97,
-    layoutMode: 'interlocked',
-  })
+  const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 800, viewportHeight: 120, density: 'active',
+    rows: 6, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11, paddingLeft: 97, paddingRight: 97,
+    layoutMode: 'interlocked' })
 
   assert.equal(layout.laneCount, 1)
   for (const c of layout.cards) {
@@ -459,19 +276,9 @@ test('interlocked fault injection safely clamps lane count on tiny viewport heig
 
 test('12,000-item interlocked layout virtualization matches brute force slice exactly', () => {
   const items = Array.from({ length: 12000 }, (_, i) => makeWorkItem(i))
-  const layout = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1440,
-    viewportHeight: 820,
-    density: 'ambient',
-    rows: 3,
-    gapY: 13,
-    gapX: 16,
-    paddingTop: 16,
-    paddingBottom: 11,
-    paddingLeft: 97,
-    paddingRight: 97,
-    layoutMode: 'interlocked',
-  })
+  const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1440, viewportHeight: 820, density: 'ambient',
+    rows: 3, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11, paddingLeft: 97, paddingRight: 97,
+    layoutMode: 'interlocked' })
 
   assert.equal(layout.laneCount, 3)
   const scrollLeft = Math.floor(layout.totalWidth * 0.55)
@@ -479,9 +286,7 @@ test('12,000-item interlocked layout virtualization matches brute force slice ex
   const maxX = scrollLeft + 1440 + 480
 
   const sliced = sliceVisibleRailCards(layout, scrollLeft, 1440, 480)
-  const brute = new Set(
-    layout.cards.filter((c) => c.x + c.width >= minX && c.x <= maxX).map((c) => c.key),
-  )
+  const brute = new Set(layout.cards.filter((c) => c.x + c.width >= minX && c.x <= maxX).map((c) => c.key))
   const slicedSet = new Set(sliced.map((c) => c.key))
   assert.equal(sliced.length, slicedSet.size)
   assert.deepEqual(slicedSet, brute)
@@ -518,29 +323,16 @@ test('both interlocked and separated modes keep symmetric left/right margins acr
   const items = Array.from({ length: 60 }, (_, i) => makeWorkItem(i))
   const hostWidth = 1440
   const maxPad = SPATIAL_RAIL_LIMITS.padding_left.max
-  const cases = [
-    { left: 0, right: 0 },
+  const cases = [{ left: 0, right: 0 },
     { left: DEFAULT_SPATIAL_RAIL_PREFS.padding_left, right: DEFAULT_SPATIAL_RAIL_PREFS.padding_right },
-    { left: maxPad, right: maxPad },
-    { left: maxPad, right: 0 },
-  ]
+    { left: maxPad, right: maxPad }, { left: maxPad, right: 0 }]
 
   for (const mode of ['interlocked', 'separated'] as const) {
     for (const pad of cases) {
       // 直接排版模式：首列左边界与末列右边界精确等于 paddingLeft / paddingRight
-      const direct = computeSpatialRailLayout(items, {}, {
-        viewportWidth: hostWidth,
-        viewportHeight: 820,
-        density: 'ambient',
-        rows: 3,
-        gapY: 13,
-        gapX: 16,
-        paddingTop: 16,
-        paddingBottom: 11,
-        paddingLeft: pad.left,
-        paddingRight: pad.right,
-        layoutMode: mode,
-      })
+      const direct = computeSpatialRailLayout(items, {}, { viewportWidth: hostWidth, viewportHeight: 820,
+        density: 'ambient', rows: 3, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11, paddingLeft: pad.left,
+        paddingRight: pad.right, layoutMode: mode })
 
       let minX = Number.POSITIVE_INFINITY
       let maxRight = 0
@@ -560,19 +352,9 @@ test('both interlocked and separated modes keep symmetric left/right margins acr
       // 视口留白模式（SpatialMasonryRail 实际运行方式）：画布 0 基准 + 外层视口 inset
       const insets = resolveRailEdgeInsets(hostWidth, pad.left, pad.right)
       const innerViewportW = hostWidth - insets.left - insets.right
-      const insetLayout = computeSpatialRailLayout(items, {}, {
-        viewportWidth: innerViewportW,
-        viewportHeight: 820,
-        density: 'ambient',
-        rows: 3,
-        gapY: 13,
-        gapX: 16,
-        paddingTop: 16,
-        paddingBottom: 11,
-        paddingLeft: 0,
-        paddingRight: 0,
-        layoutMode: mode,
-      })
+      const insetLayout = computeSpatialRailLayout(items, {}, { viewportWidth: innerViewportW, viewportHeight: 820,
+        density: 'ambient', rows: 3, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11, paddingLeft: 0,
+        paddingRight: 0, layoutMode: mode })
       const insetMaxScroll = Math.max(0, insetLayout.totalWidth - innerViewportW)
       const visualStartLeft = insets.left + insetLayout.cards[0].x
       const insetMaxRight = insetLayout.cards.reduce((m, c) => Math.max(m, c.x + c.width), 0)
@@ -598,16 +380,8 @@ test('both interlocked and separated modes keep symmetric left/right margins acr
 test('horizontal padding fault injection never yields NaN or negative coordinates', () => {
   const items = Array.from({ length: 12 }, (_, i) => makeWorkItem(i))
   for (const mode of ['interlocked', 'separated'] as const) {
-    const layout = computeSpatialRailLayout(items, {}, {
-      viewportWidth: 1200,
-      viewportHeight: 600,
-      density: 'active',
-      rows: 3,
-      paddingLeft: Number.NaN,
-      paddingRight: -999,
-      paddingX: Number.NEGATIVE_INFINITY,
-      layoutMode: mode,
-    })
+    const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1200, viewportHeight: 600, density: 'active',
+      rows: 3, paddingLeft: Number.NaN, paddingRight: -999, paddingX: Number.NEGATIVE_INFINITY, layoutMode: mode })
     assert.ok(Number.isFinite(layout.totalWidth) && layout.totalWidth > 0)
     for (const c of layout.cards) {
       assert.ok(Number.isFinite(c.x) && c.x >= 0)
@@ -623,10 +397,9 @@ function assertNoOverlap(cards: SpatialRailCard[], label: string): void {
 }
 const laneRightEnds = (l: ReturnType<typeof computeSpatialRailLayout>): number[] =>
   l.lanes.map((lane) => (lane.length > 0 ? lane[lane.length - 1].x + lane[lane.length - 1].width : 0))
-const railCfg = (rows: number, layoutMode: 'interlocked' | 'separated', padX = 0) => ({
-  viewportWidth: 1440, viewportHeight: 720, density: 'ambient' as const,
-  rows, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11, paddingLeft: padX, paddingRight: padX, layoutMode,
-})
+const railCfg = (rows: number, layoutMode: 'interlocked' | 'separated', padX = 0) => ({ viewportWidth: 1440,
+  viewportHeight: 720, density: 'ambient' as const, rows, gapY: 13, gapX: 16, paddingTop: 16, paddingBottom: 11,
+  paddingLeft: padX, paddingRight: padX, layoutMode })
 
 test('3-row (and 2/4/5/6-row) interlocked layout never degenerates to N-1 rows at the tail', () => {
   for (const rows of [2, 3, 4, 5, 6]) {
@@ -646,12 +419,10 @@ test('3-row (and 2/4/5/6-row) interlocked layout never degenerates to N-1 rows a
 })
 
 test('extreme aspect ratio mixes stay balanced across all rows in both modes', () => {
-  const scenarios: Array<[string, (i: number) => [number, number]]> = [
-    ['all-wide-2.4', () => [2400, 1000]], ['all-tall-0.45', () => [450, 1000]],
-    ['alt-extreme', (i) => (i % 2 === 0 ? [2400, 1000] : [450, 1000])],
+  const scenarios: Array<[string, (i: number) => [number, number]]> = [['all-wide-2.4', () => [2400, 1000]],
+    ['all-tall-0.45', () => [450, 1000]], ['alt-extreme', (i) => (i % 2 === 0 ? [2400, 1000] : [450, 1000])],
     ['tall-with-wide-bursts', (i) => (i % 10 === 0 ? [2400, 1000] : [600, 1200])],
-    ['wide-tail-surge', (i) => (i >= 240 ? [2400, 1000] : [800, 1200])],
-  ]
+    ['wide-tail-surge', (i) => (i >= 240 ? [2400, 1000] : [800, 1200])]]
   for (const mode of ['interlocked', 'separated'] as const) for (const rows of [2, 3, 4]) for (const [name, dims] of scenarios) {
     const items = Array.from({ length: 300 }, (_, i) => {
       const [cover_width, cover_height] = dims(i); return makeWorkItem(i, { cover_width, cover_height })

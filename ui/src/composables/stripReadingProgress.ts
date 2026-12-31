@@ -64,11 +64,8 @@ export function sanitizeProgressEntry(raw: unknown): StripProgressEntry | null {
   if (!('mediaIndex' in rec) || typeof rec.mediaIndex !== 'number') return null
   const ratioRaw = typeof rec.pageOffsetRatio === 'number' ? rec.pageOffsetRatio : 0
   const tsRaw = typeof rec.updatedAt === 'number' ? rec.updatedAt : 0
-  return {
-    mediaIndex: clampNonNegInt(rec.mediaIndex),
-    pageOffsetRatio: clampUnit(ratioRaw),
-    updatedAt: clampNonNegInt(tsRaw),
-  }
+  return { mediaIndex: clampNonNegInt(rec.mediaIndex), pageOffsetRatio: clampUnit(ratioRaw),
+    updatedAt: clampNonNegInt(tsRaw) }
 }
 
 function emptyStore(): StripProgressStoreData {
@@ -98,10 +95,8 @@ export function parseStripProgressStore(rawJson: string | null | undefined): Str
 }
 
 /** 按 updatedAt 保留最新的 maxEntries 条记录（LRU 淘汰） */
-export function pruneProgressEntries(
-  entries: Record<string, StripProgressEntry>,
-  maxEntries: number = STRIP_PROGRESS_MAX_ENTRIES,
-): Record<string, StripProgressEntry> {
+export function pruneProgressEntries(entries: Record<string, StripProgressEntry>,
+  maxEntries: number = STRIP_PROGRESS_MAX_ENTRIES): Record<string, StripProgressEntry> {
   const limit = Math.max(0, Math.trunc(maxEntries))
   const out = Object.create(null) as Record<string, StripProgressEntry>
   if (limit === 0) return out
@@ -110,11 +105,7 @@ export function pruneProgressEntries(
     for (const k of keys) out[k] = entries[k]
     return out
   }
-  const ranked = keys.map((key, order) => ({
-    key,
-    order,
-    entry: entries[key],
-  }))
+  const ranked = keys.map((key, order) => ({ key, order, entry: entries[key] }))
   ranked.sort((a, b) => {
     const dt = b.entry.updatedAt - a.entry.updatedAt
     return dt !== 0 ? dt : b.order - a.order
@@ -144,25 +135,17 @@ function readStore(storage: StorageLike | null): StripProgressStoreData {
   }
 }
 
-export function readStripProgress(
-  target: StripProgressTarget | null | undefined,
-  storage: StorageLike | null = resolveSafeStorage(),
-): StripProgressEntry | null {
+export function readStripProgress(target: StripProgressTarget | null | undefined,
+  storage: StorageLike | null = resolveSafeStorage()): StripProgressEntry | null {
   const key = buildStripProgressKey(target)
   if (!key || !storage) return null
   const store = readStore(storage)
   return store.entries[key] ?? null
 }
 
-function tryPersistStore(
-  storage: StorageLike,
-  entries: Record<string, StripProgressEntry>,
-  mustKeepKey: string,
-): boolean {
-  const payload: StripProgressStoreData = {
-    version: STRIP_PROGRESS_VERSION,
-    entries,
-  }
+function tryPersistStore(storage: StorageLike, entries: Record<string, StripProgressEntry>,
+  mustKeepKey: string): boolean {
+  const payload: StripProgressStoreData = { version: STRIP_PROGRESS_VERSION, entries }
   try {
     storage.setItem(STRIP_PROGRESS_STORAGE_KEY, JSON.stringify(payload))
     return true
@@ -180,19 +163,13 @@ function tryPersistStore(
   }
 }
 
-export function writeStripProgress(
-  target: StripProgressTarget | null | undefined,
+export function writeStripProgress(target: StripProgressTarget | null | undefined,
   progress: { mediaIndex: number; pageOffsetRatio: number; updatedAt?: number },
-  storage: StorageLike | null = resolveSafeStorage(),
-  maxEntries: number = STRIP_PROGRESS_MAX_ENTRIES,
-): boolean {
+  storage: StorageLike | null = resolveSafeStorage(), maxEntries: number = STRIP_PROGRESS_MAX_ENTRIES): boolean {
   const key = buildStripProgressKey(target)
   if (!key || !storage) return false
-  const entry: StripProgressEntry = {
-    mediaIndex: clampNonNegInt(progress.mediaIndex),
-    pageOffsetRatio: clampUnit(progress.pageOffsetRatio),
-    updatedAt: clampNonNegInt(progress.updatedAt ?? Date.now()),
-  }
+  const entry: StripProgressEntry = { mediaIndex: clampNonNegInt(progress.mediaIndex),
+    pageOffsetRatio: clampUnit(progress.pageOffsetRatio), updatedAt: clampNonNegInt(progress.updatedAt ?? Date.now()) }
   const store = readStore(storage)
   store.entries[key] = entry
   let pruned = pruneProgressEntries(store.entries, maxEntries)
@@ -204,11 +181,8 @@ export function writeStripProgress(
 }
 
 /** 根据滚动位置与前缀和偏移计算当前页索引及页内相对比例 */
-export function computeProgressFromScroll(
-  offsets: Float64Array,
-  scrollTop: number,
-  inset: number,
-): { pageIndex: number; pageOffsetRatio: number } | null {
+export function computeProgressFromScroll(offsets: Float64Array, scrollTop: number,
+  inset: number): { pageIndex: number; pageOffsetRatio: number } | null {
   const n = offsets.length - 1
   if (n <= 0) return null
   const safeInset = Number.isFinite(inset) ? Math.max(0, inset) : 0
@@ -218,10 +192,7 @@ export function computeProgressFromScroll(
   const pageIndex = findPageAt(offsets, y)
   const pageTop = offsets[pageIndex]
   const pageHeight = Math.max(1, offsets[pageIndex + 1] - pageTop)
-  return {
-    pageIndex,
-    pageOffsetRatio: clampUnit((y - pageTop) / pageHeight),
-  }
+  return { pageIndex, pageOffsetRatio: clampUnit((y - pageTop) / pageHeight) }
 }
 
 /** 根据已存进度与当前布局前缀和还原目标滚动位置（自动安全裁剪越界页码与非法比例） */
@@ -248,10 +219,7 @@ export function computeScrollTopFromProgress(args: {
   if (pageIndex === 0 && ratio === 0) return { pageIndex: 0, scrollTop: 0 }
   const pageTop = offsets[pageIndex]
   const pageHeight = Math.max(0, offsets[pageIndex + 1] - pageTop)
-  return {
-    pageIndex,
-    scrollTop: Math.max(0, Math.round(pageTop + ratio * pageHeight + safeInset)),
-  }
+  return { pageIndex, scrollTop: Math.max(0, Math.round(pageTop + ratio * pageHeight + safeInset)) }
 }
 
 export interface StripProgressSaver {
@@ -302,16 +270,9 @@ export function createStripProgressSaver(options: {
     clearSaveTimer()
     if (restoring || !dirty || !lastProgress) return false
     const storage = options.storage !== undefined ? options.storage : resolveSafeStorage()
-    const ok = writeStripProgress(
-      options.getTarget(),
-      {
-        mediaIndex: lastProgress.mediaIndex,
-        pageOffsetRatio: lastProgress.pageOffsetRatio,
-        updatedAt: nowFn(),
-      },
-      storage,
-      options.maxEntries ?? STRIP_PROGRESS_MAX_ENTRIES,
-    )
+    const ok = writeStripProgress(options.getTarget(),
+      { mediaIndex: lastProgress.mediaIndex, pageOffsetRatio: lastProgress.pageOffsetRatio, updatedAt: nowFn() },
+      storage, options.maxEntries ?? STRIP_PROGRESS_MAX_ENTRIES)
     if (ok) dirty = false
     return ok
   }
@@ -337,10 +298,8 @@ export function createStripProgressSaver(options: {
     },
     record: (progress) => {
       if (disposed || restoring) return
-      lastProgress = {
-        mediaIndex: clampNonNegInt(progress.mediaIndex),
-        pageOffsetRatio: clampUnit(progress.pageOffsetRatio),
-      }
+      lastProgress = { mediaIndex: clampNonNegInt(progress.mediaIndex),
+        pageOffsetRatio: clampUnit(progress.pageOffsetRatio) }
       dirty = true
       clearSaveTimer()
       saveTimer = setTimeout(() => {

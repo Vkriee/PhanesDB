@@ -5,8 +5,9 @@ import { api, avatarUrl, formatNumber } from '../../api'
 import { ICONS } from '../../icons'
 import type { ToastAction } from '../../composables/useAppShellState'
 import { findTargetTaskState, summarizeCrawlResults } from '../../composables/useSingleTargetCrawl'
-import type { ArtistMediaFilter, CreatorItem, PluginItem } from '../../types'
+import type { ArtistMediaFilter, CreatorItem, PluginItem, WorkRatingLevel } from '../../types'
 import { getPluginManifest } from '../../utils/pluginRegistry'
+import { normalizeWorkRatingFilter, WORK_RATING_FILTER_OPTIONS } from '../../utils/ratingOptions'
 import { resolveCreatorProfileUrl } from '../../utils/workUrls'
 import FluentSelect from '../FluentSelect.vue'
 import type { FolderRoleLinkResult } from '../../api/folderLinks'
@@ -14,10 +15,12 @@ import FolderRoleBadgeBar from '../artist/FolderRoleBadgeBar.vue'
 
 const props = defineProps<{
   creator: CreatorItem
+  avatarSrc?: string
   plugin?: PluginItem | null
   total: number
   effectiveSortBy: string
   mediaType: ArtistMediaFilter
+  ratingLevel: WorkRatingLevel | ''
   targetRowHeight: number
   selectMode: boolean
   selectedCount: number
@@ -39,35 +42,30 @@ const emit = defineEmits<{
   (e: 'batchAddToSeries'): void
   (e: 'update:sortBy', val: string): void
   (e: 'update:mediaType', val: ArtistMediaFilter): void
+  (e: 'update:ratingLevel', val: WorkRatingLevel | ''): void
   (e: 'update:targetRowHeight', val: number): void
   (e: 'openPluginConfig', pluginId: string): void
   (e: 'notify', msg: string, action?: ToastAction): void
 }>()
 
-const artistSortOptions = [
-  { label: '最新作品', value: 'published_desc' },
-  { label: '最早作品', value: 'published_asc' },
-  { label: '页码顺序', value: 'page_asc' },
-  { label: '最高点赞', value: 'likes_desc' },
-  { label: '最近入库', value: 'crawled_desc' },
-]
+const artistSortOptions = [{ label: '最新作品', value: 'published_desc' }, { label: '最早作品', value: 'published_asc' },
+  { label: '页码顺序', value: 'page_asc' }, { label: '最高点赞', value: 'likes_desc' },
+  { label: '最近入库', value: 'crawled_desc' }]
 
 const avatarFailed = ref(false)
 const seriesMenuOpen = ref(false)
 const syncSubmitting = ref(false)
 const syncMode = ref<'update' | 'traverse'>('update')
-const syncModeOptions = [
-  { label: '增量模式', value: 'update' },
-  { label: '遍历模式', value: 'traverse' },
-]
+const syncModeOptions = [{ label: '增量模式', value: 'update' }, { label: '遍历模式', value: 'traverse' }]
 
+const isVirtualAuthor = computed(() => Boolean(props.creator.is_virtual || props.creator.id <= 0))
+const resolvedAvatarSrc = computed(() => props.avatarSrc !== undefined ? props.avatarSrc : (!isVirtualAuthor.value ? avatarUrl(props.creator.id, props.creator.source) : ''))
 const manifestObj = computed(() => getPluginManifest(props.creator.source))
-const hasSidecarAudio = computed(() =>
-  Boolean((manifestObj.value as unknown as Record<string, unknown> | null)?.supports_sidecar_audio),
-)
-const supportsSeries = computed(() => Boolean(manifestObj.value?.work_as_folder))
+const hasSidecarAudio = computed(
+  () => Boolean((manifestObj.value as unknown as Record<string, unknown> | null)?.supports_sidecar_audio))
+const supportsSeries = computed(() => !isVirtualAuthor.value && Boolean(manifestObj.value?.work_as_folder))
 const canSeriesLink = computed(() => supportsSeries.value && props.creator.work_count >= 2)
-const canSingleSync = computed(() => Boolean(props.plugin?.manifest?.supports_single_creator_crawl))
+const canSingleSync = computed(() => !isVirtualAuthor.value && Boolean(props.plugin?.manifest?.supports_single_creator_crawl))
 const isLikesUnfavMode = computed(() => Boolean(props.creator.is_likes_folder && props.creator.supports_online_unfavorite))
 const isLikesMoveMode = computed(() =>
   Boolean((props.creator.can_move_favorite ?? props.creator.is_likes_folder) && props.creator.supports_move_favorite),
@@ -77,18 +75,10 @@ const fallbackChar = computed(() => (props.creator.display_name || props.creator
 
 const mediaFilterOptions = computed(() =>
   hasSidecarAudio.value
-    ? [
-        { label: `全部 (${props.total})`, value: 'all' },
-        { label: '图片', value: 'image' },
-        { label: '视频', value: 'video' },
-        { label: '图文', value: 'live_images' },
-        { label: '文字', value: 'text' },
-      ]
-    : [
-        { label: `全部 (${props.total})`, value: 'all' },
-        { label: '仅图片', value: 'image' },
-        { label: '仅视频', value: 'video' },
-      ],
+    ? [{ label: `全部 (${props.total})`, value: 'all' }, { label: '图片', value: 'image' }, { label: '视频', value: 'video' },
+      { label: '图文', value: 'live_images' }, { label: '文字', value: 'text' }]
+    : [{ label: `全部 (${props.total})`, value: 'all' }, { label: '仅图片', value: 'image' },
+      { label: '仅视频', value: 'video' }],
 )
 
 const syncTaskState = computed(() => {
@@ -119,11 +109,8 @@ async function triggerSingleSync(mode: 'update' | 'traverse' = 'update') {
   syncSubmitting.value = true
   try {
     const res = await api.crawlPluginTarget(plugin.id, {
-      target_ref: {
-        kind: 'creator',
-        creator_id: props.creator.id,
-        label: props.creator.display_name || props.creator.handle,
-      },
+      target_ref: { kind: 'creator', creator_id: props.creator.id,
+        label: props.creator.display_name || props.creator.handle },
       mode,
       trigger: 'manual',
     })
@@ -163,12 +150,8 @@ function openExternalHome() {
 
 function onFolderLinked(res: FolderRoleLinkResult) {
   if (props.creator.id === res.creator_id && props.creator.source === res.source) {
-    Object.assign(props.creator, {
-      folder_role: res.folder_role,
-      folder_role_label: res.folder_role_label,
-      in_target_list: res.in_target_list,
-      can_link_to_config: res.can_link_to_config,
-    })
+    Object.assign(props.creator, { folder_role: res.folder_role, folder_role_label: res.folder_role_label,
+      in_target_list: res.in_target_list, can_link_to_config: res.can_link_to_config })
   }
 }
 
@@ -180,45 +163,28 @@ onBeforeUnmount(() => {
 <template>
   <header class="sft-bar" aria-label="画师文件夹工具栏">
     <div class="sft-left">
-      <button
-        type="button"
-        class="sft-avatar-btn"
-        :class="{ clickable: Boolean(profileUrl) }"
-        :data-tip="profileUrl ? '访问原主页' : undefined"
-        @click="openExternalHome"
-      >
-        <img
-          v-if="!avatarFailed"
-          class="sft-avatar"
-          :src="avatarUrl(creator.id, creator.source)"
-          :alt="creator.display_name || creator.handle"
-          @error="avatarFailed = true"
-        />
+      <button type="button" class="sft-avatar-btn" :class="{ clickable: Boolean(profileUrl) }"
+        :data-tip="profileUrl ? '访问原主页' : undefined" @click="openExternalHome">
+        <img v-if="resolvedAvatarSrc && !avatarFailed" class="sft-avatar" :src="resolvedAvatarSrc"
+          :alt="creator.display_name || creator.handle" @error="avatarFailed = true" />
         <span v-else class="sft-avatar-fallback">{{ fallbackChar }}</span>
       </button>
 
       <div class="sft-identity">
-        <span
-          class="sft-name"
-          :class="{ clickable: Boolean(profileUrl) }"
-          :data-tip="profileUrl ? '访问原主页' : undefined"
-          @click="openExternalHome"
-        >{{ creator.display_name || creator.handle }}</span>
-        <FolderRoleBadgeBar
-          :creator-id="creator.id"
-          :source="creator.source"
-          :folder-role="creator.folder_role"
-          :folder-role-label="creator.folder_role_label"
-          :can-link-to-config="creator.can_link_to_config"
-          @linked="onFolderLinked"
-          @notify="(msg) => emit('notify', msg)"
-        />
-        <span class="sft-stats">{{ formatNumber(creator.work_count) }} 作品 · {{ formatNumber(creator.media_count) }} 媒体</span>
+        <span class="sft-name" :class="{ clickable: Boolean(profileUrl) }" :data-tip="profileUrl ? '访问原主页' : undefined"
+          @click="openExternalHome">{{ creator.display_name || creator.handle }}</span>
+        <FolderRoleBadgeBar v-if="!isVirtualAuthor" :creator-id="creator.id" :source="creator.source" :folder-role="creator.folder_role"
+          :folder-role-label="creator.folder_role_label" :can-link-to-config="creator.can_link_to_config"
+          @linked="onFolderLinked" @notify="(msg) => emit('notify', msg)" />
+        <span v-if="isVirtualAuthor" class="sft-stats">{{ formatNumber(total) }} 作品</span>
+        <span v-else class="sft-stats">{{ formatNumber(creator.work_count) }} 作品 · {{ formatNumber(creator.media_count) }} 媒体</span>
       </div>
     </div>
 
     <div class="sft-right">
-      <div v-if="selectMode" class="sft-batch-group">
+      <Transition name="spatial-toolbar-pop">
+      <div v-if="selectMode" class="sft-batch-wrap">
+      <div class="sft-batch-group">
         <button type="button" class="sft-pill" :data-tip="isAllSelected ? '取消全选' : '全选已载入'" @click="emit('toggleSelectAll')">
           <span class="sft-ico" v-html="ICONS.tbSelectAll"></span>
           <span>{{ isAllSelected ? '全不选' : '全选' }}</span>
@@ -245,13 +211,21 @@ onBeforeUnmount(() => {
           <span class="sft-ico" v-html="ICONS.trash"></span>
           <span>删除({{ selectedCount }})</span>
         </button>
+        <button type="button" class="sft-pill" data-tip="退出多选" @click="emit('toggleSelectMode')">
+          <span>退出</span>
+        </button>
       </div>
 
-      <span v-if="selectMode" class="sft-sep" aria-hidden="true"></span>
+      <span class="sft-sep" aria-hidden="true"></span>
+      </div>
+      </Transition>
 
       <div class="sft-controls">
         <FluentSelect :model-value="effectiveSortBy" :options="artistSortOptions" :icon="ICONS.tbSort" icon-only tip="排序方式" @update:model-value="emit('update:sortBy', $event)" />
         <FluentSelect :model-value="mediaType" :options="mediaFilterOptions" :icon="ICONS.tbFilter" icon-only tip="媒体筛选" @update:model-value="emit('update:mediaType', $event)" />
+        <span class="sft-rating-wrap" :class="{ active: Boolean(ratingLevel) }">
+          <FluentSelect :model-value="ratingLevel" :options="WORK_RATING_FILTER_OPTIONS" :icon="ICONS.shield" icon-only tip="分级筛选" @update:model-value="emit('update:ratingLevel', normalizeWorkRatingFilter($event))" />
+        </span>
 
         <template v-if="canSingleSync">
           <button v-if="syncTaskState.state === 'running'" type="button" class="sft-pill active" data-tip="正在后台同步最新作品">
@@ -281,31 +255,25 @@ onBeforeUnmount(() => {
             <span>关联多话</span>
             <span class="sft-caret" v-html="ICONS.chevDown"></span>
           </button>
+          <Transition name="spatial-menu-pop">
           <div v-if="seriesMenuOpen && !seriesRunning" class="sft-menu" @click.stop>
             <button type="button" class="sft-menu-item" @click="triggerAutoLink('incremental')">增量关联</button>
             <button type="button" class="sft-menu-item" @click="triggerAutoLink('full')">全量重跑</button>
           </div>
+          </Transition>
         </div>
-
-        <button type="button" class="sft-icon-btn" :class="{ active: selectMode }" :data-tip="selectMode ? '退出多选' : '批量选择'" @click="emit('toggleSelectMode')" v-html="ICONS.tbSelect"></button>
       </div>
     </div>
   </header>
 </template>
 
 <style scoped>
-.sft-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 46px; padding: 6px 12px; border-radius: 12px; flex-shrink: 0;
-  background: var(--surface-transparent); border: none;
-  box-shadow: none; flex-wrap: nowrap; position: relative; z-index: 20;
-}
+.sft-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 6px 12px;
+  border-radius: 12px; flex-shrink: 0; background: var(--surface-transparent); border: none; box-shadow: none; flex-wrap: nowrap;
+  position: relative; z-index: 20; }
 .sft-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
-.sft-avatar-btn {
-  width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 1px solid var(--border-strong);
-  background: var(--bg-elevated); overflow: hidden; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-}
+.sft-avatar-btn { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 1px solid var(--border-strong);
+  background: var(--bg-elevated); overflow: hidden; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
 .sft-avatar-btn.clickable { cursor: pointer; }
 .sft-avatar-btn.clickable:hover { border-color: var(--accent); }
 .sft-avatar { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -318,17 +286,18 @@ onBeforeUnmount(() => {
 .sft-stats { font-size: 11.5px; color: var(--text-muted); flex-shrink: 0; }
 
 .sft-right { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; justify-content: flex-end; min-width: 0; flex-wrap: nowrap; }
+.sft-batch-wrap { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .sft-batch-group, .sft-controls { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .sft-split { display: inline-flex; align-items: center; gap: 0; flex-shrink: 0; }
 .sft-split :deep(.fselect-trigger.icon-only) { padding: 0 4px; }
+.sft-rating-wrap { display: inline-flex; align-items: center; flex-shrink: 0; }
+.sft-rating-wrap :deep(.fselect-ico svg) { width: 15px; height: 15px; }
+.sft-rating-wrap.active :deep(.fselect-trigger.icon-only) { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); }
 .sft-sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 2px; flex-shrink: 0; }
 
-.sft-icon-btn {
-  width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid transparent;
-  background: transparent; color: var(--text-secondary); cursor: pointer; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
-}
+.sft-icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid transparent; background: transparent;
+  color: var(--text-secondary); cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
 .sft-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 .sft-icon-btn.danger:hover { background: var(--status-danger-bg); color: var(--status-danger); }
 .sft-icon-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
@@ -337,12 +306,10 @@ onBeforeUnmount(() => {
 .sft-ico { display: inline-flex; align-items: center; justify-content: center; }
 .sft-caret { display: inline-flex; align-items: center; opacity: 0.75; }
 
-.sft-pill {
-  height: 28px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-subtle);
-  background: var(--bg-surface-subtle); color: var(--text-primary); font-size: 11.5px; font-weight: 500;
-  display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; flex-shrink: 0;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
+.sft-pill { height: 28px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle); color: var(--text-primary); font-size: 11.5px; font-weight: 500; display: inline-flex;
+  align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
 .sft-pill:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 .sft-pill.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
 .sft-pill.danger { color: var(--status-danger); border-color: var(--status-danger-border); background: var(--status-danger-bg); }
@@ -350,15 +317,11 @@ onBeforeUnmount(() => {
 .sft-pill:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .sft-pop-anchor { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-.sft-menu {
-  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; min-width: 120px; padding: 4px;
-  border-radius: 10px; background: var(--bg-menu); border: 1px solid var(--border-menu);
-  box-shadow: var(--shadow-menu); display: flex; flex-direction: column; gap: 2px;
-}
-.sft-menu-item {
-  width: 100%; text-align: left; padding: 6px 10px; border: none; border-radius: 6px;
-  background: transparent; color: var(--text-primary); font-size: 12px; cursor: pointer; white-space: nowrap;
-}
+.sft-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; min-width: 120px; padding: 4px; border-radius: 10px;
+  background: var(--bg-menu); border: 1px solid var(--border-menu); box-shadow: var(--shadow-menu); display: flex; flex-direction: column;
+  gap: 2px; }
+.sft-menu-item { width: 100%; text-align: left; padding: 6px 10px; border: none; border-radius: 6px; background: transparent;
+  color: var(--text-primary); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .sft-menu-item:hover { background: var(--bg-hover); }
 
 @keyframes sftSpin { to { transform: rotate(360deg); } }

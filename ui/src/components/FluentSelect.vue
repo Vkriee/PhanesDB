@@ -79,10 +79,7 @@ function selectOption(opt: SelectOption) {
 function onGlobalPointerDown(ev: MouseEvent) {
   if (!open.value) return
   const target = ev.target as Node | null
-  if (
-    target &&
-    (triggerEl.value?.contains(target) || menuEl.value?.contains(target))
-  ) {
+  if (target && (triggerEl.value?.contains(target) || menuEl.value?.contains(target))) {
     return
   }
   open.value = false
@@ -114,15 +111,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <button
-    ref="triggerEl"
-    type="button"
-    class="fselect-trigger"
-    :class="{ open, full: fullWidth, 'icon-only': iconOnly }"
-    :style="!iconOnly && minWidth ? { minWidth } : undefined"
-    :data-tip="triggerTip"
-    @click="toggleOpen"
-  >
+  <button ref="triggerEl" type="button" class="fselect-trigger"
+    :class="{ open, full: fullWidth, 'icon-only': iconOnly }" :style="!iconOnly && minWidth ? { minWidth } : undefined"
+    :data-tip="triggerTip" @click="toggleOpen">
     <span v-if="icon" class="fselect-ico" v-html="icon"></span>
     <span v-if="!iconOnly" class="fselect-label">{{ currentLabel }}</span>
     <span class="fselect-chev" :class="{ open }" v-html="ICONS.chevDown"></span>
@@ -130,25 +121,10 @@ onBeforeUnmount(() => {
 
   <Teleport to="body">
     <Transition :name="openAbove ? 'fluent-clip-up' : 'fluent-clip-drop'">
-      <div
-        v-if="open"
-        ref="menuEl"
-        class="fselect-menu"
-        :style="menuStyle"
-        @click.stop
-      >
-        <button
-          v-for="opt in options"
-          :key="String(opt.value)"
-          type="button"
-          class="fselect-opt"
-          :class="{ selected: String(opt.value) === String(modelValue) }"
-          @click="selectOption(opt)"
-        >
-          <span
-            v-if="String(opt.value) === String(modelValue)"
-            class="fselect-bar"
-          ></span>
+      <div v-if="open" ref="menuEl" class="fselect-menu" :style="menuStyle" @click.stop>
+        <button v-for="opt in options" :key="String(opt.value)" type="button" class="fselect-opt"
+          :class="{ selected: String(opt.value) === String(modelValue) }" @click="selectOption(opt)">
+          <span v-if="String(opt.value) === String(modelValue)" class="fselect-bar"></span>
           <span class="fselect-opt-text">{{ opt.label }}</span>
         </button>
       </div>
@@ -157,131 +133,37 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.fselect-trigger {
-  height: 32px;
-  padding: 0 10px 0 11px;
-  border-radius: 5px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  font-size: 12.5px;
-  font-family: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 9px;
-  cursor: pointer;
-  outline: none;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-.fselect-trigger.full {
-  width: 100%;
-}
-.fselect-trigger:hover {
-  background: var(--bg-active);
-  border-color: var(--border-strong);
-}
-.fselect-trigger.open {
-  background: var(--bg-active);
-  border-color: var(--border-strong);
-}
+.fselect-trigger { height: 32px; padding: 0 10px 0 11px; border-radius: 5px; background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 12.5px; font-family: inherit; display: inline-flex;
+  align-items: center; justify-content: space-between; gap: 9px; cursor: pointer; outline: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
+.fselect-trigger.full { width: 100%; }
+.fselect-trigger:hover { background: var(--bg-active); border-color: var(--border-strong); }
+.fselect-trigger.open { background: var(--bg-active); border-color: var(--border-strong); }
 
-.fselect-trigger.icon-only {
-  padding: 0 8px;
-  gap: 5px;
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
-}
-.fselect-trigger.icon-only:hover {
-  background: var(--bg-hover);
-  border-color: transparent;
-  color: var(--text-primary);
-}
-.fselect-trigger.icon-only.open {
-  background: var(--bg-active);
-  border-color: var(--border-subtle);
-  color: var(--text-primary);
-}
+.fselect-trigger.icon-only { padding: 0 8px; gap: 5px; background: transparent; border-color: transparent; color: var(--text-secondary); }
+.fselect-trigger.icon-only:hover { background: var(--bg-hover); border-color: transparent; color: var(--text-primary); }
+.fselect-trigger.icon-only.open { background: var(--bg-active); border-color: var(--border-subtle); color: var(--text-primary); }
 
-.fselect-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
+.fselect-ico { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 
-.fselect-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.fselect-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.fselect-chev {
-  display: inline-flex;
-  align-items: center;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.fselect-chev.open {
-  transform: rotate(180deg);
-}
+.fselect-chev { display: inline-flex; align-items: center; color: var(--text-secondary); flex-shrink: 0;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
+.fselect-chev.open { transform: rotate(180deg); }
 
-.fselect-menu {
-  position: fixed;
-  z-index: 9000;
-  max-height: 320px;
-  overflow-y: auto;
-  background: var(--bg-menu);
-  backdrop-filter: blur(22px) saturate(140%);
-  border: 1px solid var(--border-menu);
-  border-radius: 7px;
-  padding: 4px;
-  box-shadow: var(--shadow-menu);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+.fselect-menu { position: fixed; z-index: 9000; max-height: 320px; overflow-y: auto; background: var(--bg-menu);
+  backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--border-menu); border-radius: 7px; padding: 4px;
+  box-shadow: var(--shadow-menu); display: flex; flex-direction: column; gap: 2px; }
 
-.fselect-opt {
-  position: relative;
-  height: 31px;
-  padding: 0 11px 0 13px;
-  border-radius: 5px;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  font-family: inherit;
-  text-align: left;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  transition: background 0.11s ease, color 0.11s ease;
-  flex-shrink: 0;
-}
-.fselect-opt:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.fselect-opt.selected {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  font-weight: 500;
-}
+.fselect-opt { position: relative; height: 31px; padding: 0 11px 0 13px; border-radius: 5px; border: none; background: transparent;
+  color: var(--text-secondary); font-size: 12.5px; font-family: inherit; text-align: left; display: flex; align-items: center;
+  cursor: pointer; transition: background 0.11s ease, color 0.11s ease; flex-shrink: 0; }
+.fselect-opt:hover { background: var(--bg-hover); color: var(--text-primary); }
+.fselect-opt.selected { background: var(--bg-active); color: var(--text-primary); font-weight: 500; }
 
-.fselect-bar {
-  position: absolute;
-  left: 4px;
-  top: 8px;
-  width: 3px;
-  height: 15px;
-  border-radius: 2px;
-  background: var(--accent);
-}
+.fselect-bar { position: absolute; left: 4px; top: 8px; width: 3px; height: 15px; border-radius: 2px; background: var(--accent); }
 
-.fselect-opt-text {
-  white-space: nowrap;
-}
+.fselect-opt-text { white-space: nowrap; }
 </style>

@@ -1,44 +1,21 @@
 // @role: 回收站暂存与恢复 DetailContext 状态机及跨库失效广播总线单测（node --test）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  createTrashDetailReturnController,
-  dispatchRealtimeTrashDetailInvalidation,
-  emitTrashDetailInvalidation,
-  onTrashDetailInvalidation,
-  type TrashDetailInvalidationEvent,
-} from '../useTrashDetailReturn.ts'
+import { createTrashDetailReturnController, dispatchRealtimeTrashDetailInvalidation, emitTrashDetailInvalidation,
+  onTrashDetailInvalidation, type TrashDetailInvalidationEvent } from '../useTrashDetailReturn.ts'
 import type { DetailContext, WorkItem } from '../../../types'
 
 function makeWork(id: number, source: string, creatorId = 50, mediaIndex = 0): WorkItem {
-  return {
-    id,
-    source,
-    creator_id: creatorId,
-    work_id: `w-${source}-${id}`,
-    title: `${source}-${id}`,
-    text: '',
-    posted_at: 1000 + id,
-    cover_rel_path: `${source}/${id}.jpg`,
-    cover_type: 'image',
-    cover_width: 800,
-    cover_height: 1200,
-    cover_duration_ms: 0,
-    media_count: 1,
-    has_video: false,
-    is_favorite: false,
-    media_index: mediaIndex,
-  }
+  return { id, source, creator_id: creatorId, work_id: `w-${source}-${id}`, title: `${source}-${id}`, text: '',
+    posted_at: 1000 + id, cover_rel_path: `${source}/${id}.jpg`, cover_type: 'image', cover_width: 800,
+    cover_height: 1200, cover_duration_ms: 0, media_count: 1, has_video: false, is_favorite: false,
+    media_index: mediaIndex }
 }
 
 function makeImageContext(): DetailContext {
-  return {
-    listTitle: '图库浏览',
-    items: [makeWork(1, 'twitter', 50, 0), makeWork(2, 'twitter', 50, 2), makeWork(3, 'pixiv', 77, 0)],
-    currentIndex: 1,
-    initialMediaIndex: 2,
-    originView: 'artist',
-  }
+  return { listTitle: '图库浏览',
+    items: [makeWork(1, 'twitter', 50, 0), makeWork(2, 'twitter', 50, 2), makeWork(3, 'pixiv', 77, 0)], currentIndex: 1,
+    initialMediaIndex: 2, originView: 'artist' }
 }
 
 test('image context suspend and restore preserves currentIndex, initialMediaIndex, and items without setting preferSavedStripProgress', () => {
@@ -63,16 +40,10 @@ test('image context suspend and restore preserves currentIndex, initialMediaInde
 
 test('comic strip context restores with preferSavedStripProgress=true and keeps comic metadata', () => {
   const ctrl = createTrashDetailReturnController()
-  const comicCtx: DetailContext = {
-    listTitle: '测试漫画 第1话',
-    items: Array.from({ length: 10 }, (_, idx) => makeWork(100 + idx, 'jm', 99, idx)),
-    currentIndex: 5,
-    initialMediaIndex: 5,
-    originView: 'work_folder',
-    workFolderMode: true,
-    seriesTitle: '测试漫画',
-    seriesChapters: [{ key: 'ch-1', title: '第1话', work_count: 10 }],
-  }
+  const comicCtx: DetailContext = { listTitle: '测试漫画 第1话',
+    items: Array.from({ length: 10 }, (_, idx) => makeWork(100 + idx, 'jm', 99, idx)), currentIndex: 5,
+    initialMediaIndex: 5, originView: 'work_folder', workFolderMode: true, seriesTitle: '测试漫画',
+    seriesChapters: [{ key: 'ch-1', title: '第1话', work_count: 10 }] }
   ctrl.suspendForTrash(comicCtx, true)
   const restored = ctrl.consumeRestorableDetail()
   assert.ok(restored)
@@ -119,13 +90,9 @@ test('clearSuspended returns false when empty and true when discarding a suspend
 
 test('cross-source invalidation isolates (source, id), shifts currentIndex when sibling removed, and drops creator match', () => {
   const ctrl = createTrashDetailReturnController()
-  const ctx: DetailContext = {
-    listTitle: '画师作品',
+  const ctx: DetailContext = { listTitle: '画师作品',
     items: [makeWork(1, 'twitter', 50, 0), makeWork(2, 'twitter', 50, 3), makeWork(3, 'twitter', 50, 0)],
-    currentIndex: 1,
-    initialMediaIndex: 3,
-    originView: 'artist',
-  }
+    currentIndex: 1, initialMediaIndex: 3, originView: 'artist' }
   ctrl.suspendForTrash(ctx, false)
 
   // 同 ID 不同站点 pixiv:2 不得影响 twitter:2
@@ -157,13 +124,9 @@ test('cross-source invalidation isolates (source, id), shifts currentIndex when 
 
 test('removing current work with surviving siblings clears suspended detail instead of jumping to an adjacent work', () => {
   const ctrl = createTrashDetailReturnController()
-  const ctx: DetailContext = {
-    listTitle: '画师作品',
+  const ctx: DetailContext = { listTitle: '画师作品',
     items: [makeWork(1, 'twitter', 50, 0), makeWork(2, 'twitter', 50, 3), makeWork(3, 'twitter', 50, 0)],
-    currentIndex: 1,
-    initialMediaIndex: 3,
-    originView: 'artist',
-  }
+    currentIndex: 1, initialMediaIndex: 3, originView: 'artist' }
   ctrl.suspendForTrash(ctx, false)
   assert.equal(ctrl.wasSuspendedInvalidated(), false)
 
@@ -182,13 +145,8 @@ test('removing current work with surviving siblings clears suspended detail inst
 
 test('removing the last remaining item clears suspended detail and marks it invalidated', () => {
   const ctrl = createTrashDetailReturnController()
-  const ctx: DetailContext = {
-    listTitle: '单作详情',
-    items: [makeWork(42, 'pixiv', 88, 0)],
-    currentIndex: 0,
-    initialMediaIndex: 0,
-    originView: 'artist',
-  }
+  const ctx: DetailContext = { listTitle: '单作详情', items: [makeWork(42, 'pixiv', 88, 0)], currentIndex: 0,
+    initialMediaIndex: 0, originView: 'artist' }
   ctrl.suspendForTrash(ctx, false)
   ctrl.recordInvalidatedWorks([{ id: 42, source: 'pixiv' }])
   assert.equal(ctrl.hasSuspended(), false)
@@ -203,35 +161,19 @@ test('realtime invalidation bus dispatches work_deleted, purged_items, folder_tr
   const unsub = onTrashDetailInvalidation((ev) => received.push(ev))
   try {
     dispatchRealtimeTrashDetailInvalidation('work_deleted', { id: 9, source: 'twitter' })
-    dispatchRealtimeTrashDetailInvalidation('trash_updated', {
-      action: 'purged',
-      purged_work_ids: [1, 2],
-      purged_items: [{ id: 1, source: 'pixiv' }, { id: 2, source: '' }],
-    })
-    dispatchRealtimeTrashDetailInvalidation('trash_updated', {
-      action: 'folder_trashed',
-      folder: { creator_id: 50, source: 'TWITTER' },
-    })
-    dispatchRealtimeTrashDetailInvalidation('trash_updated', {
-      action: 'folder_purged',
-      creator_id: 60,
-      source: 'pixiv',
-    })
-    dispatchRealtimeTrashDetailInvalidation('trash_updated', {
-      action: 'purged_folders',
-      purged_folders: [{ id: 7, source: 'pixiv', creator_id: 70 }],
-    })
+    dispatchRealtimeTrashDetailInvalidation('trash_updated', { action: 'purged', purged_work_ids: [1, 2],
+      purged_items: [{ id: 1, source: 'pixiv' }, { id: 2, source: '' }] })
+    dispatchRealtimeTrashDetailInvalidation('trash_updated', { action: 'folder_trashed',
+      folder: { creator_id: 50, source: 'TWITTER' } })
+    dispatchRealtimeTrashDetailInvalidation('trash_updated', { action: 'folder_purged', creator_id: 60,
+      source: 'pixiv' })
+    dispatchRealtimeTrashDetailInvalidation('trash_updated', { action: 'purged_folders',
+      purged_folders: [{ id: 7, source: 'pixiv', creator_id: 70 }] })
     emitTrashDetailInvalidation({ kind: 'creator', creatorId: 80, source: 'twitter' })
   } finally {
     unsub()
   }
 
-  assert.deepEqual(received, [
-    { kind: 'works', items: [{ id: 9, source: 'twitter' }] },
-    { kind: 'works', items: [{ id: 1, source: 'pixiv' }] },
-    { kind: 'creator', creatorId: 50, source: 'twitter' },
-    { kind: 'creator', creatorId: 60, source: 'pixiv' },
-    { kind: 'creator', creatorId: 70, source: 'pixiv' },
-    { kind: 'creator', creatorId: 80, source: 'twitter' },
-  ])
+  assert.deepEqual(received,
+    [{ kind: 'works', items: [{ id: 9, source: 'twitter' }] }, { kind: 'works', items: [{ id: 1, source: 'pixiv' }] }, { kind: 'creator', creatorId: 50, source: 'twitter' }, { kind: 'creator', creatorId: 60, source: 'pixiv' }, { kind: 'creator', creatorId: 70, source: 'pixiv' }, { kind: 'creator', creatorId: 80, source: 'twitter' }])
 })

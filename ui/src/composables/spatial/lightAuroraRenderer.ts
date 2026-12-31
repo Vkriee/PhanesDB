@@ -73,8 +73,7 @@ export const LIGHT_AURORA_CONFIG = {
     { cx: 0.16, cy: 0.20, rx: 0.60, ry: 0.50, dx: 0.08, dy: 0.06, sx: 0.00022, sy: 0.00018, phase: 0.2, alpha: 0.24, color: 'primary' },
     { cx: 0.84, cy: 0.24, rx: 0.58, ry: 0.48, dx: 0.08, dy: 0.07, sx: 0.00019, sy: 0.00025, phase: 1.9, alpha: 0.22, color: 'secondary' },
     { cx: 0.76, cy: 0.82, rx: 0.62, ry: 0.48, dx: 0.09, dy: 0.06, sx: 0.00017, sy: 0.00023, phase: 3.7, alpha: 0.23, color: 'cool' },
-    { cx: 0.24, cy: 0.80, rx: 0.54, ry: 0.44, dx: 0.07, dy: 0.06, sx: 0.00024, sy: 0.00020, phase: 1.1, alpha: 0.15, color: 'pearl' },
-  ] as readonly LightAuroraAmbientConfig[],
+    { cx: 0.24, cy: 0.80, rx: 0.54, ry: 0.44, dx: 0.07, dy: 0.06, sx: 0.00024, sy: 0.00020, phase: 1.1, alpha: 0.15, color: 'pearl' }] as readonly LightAuroraAmbientConfig[],
   ribbons: [
     // 主丝带 1：上弧樱粉 → 淡薰衣草 → 珠光
     {
@@ -146,11 +145,8 @@ function hslToRgb(h: number, s: number, l: number): RgbTuple {
   if (s <= 0.0001) return [l, l, l]
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s
   const p = 2 * l - q
-  return [
-    clamp01(hueToChannel(p, q, h + 1 / 3)),
-    clamp01(hueToChannel(p, q, h)),
-    clamp01(hueToChannel(p, q, h - 1 / 3)),
-  ]
+  return [clamp01(hueToChannel(p, q, h + 1 / 3)), clamp01(hueToChannel(p, q, h)),
+    clamp01(hueToChannel(p, q, h - 1 / 3))]
 }
 
 /** 去灰提纯：保留主题令牌色相，提升浅色粉彩的纯净度与明亮度 */
@@ -164,11 +160,7 @@ export function purifyLightPastel(rgb: RgbTuple, minSat: number, targetMinL: num
 
 function mixRgb(a: RgbTuple, b: RgbTuple, t: number): RgbTuple {
   const k = clamp01(t)
-  return [
-    a[0] + (b[0] - a[0]) * k,
-    a[1] + (b[1] - a[1]) * k,
-    a[2] + (b[2] - a[2]) * k,
-  ]
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
 }
 
 function createCssColorProbe() {
@@ -608,12 +600,8 @@ function createCanvas2DFallback(canvas: HTMLCanvasElement): LightAuroraRenderer 
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     },
     setPalette(raw) {
-      rawPal = {
-        canvas: raw.canvas.trim(),
-        primary: raw.primary.trim(),
-        secondary: raw.secondary.trim(),
-        cool: raw.cool.trim(),
-      }
+      rawPal = { canvas: raw.canvas.trim(), primary: raw.primary.trim(), secondary: raw.secondary.trim(),
+        cool: raw.cool.trim() }
     },
     render(timeMs) {
       const { width: w, height: h } = canvas

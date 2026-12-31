@@ -1,24 +1,12 @@
 // @role: 横向画廊快拖方向跟踪、落点急载与多滚动源桥接 Composable
 import { ref, type ComputedRef, type Ref } from 'vue'
 import type { WorkItem } from '../../types/media.ts'
-import {
-  createFastScrollTracker,
-  estimateLandingNeedMoreIndex,
-  estimateTargetIndexForRatio,
-  partitionDirectionalCards,
-  type FastScrollConfig,
-  type RankedBufferCard,
-  type SpatialLandingReason,
-  type SpatialScrollSource,
-} from './spatialFastScrollCore.ts'
+import { createFastScrollTracker, estimateLandingNeedMoreIndex, estimateTargetIndexForRatio, partitionDirectionalCards,
+  type FastScrollConfig, type RankedBufferCard, type SpatialLandingReason,
+  type SpatialScrollSource } from './spatialFastScrollCore.ts'
 import type { SpatialRailCard, SpatialRailLayoutResult } from './spatialRailLayoutCore.ts'
-import {
-  buildSpatialLruKey,
-  SPATIAL_PRIORITY,
-  type SpatialLoadPriority,
-  type SpatialLruQueueBinding,
-  type SpatialScrollDirection,
-} from './useSpatialLruQueue.ts'
+import { buildSpatialLruKey, SPATIAL_PRIORITY, type SpatialLoadPriority, type SpatialLruQueueBinding,
+  type SpatialScrollDirection } from './useSpatialLruQueue.ts'
 import { appendThumbRetryParam, MAX_DELTA_PREFETCH_COUNT } from './useSpatialThumbRetry.ts'
 
 export interface UseRailFastScrollBridgeOptions {
@@ -107,14 +95,9 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
   }
 
   function getCurrentViewportKeySet(): ReadonlySet<string> {
-    const part = partitionDirectionalCards({
-      layout: layout.value,
-      scrollLeft: scrollLeft.value,
-      viewportWidth: viewportWidth.value,
-      direction: effectiveDirection(),
-      isFastScrolling: true,
-      config: fastScrollConfig,
-    })
+    const part = partitionDirectionalCards({ layout: layout.value, scrollLeft: scrollLeft.value,
+      viewportWidth: viewportWidth.value, direction: effectiveDirection(), isFastScrolling: true,
+      config: fastScrollConfig })
     const keys = new Set<string>()
     for (let i = 0; i < part.viewportCards.length; i++) {
       keys.add(resolveCardKeyAndUrl(part.viewportCards[i]).key)
@@ -145,23 +128,13 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     if (!flag && !paused?.value) syncViewportQueue()
   }
 
-  function enqueueCardThumb(
-    key: string,
-    url: string,
-    priority: SpatialLoadPriority,
-    directionRank: number,
-  ): boolean {
+  function enqueueCardThumb(key: string, url: string, priority: SpatialLoadPriority, directionRank: number): boolean {
     if (!url || lruQueue.has(key) || lruQueue.isInFlight(key)) return false
     if (isThumbFailed?.(key) && !onThumbRetryCooldown?.(key)) return false
     const fetchUrl = getThumbRetryToken ? appendThumbRetryParam(url, getThumbRetryToken(key)) : url
     void lruQueue
-      .enqueue({
-        key,
-        scopeId: lruQueue.scopeId,
-        priority,
-        directionRank,
-        run: (signal) => lruQueue.fetchThumb(fetchUrl, signal, priority),
-      })
+      .enqueue({ key, scopeId: lruQueue.scopeId, priority, directionRank,
+        run: (signal) => lruQueue.fetchThumb(fetchUrl, signal, priority) })
       .then((res) => {
         if (res.status === 'failed' || res.status === 'timeout') {
           onThumbLoadFailed?.(key)
@@ -172,19 +145,13 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     return true
   }
 
-  function enqueueViewportCards(
-    viewportCards: ReadonlyArray<SpatialRailCard>,
-    viewportLeft: number,
-    viewportWidthVal: number,
-  ): void {
+  function enqueueViewportCards(viewportCards: ReadonlyArray<SpatialRailCard>, viewportLeft: number,
+    viewportWidthVal: number): void {
     if (!resolveThumbUrl || paused?.value) return
     if (isFastScrolling.value || tracker.getSnapshot().timelineScrubbing) return
     const centerX = viewportLeft + viewportWidthVal * 0.5
     const ranked = viewportCards
-      .map((card) => ({
-        card,
-        dist: Math.abs(card.x + card.width * 0.5 - centerX),
-      }))
+      .map((card) => ({ card, dist: Math.abs(card.x + card.width * 0.5 - centerX) }))
       .sort((a, b) => a.dist - b.dist || a.card.index - b.card.index)
 
     for (let i = 0; i < ranked.length; i++) {
@@ -205,10 +172,7 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
   }
 
   /** 有界低优先级预热新入库/刚落盘卡片，绝不抢占前台视口最高优先级 */
-  function prefetchNewCards(
-    cards: ReadonlyArray<SpatialRailCard>,
-    maxCount = MAX_DELTA_PREFETCH_COUNT,
-  ): number {
+  function prefetchNewCards(cards: ReadonlyArray<SpatialRailCard>, maxCount = MAX_DELTA_PREFETCH_COUNT): number {
     if (!resolveThumbUrl || paused?.value || cards.length === 0) return 0
     if (isFastScrolling.value || tracker.getSnapshot().timelineScrubbing) return 0
     const limit = Math.max(0, Math.min(32, Math.floor(maxCount)))
@@ -223,10 +187,8 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     return enqueued
   }
 
-  function buildCacheKeyLists(
-    viewportCards: ReadonlyArray<SpatialRailCard>,
-    bufferCards: ReadonlyArray<RankedBufferCard>,
-  ): { vpKeys: string[]; bufKeys: string[] } {
+  function buildCacheKeyLists(viewportCards: ReadonlyArray<SpatialRailCard>,
+    bufferCards: ReadonlyArray<RankedBufferCard>): { vpKeys: string[]; bufKeys: string[] } {
     const vpKeys = new Array<string>(viewportCards.length)
     for (let i = 0; i < viewportCards.length; i++) {
       vpKeys[i] = resolveCardKeyAndUrl(viewportCards[i]).key
@@ -242,14 +204,8 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     if (paused?.value) return
     const dir = effectiveDirection()
     const scrubbingOrFast = isFastScrolling.value || tracker.getSnapshot().timelineScrubbing
-    const part = partitionDirectionalCards({
-      layout: layout.value,
-      scrollLeft: scrollLeft.value,
-      viewportWidth: viewportWidth.value,
-      direction: dir,
-      isFastScrolling: scrubbingOrFast,
-      config: fastScrollConfig,
-    })
+    const part = partitionDirectionalCards({ layout: layout.value, scrollLeft: scrollLeft.value,
+      viewportWidth: viewportWidth.value, direction: dir, isFastScrolling: scrubbingOrFast, config: fastScrollConfig })
     const { vpKeys, bufKeys } = buildCacheKeyLists(part.viewportCards, part.bufferCards)
     if (scrubbingOrFast) {
       lruQueue.updateViewport(vpKeys, [], dir)
@@ -269,15 +225,9 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     const total = totalCount?.value ?? 0
     if (total <= 0 || loadingMore?.value || items.value.length >= total) return
     if (!isLanding && (isFastScrolling.value || tracker.getSnapshot().timelineScrubbing)) return
-    const targetIdx = estimateLandingNeedMoreIndex({
-      scrollLeft: scrollLeft.value,
-      viewportWidth: viewportWidth.value,
-      maxScrollLeft: maxScrollLeft.value,
-      loadedCount: items.value.length,
-      totalCount: total,
-      direction: dir,
-      config: fastScrollConfig,
-    })
+    const targetIdx = estimateLandingNeedMoreIndex({ scrollLeft: scrollLeft.value, viewportWidth: viewportWidth.value,
+      maxScrollLeft: maxScrollLeft.value, loadedCount: items.value.length, totalCount: total, direction: dir,
+      config: fastScrollConfig })
     if (targetIdx !== null) {
       onReachEnd?.()
       onNeedMoreForIndex?.(targetIdx)
@@ -294,14 +244,9 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     scrollDirection.value = 0
     lastScrollDirection.value = landing.direction
     isFastScrolling.value = false
-    const part = partitionDirectionalCards({
-      layout: layout.value,
-      scrollLeft: landing.scrollLeft,
-      viewportWidth: viewportWidth.value,
-      direction: landing.direction,
-      isFastScrolling: false,
-      config: fastScrollConfig,
-    })
+    const part = partitionDirectionalCards({ layout: layout.value, scrollLeft: landing.scrollLeft,
+      viewportWidth: viewportWidth.value, direction: landing.direction, isFastScrolling: false,
+      config: fastScrollConfig })
     const { vpKeys, bufKeys } = buildCacheKeyLists(part.viewportCards, part.bufferCards)
     if (!paused?.value) {
       enqueueViewportCards(part.viewportCards, landing.scrollLeft, viewportWidth.value)
@@ -356,14 +301,9 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
     let healedCount = 0
     if (isFastScrolling.value) {
       // 提前记录缺失的视口卡，再通过 flushLanding 退出卡住的快滚态并立即补载
-      const prePart = partitionDirectionalCards({
-        layout: layout.value,
-        scrollLeft: scrollLeft.value,
-        viewportWidth: viewportWidth.value,
-        direction: effectiveDirection(),
-        isFastScrolling: false,
-        config: fastScrollConfig,
-      })
+      const prePart = partitionDirectionalCards({ layout: layout.value, scrollLeft: scrollLeft.value,
+        viewportWidth: viewportWidth.value, direction: effectiveDirection(), isFastScrolling: false,
+        config: fastScrollConfig })
       const missingBeforeFlush = new Set<string>()
       for (let i = 0; i < prePart.viewportCards.length; i++) {
         const { key, url } = resolveCardKeyAndUrl(prePart.viewportCards[i])
@@ -381,14 +321,8 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
 
     const dir = effectiveDirection()
     const currentLeft = scrollLeft.value
-    const part = partitionDirectionalCards({
-      layout: layout.value,
-      scrollLeft: currentLeft,
-      viewportWidth: viewportWidth.value,
-      direction: dir,
-      isFastScrolling: false,
-      config: fastScrollConfig,
-    })
+    const part = partitionDirectionalCards({ layout: layout.value, scrollLeft: currentLeft,
+      viewportWidth: viewportWidth.value, direction: dir, isFastScrolling: false, config: fastScrollConfig })
 
     const extraCards: SpatialRailCard[] = []
     if (opts?.forceIndices) {
@@ -467,10 +401,8 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
   }
 
   function recordScrollEvent(nextLeft: number, nowMsVal: number) {
-    const res = tracker.recordScroll(nextLeft, nowMsVal, {
-      viewportWidth: viewportWidth.value,
-      source: activeScrollSource,
-    })
+    const res = tracker.recordScroll(nextLeft, nowMsVal, { viewportWidth: viewportWidth.value,
+      source: activeScrollSource })
     handleTrackerUpdate(res)
     if (!res.snapshot.timelineScrubbing) scheduleSettleLanding()
     checkNeedMore(res.snapshot.lastDirection, false)
@@ -488,20 +420,12 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
 
   function checkRatioPrefetch(ratio: number, force = false): void {
     if (!force && tracker.getSnapshot().timelineScrubbing) return
-    const targetIdx = estimateTargetIndexForRatio({
-      ratio,
-      totalCount: totalCount?.value ?? 0,
-      loadedCount: items.value.length,
-      prefetchAheadCards: tracker.config.prefetchAheadCards,
-    })
+    const targetIdx = estimateTargetIndexForRatio({ ratio, totalCount: totalCount?.value ?? 0,
+      loadedCount: items.value.length, prefetchAheadCards: tracker.config.prefetchAheadCards })
     if (targetIdx !== null) onNeedMoreForIndex?.(targetIdx)
   }
 
-  function setTimelineScrubbing(
-    active: boolean,
-    ratio?: number,
-    jumpToRatio?: (r: number) => void,
-  ): void {
+  function setTimelineScrubbing(active: boolean, ratio?: number, jumpToRatio?: (r: number) => void): void {
     if (active) {
       clearSettleTimer()
       tracker.setTimelineScrubbing(true, scrollLeft.value)
@@ -530,10 +454,7 @@ export function useRailFastScrollBridge(options: UseRailFastScrollBridgeOptions)
 
   function notifyDragMove(nextLeft: number, _delta: number, timeMs: number): void {
     activeScrollSource = 'drag'
-    const res = tracker.recordScroll(nextLeft, timeMs, {
-      viewportWidth: viewportWidth.value,
-      source: 'drag',
-    })
+    const res = tracker.recordScroll(nextLeft, timeMs, { viewportWidth: viewportWidth.value, source: 'drag' })
     handleTrackerUpdate(res)
   }
 

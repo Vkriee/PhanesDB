@@ -22,9 +22,4 @@ from .app import PhanesDBCoreServer
 from .http_protocol import MAX_REQUEST_BODY_BYTES, _is_allowed_origin
 from .prewarm import BOOTSTRAP_SNAPSHOT_PATH
 
-__all__ = [
-    "BOOTSTRAP_SNAPSHOT_PATH",
-    "MAX_REQUEST_BODY_BYTES",
-    "PhanesDBCoreServer",
-    "_is_allowed_origin",
-]
+__all__ = ["BOOTSTRAP_SNAPSHOT_PATH", "MAX_REQUEST_BODY_BYTES", "PhanesDBCoreServer", "_is_allowed_origin"]

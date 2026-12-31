@@ -12,14 +12,7 @@ const props = withDefaults(
     busy?: boolean
     width?: string
   }>(),
-  {
-    message: '',
-    confirmText: '确认',
-    cancelText: '取消',
-    tone: 'default',
-    busy: false,
-    width: '440px',
-  },
+  { message: '', confirmText: '确认', cancelText: '取消', tone: 'default', busy: false, width: '440px' },
 )
 
 const emit = defineEmits<{
@@ -39,27 +32,17 @@ useEscapeHandler({
 <template>
   <Teleport to="body">
     <Transition name="pane-fade">
-      <div
-        v-if="open"
-        class="modal-backdrop fluent-confirm-backdrop"
-        @click.self="!busy && emit('cancel')"
-      >
+      <div v-if="open" class="modal-backdrop fluent-confirm-backdrop" @click.self="!busy && emit('cancel')">
         <div class="modal-card fluent-confirm-card" :style="{ width }">
           <div class="modal-title">{{ title }}</div>
           <div class="fluent-confirm-body">
             <slot>{{ message }}</slot>
           </div>
           <div class="modal-footer">
-            <button
-              type="button"
-              class="tb-pill"
-              :disabled="busy"
-              @click="emit('cancel')"
-            >
+            <button type="button" class="tb-pill" :disabled="busy" @click="emit('cancel')">
               {{ cancelText }}
             </button>
-            <button
-              type="button"
+            <button type="button"
               :class="[
                 tone === 'danger'
                   ? 'tb-danger'
@@ -67,9 +50,7 @@ useEscapeHandler({
                     ? 'tb-pill fluent-confirm-primary'
                     : 'tb-pill accent',
               ]"
-              :disabled="busy"
-              @click="emit('confirm')"
-            >
+              :disabled="busy" @click="emit('confirm')">
               {{ busy ? '处理中...' : confirmText }}
             </button>
           </div>
@@ -80,26 +61,9 @@ useEscapeHandler({
 </template>
 
 <style scoped>
-.fluent-confirm-backdrop {
-  z-index: 260;
-}
-.fluent-confirm-card {
-  max-width: 92vw;
-  background: var(--bg-modal);
-  border: 1px solid var(--border-strong);
-}
-.fluent-confirm-body {
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.62;
-  user-select: text;
-}
-.fluent-confirm-primary {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.fluent-confirm-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
+.fluent-confirm-backdrop { z-index: 260; }
+.fluent-confirm-card { max-width: 92vw; background: var(--bg-modal); border: 1px solid var(--border-strong); }
+.fluent-confirm-body { font-size: 13px; color: var(--text-secondary); line-height: 1.62; user-select: text; }
+.fluent-confirm-primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.fluent-confirm-primary:hover:not(:disabled) { filter: brightness(1.08); }
 </style>

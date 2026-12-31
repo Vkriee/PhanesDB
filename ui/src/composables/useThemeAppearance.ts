@@ -2,19 +2,9 @@
 
 import { ref, watch, type Ref } from 'vue'
 import { api, postHostMessage } from '../api'
-import {
-  THEME_STORAGE_CACHE_KEY,
-  applyTheme,
-  createDefaultThemeConfig,
-  isValidCssTokenValue,
-  normalizeThemeConfig,
-  parseImportedThemeJson,
-  resolveComputedTokens,
-  type ComputedThemeResult,
-  type ThemeCacheSummary,
-  type ThemeConfig,
-  type ThemeSeed,
-} from '../theme'
+import { THEME_STORAGE_CACHE_KEY, applyTheme, createDefaultThemeConfig, isValidCssTokenValue, normalizeThemeConfig,
+  parseImportedThemeJson, resolveComputedTokens, type ComputedThemeResult, type ThemeCacheSummary, type ThemeConfig,
+  type ThemeSeed } from '../theme'
 import type { AppSettings } from '../types'
 
 const SAVE_DEBOUNCE_MS = 300
@@ -25,17 +15,9 @@ function loadInitialThemeFromCache(): ThemeConfig {
     const raw = localStorage.getItem(THEME_STORAGE_CACHE_KEY)
     if (!raw) return createDefaultThemeConfig()
     const parsed = JSON.parse(raw) as Partial<ThemeCacheSummary>
-    return normalizeThemeConfig({
-      version: parsed.version,
-      preset: parsed.preset,
-      seed: {
-        accent: parsed.seedAccent,
-        neutral: parsed.seedNeutral,
-        mode: parsed.mode,
-      },
-      appBgOpacity: parsed.appBgOpacity,
-      overrides: parsed.overrides || {},
-    })
+    return normalizeThemeConfig({ version: parsed.version, preset: parsed.preset,
+      seed: { accent: parsed.seedAccent, neutral: parsed.seedNeutral, mode: parsed.mode },
+      appBgOpacity: parsed.appBgOpacity, overrides: parsed.overrides || {} })
   } catch {
     return createDefaultThemeConfig()
   }
@@ -57,8 +39,7 @@ export function useThemeAppearance(settings: Ref<AppSettings>) {
     // 宿主窗底、DWM 明暗标志与系统托盘菜单色板统一派生自全局 Token
     const p = computed.hostPalette
     postHostMessage(
-      `host_backdrop:0:${p.windowBg}:${p.mode}:${p.trayBg}:${p.trayBorder}:${p.trayHover}:${p.trayFg}:${p.trayDanger}`,
-    )
+      `host_backdrop:0:${p.windowBg}:${p.mode}:${p.trayBg}:${p.trayBorder}:${p.trayHover}:${p.trayFg}:${p.trayDanger}`)
   }
 
   function onSystemColorSchemeChange() {
@@ -117,43 +98,19 @@ export function useThemeAppearance(settings: Ref<AppSettings>) {
 
   function updateSeed(patch: Partial<ThemeSeed>) {
     const cur = themeConfig.value
-    updateTheme(
-      {
-        ...cur,
-        seed: {
-          ...cur.seed,
-          ...patch,
-        },
-      },
-      { immediate: false },
-    )
+    updateTheme({ ...cur, seed: { ...cur.seed, ...patch } }, { immediate: false })
   }
 
   function updateBgOpacity(opacity: number) {
     if (!Number.isFinite(opacity)) return
     const clamped = Number(Math.max(0, Math.min(1, opacity)).toFixed(2))
-    updateTheme(
-      {
-        ...themeConfig.value,
-        appBgOpacity: clamped,
-      },
-      { immediate: false },
-    )
+    updateTheme({ ...themeConfig.value, appBgOpacity: clamped }, { immediate: false })
   }
 
   function setTokenOverride(tokenName: string, value: string): boolean {
     if (!isValidCssTokenValue(tokenName, value)) return false
     const cur = themeConfig.value
-    updateTheme(
-      {
-        ...cur,
-        overrides: {
-          ...cur.overrides,
-          [tokenName]: value.trim(),
-        },
-      },
-      { immediate: false },
-    )
+    updateTheme({ ...cur, overrides: { ...cur.overrides, [tokenName]: value.trim() } }, { immediate: false })
     return true
   }
 
@@ -162,25 +119,13 @@ export function useThemeAppearance(settings: Ref<AppSettings>) {
     if (!(tokenName in cur.overrides)) return
     const nextOverrides = { ...cur.overrides }
     delete nextOverrides[tokenName]
-    updateTheme(
-      {
-        ...cur,
-        overrides: nextOverrides,
-      },
-      { immediate: true },
-    )
+    updateTheme({ ...cur, overrides: nextOverrides }, { immediate: true })
   }
 
   function clearAllOverrides() {
     const cur = themeConfig.value
     if (Object.keys(cur.overrides).length === 0) return
-    updateTheme(
-      {
-        ...cur,
-        overrides: {},
-      },
-      { immediate: true },
-    )
+    updateTheme({ ...cur, overrides: {} }, { immediate: true })
   }
 
   async function resetTheme(): Promise<ThemeConfig> {
@@ -268,30 +213,11 @@ export function useThemeAppearance(settings: Ref<AppSettings>) {
     { immediate: true },
   )
 
-  watch(
-    () => settings.value.preferences.transparency_mode,
-    () => applyThemeAppearance(),
-    { immediate: true },
-  )
+  watch(() => settings.value.preferences.transparency_mode, () => applyThemeAppearance(), { immediate: true })
 
-  return {
-    themeConfig,
-    computedTheme,
-    applyThemeAppearance,
-    loadThemeFromBackend,
-    onThemeChangedFromWs,
-    updateTheme,
-    selectPreset,
-    updateSeed,
-    updateBgOpacity,
-    setTokenOverride,
-    clearTokenOverride,
-    clearAllOverrides,
-    resetTheme,
-    importThemeJson,
-    exportThemeJson,
-    cleanupThemeTimers,
-  }
+  return { themeConfig, computedTheme, applyThemeAppearance, loadThemeFromBackend, onThemeChangedFromWs, updateTheme,
+    selectPreset, updateSeed, updateBgOpacity, setTokenOverride, clearTokenOverride, clearAllOverrides, resetTheme,
+    importThemeJson, exportThemeJson, cleanupThemeTimers }
 }
 
 export type ThemeAppearanceApi = ReturnType<typeof useThemeAppearance>

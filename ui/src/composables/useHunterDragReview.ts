@@ -75,10 +75,7 @@ export function useHunterDragReview(deps: UseHunterDragReviewDeps) {
       const rect = card.getBoundingClientRect()
       const dx = ev.clientX - (rect.left + rect.width / 2)
       const dy = ev.clientY - (rect.top + rect.height / 2)
-      heroPan.value = {
-        x: Math.round(-dx * (targetZoom - 1) * 0.65),
-        y: Math.round(-dy * (targetZoom - 1) * 0.65),
-      }
+      heroPan.value = { x: Math.round(-dx * (targetZoom - 1) * 0.65), y: Math.round(-dy * (targetZoom - 1) * 0.65) }
     } else {
       heroPan.value = { x: 0, y: 0 }
     }
@@ -111,10 +108,8 @@ export function useHunterDragReview(deps: UseHunterDragReviewDeps) {
 
   function onWindowPointerMove(ev: PointerEvent) {
     if (panSession) {
-      heroPan.value = {
-        x: panSession.originX + (ev.clientX - panSession.startX),
-        y: panSession.originY + (ev.clientY - panSession.startY),
-      }
+      heroPan.value = { x: panSession.originX + (ev.clientX - panSession.startX),
+        y: panSession.originY + (ev.clientY - panSession.startY) }
       return
     }
     if (!dragSession) return
@@ -169,12 +164,7 @@ export function useHunterDragReview(deps: UseHunterDragReviewDeps) {
     const target = ev.target as HTMLElement | null
     if (target && target.closest('button')) return
     if (heroZoom.value > 1) {
-      panSession = {
-        startX: ev.clientX,
-        startY: ev.clientY,
-        originX: heroPan.value.x,
-        originY: heroPan.value.y,
-      }
+      panSession = { startX: ev.clientX, startY: ev.clientY, originX: heroPan.value.x, originY: heroPan.value.y }
       isPanningHero.value = true
       window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
       window.addEventListener('pointerup', onWindowPointerUp)
@@ -187,13 +177,7 @@ export function useHunterDragReview(deps: UseHunterDragReviewDeps) {
       const el = dropZoneEls.value[z]
       if (el) rects.push({ zone: z, rect: el.getBoundingClientRect() })
     }
-    dragSession = {
-      startX: ev.clientX,
-      startY: ev.clientY,
-      cand: activeCandidate.value,
-      rects,
-      moved: false,
-    }
+    dragSession = { startX: ev.clientX, startY: ev.clientY, cand: activeCandidate.value, rects, moved: false }
     dragPillPos.value = { x: ev.clientX, y: ev.clientY }
     window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
     window.addEventListener('pointerup', onWindowPointerUp)
@@ -245,19 +229,6 @@ export function useHunterDragReview(deps: UseHunterDragReviewDeps) {
     window.removeEventListener('keydown', onGlobalKeydown)
   })
 
-  return {
-    heroZoom,
-    heroPan,
-    isPanningHero,
-    isDraggingHero,
-    dragOverZone,
-    dragPillPos,
-    dragPillLabel,
-    dragPillIcon,
-    setDropZoneEl,
-    resetHeroZoom,
-    toggleHeroZoomAt,
-    onHeroWheel,
-    onHeroPointerDown,
-  }
+  return { heroZoom, heroPan, isPanningHero, isDraggingHero, dragOverZone, dragPillPos, dragPillLabel, dragPillIcon,
+    setDropZoneEl, resetHeroZoom, toggleHeroZoomAt, onHeroWheel, onHeroPointerDown }
 }

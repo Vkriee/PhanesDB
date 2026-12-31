@@ -30,16 +30,16 @@ const props = withDefaults(
     showHeart?: boolean
     disableContextMenu?: boolean
     emptyText?: string
+    canToggleSelectMode?: boolean
   }>(),
-  {
-    showHeart: true,
-  },
+  { showHeart: true, canToggleSelectMode: false },
 )
 
 const emit = defineEmits<{
   (e: 'openWork', index: number): void
   (e: 'toggleSelect', id: number): void
   (e: 'toggleSelectItem', item: WorkItem): void
+  (e: 'toggleSelectMode'): void
   (e: 'scrollPositionChange', top: number): void
   (e: 'needMoreForIndex', targetIndex: number): void
   (e: 'reachBottom'): void
@@ -77,15 +77,8 @@ const {
   onCardPointerEnter,
   endDragSelect,
   consumeSuppressedClick,
-} = useGridDragSelect({
-  scrollEl,
-  items: computed(() => props.items),
-  selectMode: computed(() => props.selectMode),
-  itemKey: itemSelKey,
-  isItemSelected,
-  toggleItem: toggleSelectSingle,
-  onDragActivate: () => onCardMouseLeave(),
-})
+} = useGridDragSelect({ scrollEl, items: computed(() => props.items), selectMode: computed(() => props.selectMode),
+  itemKey: itemSelKey, isItemSelected, toggleItem: toggleSelectSingle, onDragActivate: () => onCardMouseLeave() })
 
 const layout = useJustifiedLayout({
   scrollEl,
@@ -138,14 +131,8 @@ function onCardMouseEnter(ev: MouseEvent, item: WorkItem) {
   hoverTimer = setTimeout(() => {
     if (!targetEl.isConnected) return
     const rect = targetEl.getBoundingClientRect()
-    hoverAnchorRect.value = {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-    }
+    hoverAnchorRect.value = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width,
+      height: rect.height }
     hoverItem.value = item
   }, 340)
 }
@@ -426,57 +413,25 @@ onBeforeUnmount(() => {
         <div class="empty-title">{{ emptyText || '暂无匹配的作品' }}</div>
       </div>
 
-      <div
-        v-else
-        class="virtual-canvas"
-        :style="{ height: `${layout.effectiveTotalHeight.value}px` }"
-      >
-        <div
-          v-for="row in layout.visibleRows.value"
-          :key="row.rowIndex"
-          class="j-row"
-          :style="{ transform: `translateY(${row.top}px)`, height: `${row.height}px` }"
-        >
-          <div
-            v-for="cell in row.cells"
-            :key="`${cell.item.source}:${cell.item.id}:${cell.item.media_index ?? 0}`"
-            :data-item-index="cell.index"
-            class="j-item"
-            :class="{ selected: isItemSelected(cell.item) }"
-            :style="{ width: `${cell.width}px` }"
-            @click="onCardClick(cell)"
+      <div v-else class="virtual-canvas" :style="{ height: `${layout.effectiveTotalHeight.value}px` }">
+        <div v-for="row in layout.visibleRows.value" :key="row.rowIndex" class="j-row"
+          :style="{ transform: `translateY(${row.top}px)`, height: `${row.height}px` }">
+          <div v-for="cell in row.cells" :key="`${cell.item.source}:${cell.item.id}:${cell.item.media_index ?? 0}`"
+            :data-item-index="cell.index" class="j-item" :class="{ selected: isItemSelected(cell.item) }"
+            :style="{ width: `${cell.width}px` }" @click="onCardClick(cell)"
             @contextmenu.prevent="onCardContextMenu($event, cell.item, cell.index)"
             @pointerdown="onCardPointerDown($event, cell.index, cell.item)"
-            @pointerenter="onCardPointerEnter(cell.index)"
-            @dragstart.prevent
-            @mouseenter="onCardMouseEnter($event, cell.item)"
-            @mouseleave="onCardMouseLeave"
-          >
-            <img
-              v-if="layout.shouldLoadCell(row, cell) && !failedThumbs.has(cellThumbKey(cell.item))"
-              class="j-img"
-              :src="cellThumbSrc(cell.item)"
-              :fetchpriority="layout.isRowInViewport(row) ? 'high' : 'low'"
-              loading="lazy"
-              decoding="async"
-              draggable="false"
-              :alt="cell.item.title || cell.item.work_id"
-              @load="onCellImgLoad($event, cell.item, cell.index)"
-              @error="onCellImgError(cell.item)"
-            />
+            @pointerenter="onCardPointerEnter(cell.index)" @dragstart.prevent
+            @mouseenter="onCardMouseEnter($event, cell.item)" @mouseleave="onCardMouseLeave">
+            <img v-if="layout.shouldLoadCell(row, cell) && !failedThumbs.has(cellThumbKey(cell.item))" class="j-img"
+              :src="cellThumbSrc(cell.item)" :fetchpriority="layout.isRowInViewport(row) ? 'high' : 'low'"
+              loading="lazy" decoding="async" draggable="false" :alt="cell.item.title || cell.item.work_id"
+              @load="onCellImgLoad($event, cell.item, cell.index)" @error="onCellImgError(cell.item)" />
 
-            <slot
-              v-if="failedThumbs.has(cellThumbKey(cell.item))"
-              name="cell-fallback"
-              :item="cell.item"
-              :index="cell.index"
-            ></slot>
+            <slot v-if="failedThumbs.has(cellThumbKey(cell.item))" name="cell-fallback" :item="cell.item"
+              :index="cell.index"></slot>
 
-            <div
-              v-if="selectMode"
-              class="select-check"
-              :class="{ checked: isItemSelected(cell.item) }"
-            >
+            <div v-if="selectMode" class="select-check" :class="{ checked: isItemSelected(cell.item) }">
               <span v-if="isItemSelected(cell.item)">✓</span>
             </div>
 
@@ -506,18 +461,13 @@ onBeforeUnmount(() => {
               <span class="chapter-caption-title">{{ cell.item.title }}</span>
             </div>
 
-            <button
-              v-if="showHeart && !pageMode && !chapterMode"
-              type="button"
-              class="heart-btn"
+            <button v-if="showHeart && !pageMode && !chapterMode" type="button" class="heart-btn"
               :class="{
                 liked: cell.item.is_favorite,
                 bouncing: bouncingIds.has(cell.item.id),
               }"
-              :data-tip="cell.item.is_favorite ? '取消整条作品收藏' : '收藏整条作品'"
-              @click.stop="onHeartClick(cell.item)"
-              v-html="cell.item.is_favorite ? ICONS.heartFill : ICONS.heartOutline"
-            ></button>
+              :data-tip="cell.item.is_favorite ? '取消整条作品收藏' : '收藏整条作品'" @click.stop="onHeartClick(cell.item)"
+              v-html="cell.item.is_favorite ? ICONS.heartFill : ICONS.heartOutline"></button>
           </div>
         </div>
       </div>
@@ -525,18 +475,11 @@ onBeforeUnmount(() => {
       <slot name="footer"></slot>
     </div>
 
-    <TimelineRuler
-      v-if="timeline.length > 0 && items.length > 0"
-      :timeline="timeline"
-      :rows="layout.layoutResult.value.rows"
-      :item-index-to-row="layout.layoutResult.value.itemIndexToRow"
-      :total-layout-height="layout.layoutResult.value.totalHeight"
-      :max-scroll-top="layout.maxScrollTop.value"
-      :current-scroll-ratio="layout.currentScrollRatio.value"
-      @scrub="layout.scrubToRatio"
-      @scroll-extreme="layout.scrollToExtreme"
-      @scrubbing-change="isRulerScrubbing = $event"
-    />
+    <TimelineRuler v-if="timeline.length > 0 && items.length > 0" :timeline="timeline"
+      :rows="layout.layoutResult.value.rows" :item-index-to-row="layout.layoutResult.value.itemIndexToRow"
+      :total-layout-height="layout.layoutResult.value.totalHeight" :max-scroll-top="layout.maxScrollTop.value"
+      :current-scroll-ratio="layout.currentScrollRatio.value" @scrub="layout.scrubToRatio"
+      @scroll-extreme="layout.scrollToExtreme" @scrubbing-change="isRulerScrubbing = $event" />
 
     <div v-if="layout.isViewportUnloaded.value" class="unloaded-jump-hint">
       正在定位该区域作品…
@@ -544,140 +487,42 @@ onBeforeUnmount(() => {
 
     <GridHoverPreview :item="hoverItem" :anchor-rect="hoverAnchorRect" />
 
-    <WorkContextMenu
-      v-if="!disableContextMenu"
-      :item="ctxMenuItem"
-      :x="ctxMenuPos.x"
-      :y="ctxMenuPos.y"
-      :folder-hints="folderHints"
-      :hide-work-actions="Boolean(pageMode || chapterMode)"
-      :is-page-item="Boolean(pageMode)"
-      @close="closeContextMenu"
-    />
+    <WorkContextMenu v-if="!disableContextMenu" :item="ctxMenuItem" :x="ctxMenuPos.x" :y="ctxMenuPos.y"
+      :folder-hints="folderHints" :hide-work-actions="Boolean(pageMode || chapterMode)"
+      :is-page-item="Boolean(pageMode)" :can-toggle-select-mode="canToggleSelectMode" :select-mode="selectMode"
+      @toggle-select-mode="emit('toggleSelectMode')" @close="closeContextMenu" />
   </div>
 </template>
 
 <style scoped>
-.justified-wrap {
-  display: flex;
-  gap: 6px;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  position: relative;
-}
-.justified-scroll {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overflow-anchor: none;
-  padding-right: 4px;
-}
+.justified-wrap { display: flex; gap: 6px; flex: 1; min-height: 0; overflow: hidden; position: relative; }
+.justified-scroll { flex: 1; min-width: 0; height: 100%; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; padding-right: 4px; }
 .virtual-canvas { position: relative; width: 100%; }
-.j-row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  display: flex;
-  gap: 8px;
-  contain: layout style;
-}
-.j-item {
-  position: relative;
-  height: 100%;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--bg-card);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, outline-color 0.14s ease;
-}
-.j-item:hover {
-  transform: translateY(-3px) scale(1.014);
-  box-shadow: var(--shadow-card);
-  outline: 1.5px solid var(--border-control);
-  outline-offset: -1.5px;
-  z-index: 6;
-}
+.j-row { position: absolute; left: 0; right: 0; display: flex; gap: 8px; contain: layout style; }
+.j-item { position: relative; height: 100%; border-radius: 4px; overflow: hidden; background: var(--bg-card); cursor: pointer;
+  flex-shrink: 0; transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, outline-color 0.14s ease; }
+.j-item:hover { transform: translateY(-3px) scale(1.014); box-shadow: var(--shadow-card); outline: 1.5px solid var(--border-control);
+  outline-offset: -1.5px; z-index: 6; }
 .j-item.selected { outline: 2.5px solid var(--accent); outline-offset: -2.5px; }
 .justified-wrap.is-select-mode .j-item,
-.justified-wrap.is-drag-selecting {
-  user-select: none;
-}
+.justified-wrap.is-drag-selecting { user-select: none; }
 .j-img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-user-drag: none; }
 
-.chapter-caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 22px 10px 8px;
-  background: linear-gradient(
-    to top,
-    var(--media-scrim-strong) 0%,
-    var(--media-scrim) 62%,
-    transparent 100%
-  );
-  pointer-events: none;
-  z-index: 3;
-}
-.chapter-caption-title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--media-fg);
-  text-shadow: var(--shadow-media);
-  word-break: break-word;
-}
+.chapter-caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 10px 8px;
+  background: linear-gradient(to top, var(--media-scrim-strong) 0%, var(--media-scrim) 62%, transparent 100%); pointer-events: none;
+  z-index: 3; }
+.chapter-caption-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px;
+  font-weight: 600; line-height: 1.35; color: var(--media-fg); text-shadow: var(--shadow-media); word-break: break-word; }
 
-.select-check {
-  position: absolute;
-  left: 7px;
-  top: 7px;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--media-scrim);
-  border: 1.5px solid var(--media-fg);
-  color: var(--text-on-accent);
-  font-size: 12px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 5;
-}
+.select-check { position: absolute; left: 7px; top: 7px; width: 20px; height: 20px; border-radius: 4px; background: var(--media-scrim);
+  border: 1.5px solid var(--media-fg); color: var(--text-on-accent); font-size: 12px; font-weight: 700; display: flex; align-items: center;
+  justify-content: center; z-index: 5; }
 .select-check.checked { background: var(--accent); border-color: var(--accent); }
 
-.empty-placeholder {
-  height: 100%;
-  min-height: 280px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-muted);
-}
+.empty-placeholder { height: 100%; min-height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; color: var(--text-muted); }
 .empty-title { font-size: 15px; font-weight: 600; color: var(--text-secondary); }
-.unloaded-jump-hint {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  padding: 8px 16px;
-  border-radius: 6px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  font-size: 12.5px;
-  pointer-events: none;
-  z-index: 8;
-}
+.unloaded-jump-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 16px; border-radius: 6px;
+  background: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 12.5px; pointer-events: none;
+  z-index: 8; }
 </style>

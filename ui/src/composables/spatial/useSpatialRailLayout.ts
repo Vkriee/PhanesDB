@@ -1,77 +1,26 @@
 // @role: 横向多行网格响应式排版、虚拟切片与按需取图 Composable
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  ref,
-  shallowRef,
-  watch,
-  type InjectionKey,
-  type Ref,
-} from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
 import type { WorkItem } from '../../types/media.ts'
-import {
-  computeIndexScrollLeft,
-  computePageScrollTarget,
-  computeSpatialRailLayout,
-  DEFAULT_SPATIAL_RAIL_PREFS,
-  estimateCurrentFirstIndex,
-  MIN_RAIL_VIEWPORT_WIDTH,
-  normalizeSpatialRailPrefs,
-  resolveRailEdgeInsets,
-  sliceVisibleRailCards,
-  SPATIAL_RAIL_LIMITS,
-  spatialItemKey,
-  type SpatialRailCard,
-  type SpatialRailDensity,
-  type SpatialRailLayoutConfig,
-  type SpatialRailLayoutMode,
-  type SpatialRailLayoutResult,
-  type SpatialRailPreferences,
-} from './spatialRailLayoutCore.ts'
+import { computeIndexScrollLeft, computePageScrollTarget, computeSpatialRailLayout, DEFAULT_SPATIAL_RAIL_PREFS,
+  estimateCurrentFirstIndex, MIN_RAIL_VIEWPORT_WIDTH, normalizeSpatialRailPrefs, resolveRailEdgeInsets,
+  sliceVisibleRailCards, SPATIAL_RAIL_LIMITS, spatialItemKey, type SpatialRailCard, type SpatialRailDensity,
+  type SpatialRailLayoutConfig, type SpatialRailLayoutMode, type SpatialRailLayoutResult,
+  type SpatialRailPreferences } from './spatialRailLayoutCore.ts'
 
 import type { FastScrollConfig } from './spatialFastScrollCore.ts'
 import { useRailFastScrollBridge } from './useRailFastScrollBridge.ts'
-import {
-  buildSpatialLruKey,
-  SPATIAL_PRIORITY,
-  useSpatialLruQueue,
-  type SpatialLoadPriority,
-  type SpatialLruQueueBinding,
-  type SpatialLruQueueController,
-  type SpatialScrollDirection,
-} from './useSpatialLruQueue.ts'
-import {
-  AUTO_THUMB_RETRY_COOLDOWN_MS,
-  createSpatialThumbFailureTracker,
-  MAX_DELTA_PREFETCH_COUNT,
-  selectDeltaPrefetchCards,
-  selectNewlyAddedCards,
-} from './useSpatialThumbRetry.ts'
+import { buildSpatialLruKey, SPATIAL_PRIORITY, useSpatialLruQueue, type SpatialLoadPriority,
+  type SpatialLruQueueBinding, type SpatialLruQueueController,
+  type SpatialScrollDirection } from './useSpatialLruQueue.ts'
+import { AUTO_THUMB_RETRY_COOLDOWN_MS, createSpatialThumbFailureTracker, MAX_DELTA_PREFETCH_COUNT,
+  selectDeltaPrefetchCards, selectNewlyAddedCards } from './useSpatialThumbRetry.ts'
 
-export {
-  AUTO_THUMB_RETRY_COOLDOWN_MS,
-  DEFAULT_SPATIAL_RAIL_PREFS,
-  MIN_RAIL_VIEWPORT_WIDTH,
-  normalizeSpatialRailPrefs,
-  resolveRailEdgeInsets,
-  SPATIAL_PRIORITY,
-  SPATIAL_RAIL_LIMITS,
-  spatialItemKey,
-  type SpatialLoadPriority,
-  type SpatialLruQueueBinding,
-  type SpatialRailCard,
-  type SpatialRailDensity,
-  type SpatialRailLayoutConfig,
-  type SpatialRailLayoutMode,
-  type SpatialRailLayoutResult,
-  type SpatialRailPreferences,
-  type SpatialScrollDirection,
-}
+export { AUTO_THUMB_RETRY_COOLDOWN_MS, DEFAULT_SPATIAL_RAIL_PREFS, MIN_RAIL_VIEWPORT_WIDTH, normalizeSpatialRailPrefs,
+  resolveRailEdgeInsets, SPATIAL_PRIORITY, SPATIAL_RAIL_LIMITS, spatialItemKey, type SpatialLoadPriority,
+  type SpatialLruQueueBinding, type SpatialRailCard, type SpatialRailDensity, type SpatialRailLayoutConfig,
+  type SpatialRailLayoutMode, type SpatialRailLayoutResult, type SpatialRailPreferences, type SpatialScrollDirection }
 
-export const SPATIAL_RAIL_PREFS_KEY: InjectionKey<Ref<SpatialRailPreferences>> = Symbol(
-  'phanesdb.spatialRailPrefs',
-)
+export const SPATIAL_RAIL_PREFS_KEY: InjectionKey<Ref<SpatialRailPreferences>> = Symbol('phanesdb.spatialRailPrefs')
 
 const DEFAULT_VIEWPORT_WIDTH = 1200
 const DEFAULT_VIEWPORT_HEIGHT = 600
@@ -185,14 +134,10 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     onThumbEvict?.(cacheKey)
   }
 
-  const lruQueue = useSpatialLruQueue({
-    externalQueue: externalLruQueue,
-    useSharedPool: !externalLruQueue,
+  const lruQueue = useSpatialLruQueue({ externalQueue: externalLruQueue, useSharedPool: !externalLruQueue,
     maxEntries: lruMaxEntries ?? DEFAULT_RAIL_LRU_MAX_ENTRIES,
-    maxConcurrency: lruMaxConcurrency ?? DEFAULT_RAIL_LRU_CONCURRENCY,
-    paused,
-    onEvict: (key) => handleThumbEvict(key),
-  })
+    maxConcurrency: lruMaxConcurrency ?? DEFAULT_RAIL_LRU_CONCURRENCY, paused,
+    onEvict: (key) => handleThumbEvict(key) })
   let pendingRestoreLeft: number | null =
     typeof initialScrollLeft?.value === 'number' &&
     Number.isFinite(initialScrollLeft.value) &&
@@ -287,52 +232,23 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   }
 
   const layout = computed<SpatialRailLayoutResult>(() =>
-    computeSpatialRailLayout(items.value, ratios.value, {
-      viewportWidth: viewportWidth.value,
-      viewportHeight: viewportHeight.value,
-      density: density.value,
-      targetRowHeight: targetRowHeight?.value,
-      rows: rows?.value,
-      gapY: rowGap?.value,
-      gapX: colGap?.value,
-      paddingTop: paddingTop?.value,
-      paddingBottom: paddingBottom?.value,
-      paddingLeft: paddingLeft?.value,
-      paddingRight: paddingRight?.value,
-      layoutMode: layoutMode?.value,
-    }),
+    computeSpatialRailLayout(items.value, ratios.value, { viewportWidth: viewportWidth.value,
+      viewportHeight: viewportHeight.value, density: density.value, targetRowHeight: targetRowHeight?.value,
+      rows: rows?.value, gapY: rowGap?.value, gapX: colGap?.value, paddingTop: paddingTop?.value,
+      paddingBottom: paddingBottom?.value, paddingLeft: paddingLeft?.value, paddingRight: paddingRight?.value,
+      layoutMode: layoutMode?.value }),
   )
 
-  const visibleCards = computed<SpatialRailCard[]>(() =>
-    sliceVisibleRailCards(layout.value, scrollLeft.value, viewportWidth.value, OVERSCAN_PX),
-  )
+  const visibleCards = computed<SpatialRailCard[]>(
+    () => sliceVisibleRailCards(layout.value, scrollLeft.value, viewportWidth.value, OVERSCAN_PX))
 
-  const maxScrollLeft = computed(() =>
-    Math.max(0, layout.value.totalWidth - viewportWidth.value),
-  )
+  const maxScrollLeft = computed(() => Math.max(0, layout.value.totalWidth - viewportWidth.value))
 
-  const fastBridge = useRailFastScrollBridge({
-    scrollLeft,
-    viewportWidth,
-    maxScrollLeft,
-    layout,
-    items,
-    totalCount,
-    loadingMore,
-    paused,
-    resolveThumbUrl,
-    lruQueue,
-    fastScrollConfig,
-    isThumbFailed: thumbFailures.isFailed,
-    getThumbRetryToken: thumbFailures.getRetryToken,
-    onThumbRetryCooldown: thumbFailures.tryConsumeCooldownRetry,
-    onThumbLoadFailed: thumbFailures.markFailed,
-    onThumbLoadSuccess: thumbFailures.clearFailedFlag,
-    onNeedMoreForIndex,
-    onReachEnd,
-    onFlushRatioPatches: flushRatioPatches,
-    hasPendingRatioPatches: () => pendingRatioPatches.size > 0,
-  })
+  const fastBridge = useRailFastScrollBridge({ scrollLeft, viewportWidth, maxScrollLeft, layout, items, totalCount,
+    loadingMore, paused, resolveThumbUrl, lruQueue, fastScrollConfig, isThumbFailed: thumbFailures.isFailed,
+    getThumbRetryToken: thumbFailures.getRetryToken, onThumbRetryCooldown: thumbFailures.tryConsumeCooldownRetry,
+    onThumbLoadFailed: thumbFailures.markFailed, onThumbLoadSuccess: thumbFailures.clearFailedFlag, onNeedMoreForIndex,
+    onReachEnd, onFlushRatioPatches: flushRatioPatches, hasPendingRatioPatches: () => pendingRatioPatches.size > 0 })
 
   const currentScrollRatio = computed(() => {
     const max = maxScrollLeft.value
@@ -341,13 +257,9 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   })
 
   const canScrollLeft = computed(() => scrollLeft.value > EDGE_TOLERANCE_PX)
-  const canScrollRight = computed(
-    () => maxScrollLeft.value - scrollLeft.value > EDGE_TOLERANCE_PX,
-  )
+  const canScrollRight = computed(() => maxScrollLeft.value - scrollLeft.value > EDGE_TOLERANCE_PX)
 
-  const currentFirstIndex = computed(() =>
-    estimateCurrentFirstIndex(layout.value, scrollLeft.value),
-  )
+  const currentFirstIndex = computed(() => estimateCurrentFirstIndex(layout.value, scrollLeft.value))
 
   function tryRestoreInitialScroll(): void {
     if (hasRestoredInitialScroll || pendingRestoreLeft === null) return
@@ -414,11 +326,8 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     if (lruQueue.has(cacheKey)) {
       lruQueue.delete(cacheKey)
     }
-    fastBridge.healViewportCards({
-      forceIndices: [card.index],
-      currentScrollLeft: scrollEl.value ? Math.max(0, scrollEl.value.scrollLeft) : scrollLeft.value,
-      reason: 'probe',
-    })
+    fastBridge.healViewportCards({ forceIndices: [card.index],
+      currentScrollLeft: scrollEl.value ? Math.max(0, scrollEl.value.scrollLeft) : scrollLeft.value, reason: 'probe' })
     return true
   }
 
@@ -441,12 +350,8 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     reason?: 'resume' | 'probe' | 'settle' | 'inertia-stop' | 'manual'
   }): number {
     const domLeft = opts?.syncDom === false ? scrollLeft.value : syncViewportMetrics()
-    return fastBridge.healViewportCards({
-      forceIndices: opts?.forceIndices,
-      currentScrollLeft: domLeft,
-      allowClearFailed: thumbFailures.consumeRetry,
-      reason: opts?.reason ?? 'probe',
-    })
+    return fastBridge.healViewportCards({ forceIndices: opts?.forceIndices, currentScrollLeft: domLeft,
+      allowClearFailed: thumbFailures.consumeRetry, reason: opts?.reason ?? 'probe' })
   }
 
   function shouldLoadCard(card: SpatialRailCard): boolean {
@@ -501,13 +406,8 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   }
 
   function scrollByPage(direction: 'left' | 'right', stepRatio?: number): void {
-    const target = computePageScrollTarget({
-      scrollLeft: scrollLeft.value,
-      viewportWidth: viewportWidth.value,
-      totalWidth: layout.value.totalWidth,
-      direction,
-      stepRatio,
-    })
+    const target = computePageScrollTarget({ scrollLeft: scrollLeft.value, viewportWidth: viewportWidth.value,
+      totalWidth: layout.value.totalWidth, direction, stepRatio })
     scrollToLeft(target, true)
   }
 
@@ -521,11 +421,7 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     fastBridge.setTimelineScrubbing(active, ratio, (r) => scrollToRatio(r, false))
   }
 
-  function scrollToIndex(
-    index: number,
-    smooth = true,
-    align: 'start' | 'center' = 'start',
-  ): void {
+  function scrollToIndex(index: number, smooth = true, align: 'start' | 'center' = 'start'): void {
     const total = totalCount?.value ?? items.value.length
     if (index >= items.value.length && index < total) {
       onNeedMoreForIndex?.(index)
@@ -552,11 +448,7 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
   }
 
   watch(
-    [
-      items,
-      () => items.value.length,
-      () => (items.value.length > 0 ? spatialItemKey(items.value[0]) : ''),
-    ],
+    [items, () => items.value.length, () => (items.value.length > 0 ? spatialItemKey(items.value[0]) : '')],
     ([list, len]) => {
       if (len === 0) return
       let didReset = false
@@ -635,51 +527,16 @@ export function useSpatialRailLayout(options: UseSpatialRailLayoutOptions) {
     fastBridge.clearSettleTimer()
   })
 
-  return {
-    viewportWidth,
-    viewportHeight,
-    scrollLeft,
-    scrollDirection: fastBridge.scrollDirection,
-    lastScrollDirection: fastBridge.lastScrollDirection,
-    maxScrollLeft,
-    currentScrollRatio,
-    currentFirstIndex,
-    canScrollLeft,
-    canScrollRight,
-    isFastScrolling: fastBridge.isFastScrolling,
-    ratios,
-    layout,
-    visibleCards,
-    lruQueue,
-    getCardPriority,
-    flushLanding: fastBridge.flushLanding,
-    setFastScrolling: fastBridge.setFastScrolling,
-    setTimelineScrubbing,
-    notifyDragStart: fastBridge.notifyDragStart,
-    notifyDragMove: fastBridge.notifyDragMove,
-    notifyDragEnd: fastBridge.notifyDragEnd,
-    notifyInertiaStart: fastBridge.notifyInertiaStart,
-    notifyInertiaEnd: fastBridge.notifyInertiaEnd,
-    notifyWheelScroll: fastBridge.notifyWheelScroll,
-    onThumbLoad,
-    getCardSrc,
-    isCardFailed,
-    hasCardCache,
-    isCardInFlight,
-    isCardQueued,
-    canRetryCard, getCardRetryDelayMs, markCardImageError,
-    retryBrokenCard,
-    clearFailedByWorkIds,
-    prefetchByWorkIds,
-    deltaRecoveryVersion: thumbFailures.recoveryVersion,
-    probeViewport,
-    isInteractionActive: fastBridge.isInteractionActive,
-    shouldLoadCard,
-    onScroll,
-    scrollToLeft,
-    scrollByPage,
-    scrollToRatio,
-    scrollToIndex,
-    scrollExtreme,
-  }
+  return { viewportWidth, viewportHeight, scrollLeft, scrollDirection: fastBridge.scrollDirection,
+    lastScrollDirection: fastBridge.lastScrollDirection, maxScrollLeft, currentScrollRatio, currentFirstIndex,
+    canScrollLeft, canScrollRight, isFastScrolling: fastBridge.isFastScrolling, ratios, layout, visibleCards, lruQueue,
+    getCardPriority, flushLanding: fastBridge.flushLanding, setFastScrolling: fastBridge.setFastScrolling,
+    setTimelineScrubbing, notifyDragStart: fastBridge.notifyDragStart, notifyDragMove: fastBridge.notifyDragMove,
+    notifyDragEnd: fastBridge.notifyDragEnd, notifyInertiaStart: fastBridge.notifyInertiaStart,
+    notifyInertiaEnd: fastBridge.notifyInertiaEnd, notifyWheelScroll: fastBridge.notifyWheelScroll, onThumbLoad,
+    getCardSrc, isCardFailed, hasCardCache, isCardInFlight, isCardQueued, canRetryCard, getCardRetryDelayMs,
+    markCardImageError, retryBrokenCard, clearFailedByWorkIds, prefetchByWorkIds,
+    deltaRecoveryVersion: thumbFailures.recoveryVersion, probeViewport,
+    isInteractionActive: fastBridge.isInteractionActive, shouldLoadCard, onScroll, scrollToLeft, scrollByPage,
+    scrollToRatio, scrollToIndex, scrollExtreme }
 }

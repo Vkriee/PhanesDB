@@ -2,68 +2,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { WorkItem } from '../../../types/media.ts'
-import {
-  assignWorksToPackedSlots,
-  computeAspectMismatch,
-  computeFreeRectPackLayout,
-  createSeededRng,
-  dedupeWorksByIdentity,
-  DEFAULT_MOSAIC_EDGE_PADDING,
-  findBestReplacementWork,
-  resolveSafeAspectRatio,
-  workIdentityKey,
-  type PackedRectSlot,
-} from '../freeRectPackCore.ts'
-import {
-  buildTinyFallbackCluster,
-} from '../freeRectPackCluster.ts'
-import {
-  createMosaicShuffleController,
-  SHUFFLE_MAX_BATCH,
-  SHUFFLE_MAX_INTERVAL_MS,
-  SHUFFLE_MIN_BATCH,
-  SHUFFLE_MIN_INTERVAL_MS,
-  type MosaicSlotState,
-  type MosaicTimerApi,
-} from '../mosaicShuffleCore.ts'
+import { assignWorksToPackedSlots, computeAspectMismatch, computeFreeRectPackLayout, createSeededRng,
+  dedupeWorksByIdentity, DEFAULT_MOSAIC_EDGE_PADDING, findBestReplacementWork, resolveSafeAspectRatio, workIdentityKey,
+  type PackedRectSlot } from '../freeRectPackCore.ts'
+import { buildTinyFallbackCluster } from '../freeRectPackCluster.ts'
+import { createMosaicShuffleController, SHUFFLE_MAX_BATCH, SHUFFLE_MAX_INTERVAL_MS, SHUFFLE_MIN_BATCH,
+  SHUFFLE_MIN_INTERVAL_MS, type MosaicSlotState, type MosaicTimerApi } from '../mosaicShuffleCore.ts'
 
-function makeWork(
-  id: number,
-  overrides: Partial<WorkItem> = {},
-): WorkItem {
-  const aspects: Array<[number, number]> = [
-    [1600, 900],
-    [900, 1600],
-    [1200, 1200],
-    [1400, 1000],
-    [800, 1200],
-    [1920, 1080],
-  ]
+function makeWork(id: number, overrides: Partial<WorkItem> = {}): WorkItem {
+  const aspects: Array<[number, number]> = [[1600, 900], [900, 1600], [1200, 1200], [1400, 1000], [800, 1200],
+    [1920, 1080]]
   const [w, h] = aspects[id % aspects.length]
-  return {
-    id,
-    source: 'twitter',
-    work_id: `w_${id}`,
-    creator_id: 1,
-    title: `Work ${id}`,
-    content_text: '',
-    is_favorite: true,
-    published_at: 1700000000 + id,
-    media_count: 1,
-    has_video: false,
-    cover_rel_path: `covers/${id}.jpg`,
-    cover_type: 'image',
-    cover_width: w,
-    cover_height: h,
-    cover_duration_ms: 0,
-    tags: [],
-    author_handle: 'tester',
-    author_name: 'Tester',
-    like_count: 0,
-    retweet_count: 0,
-    view_count: 0,
-    ...overrides,
-  }
+  return { id, source: 'twitter', work_id: `w_${id}`, creator_id: 1, title: `Work ${id}`, content_text: '',
+    is_favorite: true, published_at: 1700000000 + id, media_count: 1, has_video: false,
+    cover_rel_path: `covers/${id}.jpg`, cover_type: 'image', cover_width: w, cover_height: h, cover_duration_ms: 0,
+    tags: [], author_handle: 'tester', author_name: 'Tester', like_count: 0, retweet_count: 0, view_count: 0,
+    ...overrides }
 }
 
 function makeFakeTimers() {
@@ -105,12 +59,7 @@ function makeFakeTimers() {
     nowMs = target
   }
 
-  return {
-    api,
-    now: () => nowMs,
-    pendingCount: () => queue.size,
-    advanceBy,
-  }
+  return { api, now: () => nowMs, pendingCount: () => queue.size, advanceBy }
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -126,19 +75,13 @@ function assertNoOverlap(slots: ReadonlyArray<PackedRectSlot>, minGapX = 0, minG
       const b = slots[j]
       const separatedX = a.x + a.width + minGapX <= b.x || b.x + b.width + minGapX <= a.x
       const separatedY = a.y + a.height + minGapY <= b.y || b.y + b.height + minGapY <= a.y
-      assert.ok(
-        separatedX || separatedY,
-        `Slots ${a.slotId} (${a.x},${a.y},${a.width}x${a.height}) and ${b.slotId} (${b.x},${b.y},${b.width}x${b.height}) overlap`,
-      )
+      assert.ok(separatedX || separatedY,
+        `Slots ${a.slotId} (${a.x},${a.y},${a.width}x${a.height}) and ${b.slotId} (${b.x},${b.y},${b.width}x${b.height}) overlap`)
     }
   }
 }
 
-function assertClusterConnected(
-  slots: ReadonlyArray<PackedRectSlot>,
-  gapX: number,
-  gapY: number,
-): void {
+function assertClusterConnected(slots: ReadonlyArray<PackedRectSlot>, gapX: number, gapY: number): void {
   if (slots.length <= 1) return
   const tol = 2
   const touches = (a: PackedRectSlot, b: PackedRectSlot): boolean => {
@@ -165,20 +108,15 @@ function assertClusterConnected(
       }
     }
   }
-  assert.equal(
-    visited.size,
-    slots.length,
-    `expected single tight connected cluster with no islands (${visited.size}/${slots.length})`,
-  )
+  assert.equal(visited.size, slots.length,
+    `expected single tight connected cluster with no islands (${visited.size}/${slots.length})`)
 }
 
 test('computeFreeRectPackLayout produces centered tight organic cluster with zero overlap and no islands', () => {
-  const configs = [
-    { containerWidth: 1440, containerHeight: 720, gapX: 10, gapY: 10, edgePadding: 36 },
+  const configs = [{ containerWidth: 1440, containerHeight: 720, gapX: 10, gapY: 10, edgePadding: 36 },
     { containerWidth: 1920, containerHeight: 900, gapX: 12, gapY: 12, edgePadding: 48 },
     { containerWidth: 900, containerHeight: 900, gapX: 0, gapY: 0, edgePadding: 0 },
-    { containerWidth: 480, containerHeight: 820, gapX: 8, gapY: 8, edgePadding: 20 },
-  ]
+    { containerWidth: 480, containerHeight: 820, gapX: 8, gapY: 8, edgePadding: 20 }]
 
   for (const cfg of configs) {
     const res = computeFreeRectPackLayout({ ...cfg, itemCount: 50, seed: 42 })
@@ -207,10 +145,8 @@ test('computeFreeRectPackLayout produces centered tight organic cluster with zer
     // 紧密度校验：聚簇外接框内部填充率高（无大块空洞）
     const bboxArea = Math.max(1, res.clusterBounds.width * res.clusterBounds.height)
     const minFill = cfg.gapX === 0 && cfg.gapY === 0 ? 0.65 : 0.6
-    assert.ok(
-      sumArea / bboxArea >= minFill,
-      `cluster internal fill ratio too low: ${(sumArea / bboxArea).toFixed(3)} < ${minFill}`,
-    )
+    assert.ok(sumArea / bboxArea >= minFill,
+      `cluster internal fill ratio too low: ${(sumArea / bboxArea).toFixed(3)} < ${minFill}`)
   }
 })
 
@@ -242,19 +178,11 @@ test('computeFreeRectPackLayout respects adjustable edgePadding (0 vs 48 vs 120)
 
 test('computeFreeRectPackLayout preserves natural aspect ratios of provided works with minimal mismatch', () => {
   const items = Array.from({ length: 30 }, (_, i) =>
-    makeWork(i + 1, {
-      cover_width: [1920, 720, 1200, 1600, 800, 1000][i % 6],
-      cover_height: [1080, 1560, 1200, 1000, 1300, 1500][i % 6],
-    }),
+    makeWork(i + 1, { cover_width: [1920, 720, 1200, 1600, 800, 1000][i % 6],
+      cover_height: [1080, 1560, 1200, 1000, 1300, 1500][i % 6] }),
   )
-  const res = computeFreeRectPackLayout({
-    containerWidth: 1440,
-    containerHeight: 820,
-    itemCount: items.length,
-    items,
-    edgePadding: 36,
-    seed: 99,
-  })
+  const res = computeFreeRectPackLayout({ containerWidth: 1440, containerHeight: 820, itemCount: items.length, items,
+    edgePadding: 36, seed: 99 })
   const assigned = assignWorksToPackedSlots(res.slots, items, undefined, 99)
   assert.equal(assigned.size, res.slots.length)
   assert.equal(new Set(Array.from(assigned.values()).map((w) => workIdentityKey(w))).size, res.slots.length)
@@ -282,17 +210,8 @@ test('computeFreeRectPackLayout is deterministic for identical seed and degrades
   assert.equal(computeFreeRectPackLayout({ containerWidth: 800, containerHeight: 600, itemCount: 0 }).slots.length, 0)
 
   // 极小容器应安全降级，不越界、不产生负尺寸
-  const tiny = computeFreeRectPackLayout({
-    containerWidth: 96,
-    containerHeight: 72,
-    itemCount: 20,
-    paddingLeft: 97,
-    paddingRight: 97,
-    paddingTop: 40,
-    paddingBottom: 40,
-    gapX: 16,
-    gapY: 16,
-  })
+  const tiny = computeFreeRectPackLayout({ containerWidth: 96, containerHeight: 72, itemCount: 20, paddingLeft: 97,
+    paddingRight: 97, paddingTop: 40, paddingBottom: 40, gapX: 16, gapY: 16 })
   assert.ok(tiny.slots.length >= 1)
   assertNoOverlap(tiny.slots)
   for (const s of tiny.slots) {
@@ -319,8 +238,7 @@ test('assignWorksToPackedSlots and findBestReplacementWork dedupe by (source, wo
 
   const slots: PackedRectSlot[] = [
     { slotId: 'wide', index: 0, x: 0, y: 0, width: 400, height: 180, aspect: 400 / 180, area: 72000 },
-    { slotId: 'tall', index: 1, x: 412, y: 0, width: 180, height: 400, aspect: 180 / 400, area: 72000 },
-  ]
+    { slotId: 'tall', index: 1, x: 412, y: 0, width: 180, height: 400, aspect: 180 / 400, area: 72000 }]
   const assigned = assignWorksToPackedSlots(slots, items, undefined, 1)
   assert.equal(assigned.get('wide')?.source, 'twitter')
   assert.equal(assigned.get('tall')?.source, 'pixiv')
@@ -339,22 +257,13 @@ test('mosaicShuffleController schedules strictly within [10000, 15000]ms and swa
   const rng = () => samples[sampleIdx++ % samples.length]
 
   const layout = computeFreeRectPackLayout({ containerWidth: 1440, containerHeight: 720, itemCount: 40, seed: 101 })
-  const items = Array.from({ length: 40 }, (_, i) =>
-    makeWork(i + 1, {
-      source: i % 2 === 0 ? 'twitter' : 'pixiv',
-      work_id: `shared_${Math.floor(i / 2)}`,
-    }),
-  )
+  const items = Array.from({ length: 40 },
+    (_, i) => makeWork(i + 1, { source: i % 2 === 0 ? 'twitter' : 'pixiv', work_id: `shared_${Math.floor(i / 2)}` }))
 
   const changedSnapshots: Array<ReadonlyArray<MosaicSlotState>> = []
-  const controller = createMosaicShuffleController({
-    timers: timers.api,
-    now: timers.now,
-    random: rng,
-    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.work_id}`,
-    preloadImage: async () => true,
-    onChange: (s) => changedSnapshots.push(s),
-  })
+  const controller = createMosaicShuffleController({ timers: timers.api, now: timers.now, random: rng,
+    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.work_id}`, preloadImage: async () => true,
+    onChange: (s) => changedSnapshots.push(s) })
 
   controller.syncLayout(layout.slots, items)
   const initialSlots = controller.getSlots()
@@ -373,10 +282,8 @@ test('mosaicShuffleController schedules strictly within [10000, 15000]ms and swa
   // loading -> fading-out -> swap -> fading-in -> idle
   const mid = controller.getSlots()
   const transitioning = mid.filter((s) => s.phase === 'fading-out')
-  assert.ok(
-    transitioning.length >= SHUFFLE_MIN_BATCH && transitioning.length <= SHUFFLE_MAX_BATCH,
-    `expected batch in [3, 5], got ${transitioning.length}`,
-  )
+  assert.ok(transitioning.length >= SHUFFLE_MIN_BATCH && transitioning.length <= SHUFFLE_MAX_BATCH,
+    `expected batch in [3, 5], got ${transitioning.length}`)
   // loading / fading-out 期间旧图仍保持未篡改，防闪烁/白屏
   for (const s of transitioning) {
     assert.equal(s.itemKey, beforeKeys.get(s.slotId))
@@ -392,10 +299,8 @@ test('mosaicShuffleController schedules strictly within [10000, 15000]ms and swa
     assert.equal(s.phase, 'idle')
     if (s.itemKey !== beforeKeys.get(s.slotId)) swappedCount++
   }
-  assert.ok(
-    swappedCount >= SHUFFLE_MIN_BATCH && swappedCount <= SHUFFLE_MAX_BATCH,
-    `expected swapped count in [3, 5], got ${swappedCount}`,
-  )
+  assert.ok(swappedCount >= SHUFFLE_MIN_BATCH && swappedCount <= SHUFFLE_MAX_BATCH,
+    `expected swapped count in [3, 5], got ${swappedCount}`)
 
   const secondDelay = controller.getNextDelayMs()
   assert.ok(secondDelay !== null)
@@ -408,13 +313,8 @@ test('mosaicShuffleController schedules strictly within [10000, 15000]ms and swa
 
 test('mosaicShuffleController degrades safely for low item counts (0, 2, <= visible slots)', async () => {
   const timers = makeFakeTimers()
-  const controller = createMosaicShuffleController({
-    timers: timers.api,
-    now: timers.now,
-    random: createSeededRng(7),
-    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`,
-    preloadImage: async () => true,
-  })
+  const controller = createMosaicShuffleController({ timers: timers.api, now: timers.now, random: createSeededRng(7),
+    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`, preloadImage: async () => true })
 
   // 0 张
   controller.syncLayout([], [])
@@ -446,13 +346,8 @@ test('mosaicShuffleController pauses on paused/hidden/disabled and resets schedu
   const layout = computeFreeRectPackLayout({ containerWidth: 1280, containerHeight: 640, itemCount: 30, seed: 3 })
   const items = Array.from({ length: 30 }, (_, i) => makeWork(i + 1))
 
-  const controller = createMosaicShuffleController({
-    timers: timers.api,
-    now: timers.now,
-    random: createSeededRng(11),
-    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`,
-    preloadImage: async () => true,
-  })
+  const controller = createMosaicShuffleController({ timers: timers.api, now: timers.now, random: createSeededRng(11),
+    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`, preloadImage: async () => true })
 
   controller.syncLayout(layout.slots, items)
   assert.ok(timers.pendingCount() === 1)
@@ -538,14 +433,8 @@ test('mosaicShuffleController honors reducedMotion by swapping directly without 
   const layout = computeFreeRectPackLayout({ containerWidth: 1280, containerHeight: 640, itemCount: 25, seed: 13 })
   const items = Array.from({ length: 25 }, (_, i) => makeWork(i + 1))
 
-  const controller = createMosaicShuffleController({
-    timers: timers.api,
-    now: timers.now,
-    random: createSeededRng(19),
-    reducedMotion: () => true,
-    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`,
-    preloadImage: async () => true,
-  })
+  const controller = createMosaicShuffleController({ timers: timers.api, now: timers.now, random: createSeededRng(19),
+    reducedMotion: () => true, resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`, preloadImage: async () => true })
 
   controller.syncLayout(layout.slots, items)
   const before = new Map(controller.getSlots().map((s) => [s.slotId, s.itemKey]))
@@ -573,8 +462,7 @@ test('computeFreeRectPackLayout never collapses into a single row for portrait, 
     ...Array.from({ length: 10 }, (_, seed) => ({ label: `portrait-${seed}`, items: portrait, w: 1920, h: 840, gap: 10, pad: 36, seed })),
     ...Array.from({ length: 6 }, (_, seed) => ({ label: `landscape-${seed}`, items: landscape, w: 1920, h: 840, gap: 10, pad: 36, seed })),
     ...[51, 60, 66, 75, 129].map((seed) => ({ label: `mixed-${seed}`, items: mixed, w: 1920, h: 840, gap: 10, pad: 36, seed })),
-    { label: 'mixed-wide-gap', items: mixed, w: 1920, h: 900, gap: 24, pad: 100, seed: 2 },
-  ]
+    { label: 'mixed-wide-gap', items: mixed, w: 1920, h: 900, gap: 24, pad: 100, seed: 2 }]
   for (const tc of cases) {
     const res = computeFreeRectPackLayout({ containerWidth: tc.w, containerHeight: tc.h, itemCount: tc.items.length, items: tc.items, gapX: tc.gap, gapY: tc.gap, edgePadding: tc.pad, seed: tc.seed })
     assert.ok(res.slots.length >= 6, `${tc.label}: expected >= 6 slots`)
@@ -594,11 +482,9 @@ test('mosaicShuffleController skips hovered slots, keeps timer running when all 
   const layout = computeFreeRectPackLayout({ containerWidth: 1280, containerHeight: 720, itemCount: 25, seed: 23 })
   const items = Array.from({ length: 25 }, (_, i) => makeWork(i + 1))
   const resolvers = new Map<string, (ok: boolean) => void>()
-  const controller = createMosaicShuffleController({
-    timers: timers.api, now: timers.now, random: createSeededRng(29), minBatch: 3, maxBatch: 3,
-    resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`,
-    preloadImage: (_u, _w, slotId) => new Promise<boolean>((resolve) => { resolvers.set(slotId, resolve) }),
-  })
+  const controller = createMosaicShuffleController({ timers: timers.api, now: timers.now, random: createSeededRng(29),
+    minBatch: 3, maxBatch: 3, resolveThumbUrl: (w) => `/thumb/${w.source}/${w.id}`,
+    preloadImage: (_u, _w, slotId) => new Promise<boolean>((resolve) => { resolvers.set(slotId, resolve) }) })
   controller.syncLayout(layout.slots, items)
   const initialSlots = controller.getSlots()
   const initialKeys = new Map(initialSlots.map((s) => [s.slotId, s.itemKey]))

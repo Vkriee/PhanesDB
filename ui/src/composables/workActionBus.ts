@@ -16,22 +16,16 @@ export interface FolderCapabilities {
  */
 export interface WorkActionBus {
   toggleFavorite: (item: WorkItem) => Promise<void>
-  deleteWorks: (
-    targetsOrIds: number[] | Array<{ id: number; source: string; series_id?: number }>,
-    defaultSource?: string,
-  ) => void
+  deleteWorks: (targetsOrIds: number[] | Array<{ id: number; source: string; series_id?: number }>,
+    defaultSource?: string) => void
   deleteSingleWork: (item: WorkItem) => void
   blacklistWorks: (ids: number[], source: string, seriesIds?: number[]) => void
   blacklistSingleWork: (item: WorkItem) => void
   batchOnlineUnfavorite: (ids: number[], source: string, seriesIds?: number[]) => void
   onlineUnfavoriteSingle: (item: WorkItem) => void
   restoreTrashItems: (items: Array<{ id: number; source: string }>) => Promise<boolean>
-  moveFavoriteWorks: (
-    ids: number[],
-    source: string,
-    currentCreatorId?: number | null,
-    seriesIds?: number[],
-  ) => Promise<void>
+  moveFavoriteWorks: (ids: number[], source: string, currentCreatorId?: number | null,
+    seriesIds?: number[]) => Promise<void>
   moveFavoriteSingle: (item: WorkItem, currentCreatorId?: number | null) => void
   notify: (message: string) => void
 }

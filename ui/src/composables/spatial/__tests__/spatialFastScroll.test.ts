@@ -2,17 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { computed, ref } from 'vue'
-import {
-  BACKWARD_DIRECTION_RANK_OFFSET,
-  computeCardDirectionRank,
-  computeDirectionalBufferWindow,
-  createFastScrollTracker,
-  DEFAULT_FAST_SCROLL_CONFIG,
-  estimateLandingNeedMoreIndex,
-  estimateTargetIndexForRatio,
-  partitionDirectionalCards,
-  sliceDirectionalRailCards,
-} from '../spatialFastScrollCore.ts'
+import { BACKWARD_DIRECTION_RANK_OFFSET, computeCardDirectionRank, computeDirectionalBufferWindow,
+  createFastScrollTracker, DEFAULT_FAST_SCROLL_CONFIG, estimateLandingNeedMoreIndex, estimateTargetIndexForRatio,
+  partitionDirectionalCards, sliceDirectionalRailCards } from '../spatialFastScrollCore.ts'
 import { createSpatialLruQueue, SPATIAL_PRIORITY } from '../spatialLruQueueCore.ts'
 import { createSpatialThumbPool } from '../spatialThumbTransport.ts'
 import { useRailFastScrollBridge } from '../useRailFastScrollBridge.ts'
@@ -21,29 +13,11 @@ import { computeSpatialRailLayout } from '../spatialRailLayoutCore.ts'
 import type { WorkItem } from '../../../types/media.ts'
 
 function makeWorkItem(index: number, source = 'twitter'): WorkItem {
-  return {
-    id: index + 1,
-    source,
-    work_id: `w_${index + 1}`,
-    creator_id: 1,
-    title: `Work ${index + 1}`,
-    content_text: '',
-    is_favorite: false,
-    published_at: 1700000000 + index,
-    media_count: 1,
-    has_video: false,
-    cover_rel_path: `covers/${index + 1}.jpg`,
-    cover_type: 'image',
-    cover_width: 1200,
-    cover_height: 900,
-    cover_duration_ms: 0,
-    tags: [],
-    author_handle: '@tester',
-    author_name: 'Tester',
-    like_count: 0,
-    retweet_count: 0,
-    view_count: 0,
-  }
+  return { id: index + 1, source, work_id: `w_${index + 1}`, creator_id: 1, title: `Work ${index + 1}`,
+    content_text: '', is_favorite: false, published_at: 1700000000 + index, media_count: 1, has_video: false,
+    cover_rel_path: `covers/${index + 1}.jpg`, cover_type: 'image', cover_width: 1200, cover_height: 900,
+    cover_duration_ms: 0, tags: [], author_handle: '@tester', author_name: 'Tester', like_count: 0, retweet_count: 0,
+    view_count: 0 }
 }
 
 function deferred<T>() {
@@ -164,63 +138,31 @@ test('high-speed scroll and timeline scrubbing enter fastScrolling and suppress 
 })
 
 test('directional buffer window is wider forward and directionRank strictly increases along swipe direction', () => {
-  const winRight = computeDirectionalBufferWindow({
-    scrollLeft: 2000,
-    viewportWidth: 1200,
-    direction: 1,
-  })
+  const winRight = computeDirectionalBufferWindow({ scrollLeft: 2000, viewportWidth: 1200, direction: 1 })
   assert.ok(winRight.rightPx > winRight.leftPx)
 
-  const winLeft = computeDirectionalBufferWindow({
-    scrollLeft: 2000,
-    viewportWidth: 1200,
-    direction: -1,
-  })
+  const winLeft = computeDirectionalBufferWindow({ scrollLeft: 2000, viewportWidth: 1200, direction: -1 })
   assert.ok(winLeft.leftPx > winLeft.rightPx)
   assert.equal(winLeft.leftPx, winRight.rightPx)
   assert.equal(winLeft.rightPx, winRight.leftPx)
 
-  const winNeutral = computeDirectionalBufferWindow({
-    scrollLeft: 2000,
-    viewportWidth: 1200,
-    direction: 0,
-  })
+  const winNeutral = computeDirectionalBufferWindow({ scrollLeft: 2000, viewportWidth: 1200, direction: 0 })
   assert.equal(winNeutral.leftPx, winNeutral.rightPx)
 
   // Fast scrolling further expands forward lookahead
-  const winFastRight = computeDirectionalBufferWindow({
-    scrollLeft: 2000,
-    viewportWidth: 1200,
-    direction: 1,
-    isFastScrolling: true,
-  })
+  const winFastRight = computeDirectionalBufferWindow({ scrollLeft: 2000, viewportWidth: 1200, direction: 1,
+    isFastScrolling: true })
   assert.ok(winFastRight.rightPx > winRight.rightPx)
 
   // Rank checks when moving right
-  const fwdNear = computeCardDirectionRank({
-    card: { x: 3250, width: 100 },
-    viewportLeft: 2000,
-    viewportWidth: 1200,
-    direction: 1,
-  })
-  const fwdFar = computeCardDirectionRank({
-    card: { x: 3600, width: 100 },
-    viewportLeft: 2000,
-    viewportWidth: 1200,
-    direction: 1,
-  })
-  const bwdNear = computeCardDirectionRank({
-    card: { x: 1850, width: 100 },
-    viewportLeft: 2000,
-    viewportWidth: 1200,
-    direction: 1,
-  })
-  const bwdFar = computeCardDirectionRank({
-    card: { x: 1600, width: 100 },
-    viewportLeft: 2000,
-    viewportWidth: 1200,
-    direction: 1,
-  })
+  const fwdNear = computeCardDirectionRank({ card: { x: 3250, width: 100 }, viewportLeft: 2000, viewportWidth: 1200,
+    direction: 1 })
+  const fwdFar = computeCardDirectionRank({ card: { x: 3600, width: 100 }, viewportLeft: 2000, viewportWidth: 1200,
+    direction: 1 })
+  const bwdNear = computeCardDirectionRank({ card: { x: 1850, width: 100 }, viewportLeft: 2000, viewportWidth: 1200,
+    direction: 1 })
+  const bwdFar = computeCardDirectionRank({ card: { x: 1600, width: 100 }, viewportLeft: 2000, viewportWidth: 1200,
+    direction: 1 })
 
   assert.ok(fwdNear < fwdFar)
   assert.ok(fwdFar < bwdNear)
@@ -228,35 +170,18 @@ test('directional buffer window is wider forward and directionRank strictly incr
   assert.ok(bwdNear < bwdFar)
 
   // Rank checks reversed when moving left
-  const leftFwdNear = computeCardDirectionRank({
-    card: { x: 1850, width: 100 },
-    viewportLeft: 2000,
-    viewportWidth: 1200,
-    direction: -1,
-  })
-  const leftBwdNear = computeCardDirectionRank({
-    card: { x: 3250, width: 100 },
-    viewportLeft: 2000,
-    viewportWidth: 1200,
-    direction: -1,
-  })
+  const leftFwdNear = computeCardDirectionRank({ card: { x: 1850, width: 100 }, viewportLeft: 2000, viewportWidth: 1200,
+    direction: -1 })
+  const leftBwdNear = computeCardDirectionRank({ card: { x: 3250, width: 100 }, viewportLeft: 2000, viewportWidth: 1200,
+    direction: -1 })
   assert.ok(leftFwdNear < leftBwdNear)
 })
 
 test('flushLanding dispatches viewport first, then directional buffer in strict rank order', async () => {
   const items = Array.from({ length: 180 }, (_, i) => makeWorkItem(i))
-  const layout = computeSpatialRailLayout(items, {}, {
-    viewportWidth: 1200,
-    viewportHeight: 600,
-    density: 'active',
-  })
+  const layout = computeSpatialRailLayout(items, {}, { viewportWidth: 1200, viewportHeight: 600, density: 'active' })
   const scrollLeft = Math.round(layout.totalWidth * 0.45)
-  const part = partitionDirectionalCards({
-    layout,
-    scrollLeft,
-    viewportWidth: 1200,
-    direction: 1,
-  })
+  const part = partitionDirectionalCards({ layout, scrollLeft, viewportWidth: 1200, direction: 1 })
 
   assert.ok(part.viewportKeys.length > 0)
   assert.ok(part.bufferCards.length > 0)
@@ -266,10 +191,7 @@ test('flushLanding dispatches viewport first, then directional buffer in strict 
 
   // Brute force slice match verification
   const brute = new Set(
-    layout.cards
-      .filter((c) => c.x + c.width >= part.window.minX && c.x <= part.window.maxX)
-      .map((c) => c.key),
-  )
+    layout.cards .filter((c) => c.x + c.width >= part.window.minX && c.x <= part.window.maxX) .map((c) => c.key))
   const sliced = new Set(sliceDirectionalRailCards(layout, part.window).map((c) => c.key))
   assert.deepEqual(sliced, brute)
 
@@ -343,11 +265,7 @@ test('consecutive rapid jumps A -> B -> C isolate generations and drop late A/B 
   const cC = queue.flushLanding(['c:1'], ['c:buf1'], -1)
   assert.equal(cC, 1)
   assert.equal(abortedB, true)
-  const pC = queue.enqueue({
-    key: 'c:1',
-    priority: SPATIAL_PRIORITY.VIEWPORT,
-    run: () => Promise.resolve('landed-C'),
-  })
+  const pC = queue.enqueue({ key: 'c:1', priority: SPATIAL_PRIORITY.VIEWPORT, run: () => Promise.resolve('landed-C') })
 
   // Late A & B resolve after C landed — must not enter cache
   dA.resolve('stale-A')
@@ -366,52 +284,28 @@ test('consecutive rapid jumps A -> B -> C isolate generations and drop late A/B 
 
 test('pagination helpers trigger urgent load for target index and handle fault inputs', () => {
   // Timeline scrub to 80% with only 240/1200 loaded
-  assert.equal(
-    estimateTargetIndexForRatio({ ratio: 0.8, totalCount: 1200, loadedCount: 240, prefetchAheadCards: 120 }),
-    1080,
-  )
+  assert.equal(estimateTargetIndexForRatio({ ratio: 0.8, totalCount: 1200, loadedCount: 240, prefetchAheadCards: 120 }),
+    1080)
   // Already loaded past target -> null
-  assert.equal(
-    estimateTargetIndexForRatio({ ratio: 0.1, totalCount: 1200, loadedCount: 240, prefetchAheadCards: 120 }),
-    null,
-  )
+  assert.equal(estimateTargetIndexForRatio({ ratio: 0.1, totalCount: 1200, loadedCount: 240, prefetchAheadCards: 120 }),
+    null)
   // Complete dataset -> null
-  assert.equal(
-    estimateTargetIndexForRatio({ ratio: 1, totalCount: 1200, loadedCount: 1200 }),
-    null,
-  )
+  assert.equal(estimateTargetIndexForRatio({ ratio: 1, totalCount: 1200, loadedCount: 1200 }), null)
   // Fault inputs
-  assert.equal(
-    estimateTargetIndexForRatio({ ratio: Number.NaN, totalCount: 1200, loadedCount: 240 }),
-    null,
-  )
-  assert.equal(
-    estimateTargetIndexForRatio({ ratio: 5, totalCount: 1200, loadedCount: 240, prefetchAheadCards: 100 }),
-    1200,
-  )
+  assert.equal(estimateTargetIndexForRatio({ ratio: Number.NaN, totalCount: 1200, loadedCount: 240 }), null)
+  assert.equal(estimateTargetIndexForRatio({ ratio: 5, totalCount: 1200, loadedCount: 240, prefetchAheadCards: 100 }),
+    1200)
 
   // Landing near end moving right triggers need-more
   assert.equal(
-    estimateLandingNeedMoreIndex({
-      scrollLeft: 4500,
-      viewportWidth: 1200,
-      maxScrollLeft: 5000,
-      loadedCount: 240,
-      totalCount: 1200,
-      direction: 1,
-    }),
+    estimateLandingNeedMoreIndex({ scrollLeft: 4500, viewportWidth: 1200, maxScrollLeft: 5000, loadedCount: 240,
+      totalCount: 1200, direction: 1 }),
     360,
   )
   // Moving left away from end does not trigger
   assert.equal(
-    estimateLandingNeedMoreIndex({
-      scrollLeft: 4500,
-      viewportWidth: 1200,
-      maxScrollLeft: 5000,
-      loadedCount: 240,
-      totalCount: 1200,
-      direction: -1,
-    }),
+    estimateLandingNeedMoreIndex({ scrollLeft: 4500, viewportWidth: 1200, maxScrollLeft: 5000, loadedCount: 240,
+      totalCount: 1200, direction: -1 }),
     null,
   )
   // Fault NaN / negative scroll safety
@@ -503,10 +397,7 @@ test('cold-start wheel notch and moderate browsing never trigger fastScrolling; 
 
   // 正常浏览速度（100px/50ms = 2000px/s < 2600）连续滚轮不误触发快滚
   for (let i = 1; i <= 5; i++) {
-    const r = tracker.recordScroll(100 + i * 100, 1000 + i * 50, {
-      viewportWidth: 1920,
-      source: 'wheel',
-    })
+    const r = tracker.recordScroll(100 + i * 100, 1000 + i * 50, { viewportWidth: 1920, source: 'wheel' })
     assert.equal(r.snapshot.fastScrolling, false)
   }
 
@@ -578,12 +469,9 @@ test('rail bridge preserves viewport fetches on fast scroll, cancels all on rule
       return g.promise
     },
   })
-  const bridge = useRailFastScrollBridge({
-    scrollLeft, viewportWidth, maxScrollLeft, layout, items,
-    resolveThumbUrl: (item) => `/api/thumb/${item.id}/0?h=420&source=${item.source}`,
-    lruQueue,
-    fastScrollConfig: { fastVelocityPxPerSec: 2000, slowExitVelocityPxPerSec: 900, fastExitHoldMs: 40 },
-  })
+  const bridge = useRailFastScrollBridge({ scrollLeft, viewportWidth, maxScrollLeft, layout, items,
+    resolveThumbUrl: (item) => `/api/thumb/${item.id}/0?h=420&source=${item.source}`, lruQueue,
+    fastScrollConfig: { fastVelocityPxPerSec: 2000, slowExitVelocityPxPerSec: 900, fastExitHoldMs: 40 } })
   bridge.syncViewportQueue()
   const firstVp = partitionDirectionalCards({ layout: layout.value, scrollLeft: 0, viewportWidth: 1200, direction: 0 })
   const initialStarted = [...startedUrls]

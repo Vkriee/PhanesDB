@@ -140,52 +140,20 @@ watch(shouldPlay, syncVideoPlayback)
 </script>
 
 <template>
-  <div
-    class="strip-page"
-    :class="{ 'is-dynamic': isDynamic, 'is-paused': isDynamic && loaded && userPaused }"
-    :style="{ width: `${width}px`, height: `${height}px` }"
-    @click="onDynamicClick"
-  >
+  <div class="strip-page" :class="{ 'is-dynamic': isDynamic, 'is-paused': isDynamic && loaded && userPaused }"
+    :style="{ width: `${width}px`, height: `${height}px` }" @click="onDynamicClick">
     <template v-if="granted && media && !failed">
-      <img
-        v-if="!loaded && !isVideo"
-        class="strip-layer strip-thumb"
-        :src="thumbSrc"
-        decoding="async"
-        draggable="false"
-        alt=""
-      />
+      <img v-if="!loaded && !isVideo" class="strip-layer strip-thumb" :src="thumbSrc" decoding="async" draggable="false"
+        alt="" />
 
-      <video
-        v-if="isVideo"
-        ref="videoEl"
-        class="strip-layer strip-media"
-        :src="fullSrc"
-        :poster="thumbSrc"
-        :preload="landed ? 'auto' : 'metadata'"
-        muted
-        loop
-        playsinline
-        disablepictureinpicture
-        disableremoteplayback
-        controlslist="nodownload nofullscreen noremoteplayback"
-        @contextmenu.prevent
-        @loadedmetadata="onVideoMeta"
-        @error="onFail"
-      ></video>
+      <video v-if="isVideo" ref="videoEl" class="strip-layer strip-media" :src="fullSrc" :poster="thumbSrc"
+        :preload="landed ? 'auto' : 'metadata'" muted loop playsinline disablepictureinpicture disableremoteplayback
+        controlslist="nodownload nofullscreen noremoteplayback" @contextmenu.prevent @loadedmetadata="onVideoMeta"
+        @error="onFail"></video>
 
       <template v-else>
-        <img
-          ref="gifImgEl"
-          class="strip-layer strip-media"
-          :class="{ 'is-loaded': loaded }"
-          :src="fullSrc"
-          decoding="async"
-          draggable="false"
-          alt=""
-          @load="onImgLoad"
-          @error="onFail"
-        />
+        <img ref="gifImgEl" class="strip-layer strip-media" :class="{ 'is-loaded': loaded }" :src="fullSrc"
+          decoding="async" draggable="false" alt="" @load="onImgLoad" @error="onFail" />
         <canvas v-show="frozen" ref="freezeCanvas" class="strip-layer strip-freeze"></canvas>
       </template>
     </template>
@@ -203,61 +171,20 @@ watch(shouldPlay, syncVideoPlayback)
 </template>
 
 <style scoped>
-.strip-page {
-  position: relative;
-  display: block;
-  flex-shrink: 0;
-  overflow: hidden;
-  background: var(--detail-viewport-bg);
-  user-select: none;
-}
+.strip-page { position: relative; display: block; flex-shrink: 0; overflow: hidden; background: var(--detail-viewport-bg);
+  user-select: none; }
 .strip-page.is-dynamic { cursor: pointer; }
-.strip-layer {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  display: block;
-  pointer-events: none;
-}
+.strip-layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; }
 .strip-thumb { filter: blur(0.5px); }
 .strip-media { opacity: 0; transition: opacity 0.12s ease-out; }
 .strip-media.is-loaded { opacity: 1; }
 video.strip-media { opacity: 1; }
-.strip-fail {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.strip-fail button {
-  padding: 4px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: var(--detail-float-bg);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-.strip-pause-badge {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 56px;
-  height: 56px;
-  margin: -28px 0 0 -28px;
-  border-radius: 50%;
-  background: var(--media-scrim);
-  color: var(--media-fg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
+.strip-fail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  color: var(--text-secondary); font-size: 13px; }
+.strip-fail button { padding: 4px 14px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--detail-float-bg);
+  color: var(--text-primary); cursor: pointer; }
+.strip-pause-badge { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+  background: var(--media-scrim); color: var(--media-fg); display: flex; align-items: center; justify-content: center;
+  pointer-events: none; }
 .strip-pause-badge :deep(svg) { width: 26px; height: 26px; }
 </style>

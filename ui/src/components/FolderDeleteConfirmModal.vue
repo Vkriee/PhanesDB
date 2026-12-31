@@ -26,20 +26,12 @@ const effectiveName = computed(
     deleteModalState.preview?.handle ||
     `#${deleteModalState.creatorId}`,
 )
-const modalTitle = computed(() =>
-  isRemoveTargetMode.value
-    ? `移出目标「${effectiveName.value}」`
-    : `将「${effectiveName.value}」移入回收站？`,
-)
-const showOnlineUnfavOption = computed(() =>
-  Boolean(
-    deleteModalState.preview?.is_likes_folder &&
-      deleteModalState.preview?.supports_online_unfavorite,
-  ),
-)
-const isPendingDuplicate = computed(() =>
-  deleteModalState.open && isFolderDeletePending(deleteModalState.source, deleteModalState.creatorId),
-)
+const modalTitle = computed(
+  () => isRemoveTargetMode.value ? `移出目标「${effectiveName.value}」` : `将「${effectiveName.value}」移入回收站？`)
+const showOnlineUnfavOption = computed(
+  () => Boolean(deleteModalState.preview?.is_likes_folder && deleteModalState.preview?.supports_online_unfavorite))
+const isPendingDuplicate = computed(
+  () => deleteModalState.open && isFolderDeletePending(deleteModalState.source, deleteModalState.creatorId))
 const canConfirmDelete = computed(() =>
   Boolean(
     !deleteModalState.loading &&
@@ -50,12 +42,8 @@ const canConfirmDelete = computed(() =>
       !deleteModalState.preview.is_local_source,
   ),
 )
-const badgeLabel = computed(() =>
-  getPluginBadgeLabel(deleteModalState.preview?.source || deleteModalState.source),
-)
-const badgeTone = computed(() =>
-  getPluginBadgeTone(deleteModalState.preview?.source || deleteModalState.source),
-)
+const badgeLabel = computed(() => getPluginBadgeLabel(deleteModalState.preview?.source || deleteModalState.source))
+const badgeTone = computed(() => getPluginBadgeTone(deleteModalState.preview?.source || deleteModalState.source))
 
 useEscapeHandler({
   priority: ESCAPE_PRIORITY.CONFIRM,
@@ -73,17 +61,9 @@ function onConfirmDelete(): void {
 <template>
   <Teleport to="body">
     <Transition name="pane-fade">
-      <div
-        v-if="deleteModalState.open"
-        class="modal-backdrop fd-backdrop"
-        @click.self="!deleteModalState.submitting && closeDeleteModal()"
-      >
-        <div
-          class="modal-card fd-card"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="modalTitle"
-        >
+      <div v-if="deleteModalState.open" class="modal-backdrop fd-backdrop"
+        @click.self="!deleteModalState.submitting && closeDeleteModal()">
+        <div class="modal-card fd-card" role="dialog" aria-modal="true" :aria-label="modalTitle">
           <div class="modal-title fd-title">
             <span class="fd-title-ico" v-html="ICONS.trash"></span>
             <span class="fd-title-text">{{ modalTitle }}</span>
@@ -137,11 +117,8 @@ function onConfirmDelete(): void {
               </div>
 
               <label v-if="showOnlineUnfavOption" class="fd-checkbox-row">
-                <input
-                  v-model="deleteModalState.onlineUnfavorite"
-                  type="checkbox"
-                  :disabled="deleteModalState.submitting || deleteModalState.preview.crawler_running"
-                />
+                <input v-model="deleteModalState.onlineUnfavorite" type="checkbox"
+                  :disabled="deleteModalState.submitting || deleteModalState.preview.crawler_running" />
                 <span>彻底清除时同步取消在线收藏</span>
               </label>
 
@@ -156,31 +133,16 @@ function onConfirmDelete(): void {
           </div>
 
           <div class="modal-footer fd-footer">
-            <button
-              type="button"
-              class="tb-pill"
-              :disabled="deleteModalState.submitting"
-              @click="closeDeleteModal"
-            >
+            <button type="button" class="tb-pill" :disabled="deleteModalState.submitting" @click="closeDeleteModal">
               取消
             </button>
 
-            <button
-              v-if="isRemoveTargetMode"
-              type="button"
-              class="tb-pill"
-              :disabled="deleteModalState.submitting"
-              @click="triggerOnlyRemoveTarget"
-            >
+            <button v-if="isRemoveTargetMode" type="button" class="tb-pill" :disabled="deleteModalState.submitting"
+              @click="triggerOnlyRemoveTarget">
               仅移除目标
             </button>
 
-            <button
-              type="button"
-              class="tb-danger"
-              :disabled="!canConfirmDelete"
-              @click="onConfirmDelete"
-            >
+            <button type="button" class="tb-danger" :disabled="!canConfirmDelete" @click="onConfirmDelete">
               {{
                 deleteModalState.submitting
                   ? '处理中...'
@@ -197,205 +159,67 @@ function onConfirmDelete(): void {
 </template>
 
 <style scoped>
-.fd-backdrop {
-  z-index: 270;
-}
+.fd-backdrop { z-index: 270; }
 
-.fd-card {
-  width: 480px;
-  max-width: 92vw;
-  background: var(--bg-modal);
-  border: 1px solid var(--border-strong);
-}
+.fd-card { width: 480px; max-width: 92vw; background: var(--bg-modal); border: 1px solid var(--border-strong); }
 
-.fd-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.fd-title { display: flex; align-items: center; gap: 8px; }
 
-.fd-title-ico {
-  width: 18px;
-  height: 18px;
-  color: var(--status-danger);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
+.fd-title-ico { width: 18px; height: 18px; color: var(--status-danger); display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; }
 
-.fd-title-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.fd-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.fd-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.55;
-}
+.fd-body { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-secondary); line-height: 1.55; }
 
-.fd-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 22px 0;
-  color: var(--text-muted);
-}
+.fd-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 22px 0; color: var(--text-muted); }
 
 @keyframes fdSpin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
 
-.fd-spinner {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  animation: fdSpin 0.8s linear infinite;
-}
+.fd-spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent);
+  animation: fdSpin 0.8s linear infinite; }
 
 .fd-lead,
-.fd-hint {
-  margin: 0;
-}
+.fd-hint { margin: 0; }
 
-.fd-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-}
+.fd-hint { font-size: 12px; color: var(--text-muted); }
 
-.fd-summary-box {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-}
+.fd-summary-box { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border-radius: 9px;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface); }
 
-.fd-summary-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
+.fd-summary-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
-.fd-source-pill {
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent-border);
-  flex-shrink: 0;
-}
-.fd-source-pill.tone-info {
-  background: var(--status-info-bg);
-  color: var(--status-info);
-  border-color: var(--status-info-border);
-}
-.fd-source-pill.tone-warning {
-  background: var(--status-warning-bg);
-  color: var(--status-warning);
-  border-color: var(--status-warning-border);
-}
-.fd-source-pill.tone-danger {
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-  border-color: var(--status-danger-border);
-}
-.fd-source-pill.tone-purple {
-  background: var(--status-purple-bg);
-  color: var(--status-purple);
-  border-color: var(--status-purple-border);
-}
+.fd-source-pill { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--accent-soft);
+  color: var(--accent); border: 1px solid var(--accent-border); flex-shrink: 0; }
+.fd-source-pill.tone-info { background: var(--status-info-bg); color: var(--status-info); border-color: var(--status-info-border); }
+.fd-source-pill.tone-warning { background: var(--status-warning-bg); color: var(--status-warning);
+  border-color: var(--status-warning-border); }
+.fd-source-pill.tone-danger { background: var(--status-danger-bg); color: var(--status-danger); border-color: var(--status-danger-border); }
+.fd-source-pill.tone-purple { background: var(--status-purple-bg); color: var(--status-purple); border-color: var(--status-purple-border); }
 
-.fd-folder-name {
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.fd-folder-name { font-weight: 600; color: var(--text-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
 
-.fd-stats-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
+.fd-stats-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
 
-.fd-dot {
-  color: var(--text-muted);
-}
+.fd-dot { color: var(--text-muted); }
 
-.fd-path {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.fd-path { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.fd-notice {
-  padding: 8px 11px;
-  border-radius: 8px;
-  font-size: 12.2px;
-  line-height: 1.5;
-  border: 1px solid var(--border-subtle);
-}
+.fd-notice { padding: 8px 11px; border-radius: 8px; font-size: 12.2px; line-height: 1.5; border: 1px solid var(--border-subtle); }
 
-.fd-notice.info {
-  background: var(--status-info-bg);
-  border-color: var(--status-info-border);
-  color: var(--status-info);
-}
+.fd-notice.info { background: var(--status-info-bg); border-color: var(--status-info-border); color: var(--status-info); }
 
-.fd-notice.warning {
-  background: var(--status-warning-bg);
-  border-color: var(--status-warning-border);
-  color: var(--status-warning);
-}
+.fd-notice.warning { background: var(--status-warning-bg); border-color: var(--status-warning-border); color: var(--status-warning); }
 
-.fd-notice.danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
+.fd-notice.danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
 
-.fd-checkbox-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 2px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  cursor: pointer;
-  user-select: none;
-}
+.fd-checkbox-row { display: inline-flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 12.5px; color: var(--text-primary);
+  cursor: pointer; user-select: none; }
 
-.fd-checkbox-row input[type='checkbox'] {
-  width: 15px;
-  height: 15px;
-  accent-color: var(--status-danger);
-  cursor: pointer;
-}
+.fd-checkbox-row input[type='checkbox'] { width: 15px; height: 15px; accent-color: var(--status-danger); cursor: pointer; }
 
-.fd-footer {
-  flex-wrap: wrap;
-}
+.fd-footer { flex-wrap: wrap; }
 </style>

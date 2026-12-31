@@ -1,50 +1,18 @@
 // @role: 沉浸空间统一 LRU 缓冲与视口优先图片预加载 Composable
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { WorkItem } from '../../types/media.ts'
-import {
-  buildSpatialLruKey,
-  createSpatialLruQueue,
-  DEFAULT_LRU_MAX_CONCURRENCY,
-  DEFAULT_LRU_MAX_ENTRIES,
-  DEFAULT_LRU_TASK_TIMEOUT_MS,
-  SPATIAL_PRIORITY,
-  type SpatialLoadPriority,
-  type SpatialLruCacheEntry,
-  type SpatialLruEnqueueItem,
-  type SpatialLruQueueController,
-  type SpatialLruQueueOptions,
-  type SpatialLruQueueStats,
-  type SpatialLruResult,
-  type SpatialLruTaskValue,
-  type SpatialScrollDirection,
-} from './spatialLruQueueCore.ts'
-import {
-  fetchSpatialThumbWithSignal,
-  getSharedSpatialThumbPool,
-  isSpatialThumbPool,
-  type SpatialThumbPool,
-  type SpatialThumbScopeHandle,
-} from './spatialThumbTransport.ts'
+import { buildSpatialLruKey, createSpatialLruQueue, DEFAULT_LRU_MAX_CONCURRENCY, DEFAULT_LRU_MAX_ENTRIES,
+  DEFAULT_LRU_TASK_TIMEOUT_MS, SPATIAL_PRIORITY, type SpatialLoadPriority, type SpatialLruCacheEntry,
+  type SpatialLruEnqueueItem, type SpatialLruQueueController, type SpatialLruQueueOptions, type SpatialLruQueueStats,
+  type SpatialLruResult, type SpatialLruTaskValue, type SpatialScrollDirection } from './spatialLruQueueCore.ts'
+import { fetchSpatialThumbWithSignal, getSharedSpatialThumbPool, isSpatialThumbPool, type SpatialThumbPool,
+  type SpatialThumbScopeHandle } from './spatialThumbTransport.ts'
 
-export {
-  buildSpatialLruKey,
-  DEFAULT_LRU_MAX_CONCURRENCY,
-  DEFAULT_LRU_MAX_ENTRIES,
-  DEFAULT_LRU_TASK_TIMEOUT_MS,
-  fetchSpatialThumbWithSignal,
-  getSharedSpatialThumbPool,
-  SPATIAL_PRIORITY,
-  type SpatialLoadPriority,
-  type SpatialLruCacheEntry,
-  type SpatialLruEnqueueItem,
-  type SpatialLruQueueController,
-  type SpatialLruQueueOptions,
-  type SpatialLruQueueStats,
-  type SpatialLruResult,
-  type SpatialLruTaskValue,
-  type SpatialScrollDirection,
-  type SpatialThumbPool,
-}
+export { buildSpatialLruKey, DEFAULT_LRU_MAX_CONCURRENCY, DEFAULT_LRU_MAX_ENTRIES, DEFAULT_LRU_TASK_TIMEOUT_MS,
+  fetchSpatialThumbWithSignal, getSharedSpatialThumbPool, SPATIAL_PRIORITY, type SpatialLoadPriority,
+  type SpatialLruCacheEntry, type SpatialLruEnqueueItem, type SpatialLruQueueController, type SpatialLruQueueOptions,
+  type SpatialLruQueueStats, type SpatialLruResult, type SpatialLruTaskValue, type SpatialScrollDirection,
+  type SpatialThumbPool }
 
 export interface UseSpatialLruQueueOptions extends SpatialLruQueueOptions {
   paused?: Ref<boolean | undefined>
@@ -55,11 +23,8 @@ export interface UseSpatialLruQueueOptions extends SpatialLruQueueOptions {
   /** 自定义作用域标识 */
   scopeId?: string
   /** 自定义取图传输器（默认 fetch + blob: URL，Node 测试环境自动回退） */
-  fetchThumb?: (
-    url: string,
-    signal: AbortSignal,
-    priority?: SpatialLoadPriority,
-  ) => Promise<SpatialLruTaskValue<string> | string>
+  fetchThumb?: (url: string, signal: AbortSignal,
+    priority?: SpatialLoadPriority) => Promise<SpatialLruTaskValue<string> | string>
 }
 
 export interface SpatialLruQueueBinding extends SpatialLruQueueController<string> {
@@ -70,25 +35,13 @@ export interface SpatialLruQueueBinding extends SpatialLruQueueController<string
   activateScope: () => number
   deactivateScope: () => number
   cancelCurrentScope: (keepKeys?: ReadonlySet<string>) => number
-  fetchThumb: (
-    url: string,
-    signal: AbortSignal,
-    priority?: SpatialLoadPriority,
-  ) => Promise<SpatialLruTaskValue<string> | string>
+  fetchThumb: (url: string, signal: AbortSignal,
+    priority?: SpatialLoadPriority) => Promise<SpatialLruTaskValue<string> | string>
   /** 适配 SpatialMosaicWall / useSpatialMosaicShuffle 的统一取图钩子 */
-  preloadImage: (
-    url: string,
-    work: WorkItem,
-    slotId: string,
-    priority?: SpatialLoadPriority,
-  ) => Promise<boolean>
+  preloadImage: (url: string, work: WorkItem, slotId: string, priority?: SpatialLoadPriority) => Promise<boolean>
   /** 将指定作品缩略图按优先级加入预加载队列 */
-  enqueueWorkThumb: (
-    work: WorkItem,
-    url: string,
-    priority?: SpatialLoadPriority,
-    directionRank?: number,
-  ) => Promise<SpatialLruResult<string>>
+  enqueueWorkThumb: (work: WorkItem, url: string, priority?: SpatialLoadPriority,
+    directionRank?: number) => Promise<SpatialLruResult<string>>
 }
 
 /** 兼容旧调用方的图片预加载器（内部委派给支持 AbortSignal 的传输层） */
@@ -97,9 +50,7 @@ export async function loadSpatialImageWithSignal(url: string, signal: AbortSigna
   return res.value
 }
 
-export function useSpatialLruQueue(
-  options: UseSpatialLruQueueOptions = {},
-): SpatialLruQueueBinding {
+export function useSpatialLruQueue(options: UseSpatialLruQueueOptions = {}): SpatialLruQueueBinding {
   const cacheVersion = ref(0)
   const useExternal = Boolean(options.externalQueue)
   const useShared = !useExternal && Boolean(options.useSharedPool)
@@ -160,50 +111,24 @@ export function useSpatialLruQueue(
     ((url: string, signal: AbortSignal, priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT) =>
       fetchSpatialThumbWithSignal(url, signal, priority))
 
-  function enqueueWorkThumb(
-    work: WorkItem,
-    url: string,
-    priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT,
-    directionRank = 0,
-  ): Promise<SpatialLruResult<string>> {
+  function enqueueWorkThumb(work: WorkItem, url: string, priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT,
+    directionRank = 0): Promise<SpatialLruResult<string>> {
     const key = buildSpatialLruKey(work, url)
     const cached = queue.peek(key)
     if (cached !== undefined) {
       queue.touch(key)
-      return Promise.resolve({
-        key,
-        status: 'hit',
-        value: cached,
-        hit: true,
-        stale: false,
-        generation: queue.getGeneration(),
-      })
+      return Promise.resolve({ key, status: 'hit', value: cached, hit: true, stale: false,
+        generation: queue.getGeneration() })
     }
     if (options.paused?.value) {
-      return Promise.resolve({
-        key,
-        status: 'cancelled',
-        value: undefined,
-        hit: false,
-        stale: false,
-        generation: queue.getGeneration(),
-      })
+      return Promise.resolve({ key, status: 'cancelled', value: undefined, hit: false, stale: false,
+        generation: queue.getGeneration() })
     }
-    return queue.enqueue({
-      key,
-      scopeId,
-      priority,
-      directionRank,
-      run: (signal) => fetchThumb(url, signal, priority),
-    })
+    return queue.enqueue({ key, scopeId, priority, directionRank, run: (signal) => fetchThumb(url, signal, priority) })
   }
 
-  async function preloadImage(
-    url: string,
-    work: WorkItem,
-    _slotId: string,
-    priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT,
-  ): Promise<boolean> {
+  async function preloadImage(url: string, work: WorkItem, _slotId: string,
+    priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT): Promise<boolean> {
     if (!url) return false
     const res = await enqueueWorkThumb(work, url, priority)
     return res.status === 'hit' || res.status === 'loaded'
@@ -259,16 +184,6 @@ export function useSpatialLruQueue(
     }
   })
 
-  return {
-    ...queue,
-    scopeId,
-    cacheVersion,
-    isScopeActive,
-    activateScope,
-    deactivateScope,
-    cancelCurrentScope,
-    fetchThumb,
-    preloadImage,
-    enqueueWorkThumb,
-  }
+  return { ...queue, scopeId, cacheVersion, isScopeActive, activateScope, deactivateScope, cancelCurrentScope,
+    fetchThumb, preloadImage, enqueueWorkThumb }
 }

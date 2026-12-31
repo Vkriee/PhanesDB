@@ -6,16 +6,10 @@ import { computeInterlockedRailLayout } from './spatialRailInterlocked.ts'
 export type { SpatialRailLayoutMode, SpatialRailPreferences }
 export type SpatialRailDensity = 'ambient' | 'active'
 
-export const SPATIAL_RAIL_LIMITS = {
-  rows: { min: 1, max: 6 },
-  row_gap: { min: 0, max: 64 },
-  col_gap: { min: 0, max: 64 },
-  padding_top: { min: 0, max: 160 },
-  padding_bottom: { min: 0, max: 160 },
-  padding_left: { min: 0, max: 240 },
-  padding_right: { min: 0, max: 240 },
-  mosaic_edge_padding: { min: 0, max: 160 },
-} as const
+export const SPATIAL_RAIL_LIMITS = { rows: { min: 1, max: 6 }, row_gap: { min: 0, max: 64 },
+  col_gap: { min: 0, max: 64 }, padding_top: { min: 0, max: 160 }, padding_bottom: { min: 0, max: 160 },
+  padding_left: { min: 0, max: 240 }, padding_right: { min: 0, max: 240 },
+  mosaic_edge_padding: { min: 0, max: 160 } } as const
 
 /**
  * 沉浸空间横向图片网格默认设置：
@@ -27,17 +21,8 @@ export const SPATIAL_RAIL_LIMITS = {
  * - padding_left / padding_right: 97（旧 ambient.paddingX = 88px × 1.1 = 96.8 ≈ 97px）
  * - layout_mode: 'interlocked'（嵌合）
  */
-export const DEFAULT_SPATIAL_RAIL_PREFS: SpatialRailPreferences = {
-  rows: 3,
-  row_gap: 10,
-  col_gap: 10,
-  padding_top: 16,
-  padding_bottom: 11,
-  padding_left: 97,
-  padding_right: 97,
-  mosaic_edge_padding: 36,
-  layout_mode: 'interlocked',
-}
+export const DEFAULT_SPATIAL_RAIL_PREFS: SpatialRailPreferences = { rows: 3, row_gap: 10, col_gap: 10, padding_top: 16,
+  padding_bottom: 11, padding_left: 97, padding_right: 97, mosaic_edge_padding: 36, layout_mode: 'interlocked' }
 
 export interface SpatialRailLayoutConfig {
   viewportWidth: number
@@ -99,37 +84,14 @@ const AMBIENT_HEIGHT_RATIO = 155 / 190
 export const MIN_RAIL_VIEWPORT_WIDTH = 240
 
 const DENSITY_PRESETS: Record<SpatialRailDensity, DensityPreset> = {
-  ambient: {
-    gapX: 28,
-    gapY: 13,
-    paddingX: 97,
-    paddingTop: 16,
-    paddingBottom: 11,
-    heightJitter: 0.24,
-    baseRowHeight: 155,
-    stagger: [0, 34, 16, 46],
-  },
-  active: {
-    gapX: 16,
-    gapY: 8,
-    paddingX: 70,
-    paddingTop: 11,
-    paddingBottom: 11,
-    heightJitter: 0.18,
-    baseRowHeight: 190,
-    stagger: [0, 14, 6, 20],
-  },
+  ambient: { gapX: 28, gapY: 13, paddingX: 97, paddingTop: 16, paddingBottom: 11, heightJitter: 0.24,
+    baseRowHeight: 155, stagger: [0, 34, 16, 46] },
+  active: { gapX: 16, gapY: 8, paddingX: 70, paddingTop: 11, paddingBottom: 11, heightJitter: 0.18, baseRowHeight: 190,
+    stagger: [0, 14, 6, 20] },
 }
 
-const EMPTY_LAYOUT: SpatialRailLayoutResult = {
-  cards: [],
-  lanes: [],
-  itemXByIndex: new Float64Array(0),
-  itemWidthByIndex: new Float64Array(0),
-  totalWidth: 0,
-  contentHeight: 0,
-  laneCount: 0,
-}
+const EMPTY_LAYOUT: SpatialRailLayoutResult = { cards: [], lanes: [], itemXByIndex: new Float64Array(0),
+  itemWidthByIndex: new Float64Array(0), totalWidth: 0, contentHeight: 0, laneCount: 0 }
 
 function finiteOr(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
@@ -149,9 +111,7 @@ function clampIntOr(value: unknown, fallback: number, min: number, max: number):
 }
 
 /** 规范化用户图片排列偏好，对越界、NaN、布尔、非法枚举执行安全回落 */
-export function normalizeSpatialRailPrefs(
-  raw?: Partial<SpatialRailPreferences> | null,
-): SpatialRailPreferences {
+export function normalizeSpatialRailPrefs(raw?: Partial<SpatialRailPreferences> | null): SpatialRailPreferences {
   const src = raw && typeof raw === 'object' ? raw : {}
   const mode: SpatialRailLayoutMode =
     src.layout_mode === 'separated' || src.layout_mode === 'interlocked'
@@ -166,17 +126,12 @@ export function normalizeSpatialRailPrefs(
     padding_left: clampIntOr(src.padding_left, DEFAULT_SPATIAL_RAIL_PREFS.padding_left, SPATIAL_RAIL_LIMITS.padding_left.min, SPATIAL_RAIL_LIMITS.padding_left.max),
     padding_right: clampIntOr(src.padding_right, DEFAULT_SPATIAL_RAIL_PREFS.padding_right, SPATIAL_RAIL_LIMITS.padding_right.min, SPATIAL_RAIL_LIMITS.padding_right.max),
     mosaic_edge_padding: clampIntOr(src.mosaic_edge_padding, DEFAULT_SPATIAL_RAIL_PREFS.mosaic_edge_padding, SPATIAL_RAIL_LIMITS.mosaic_edge_padding.min, SPATIAL_RAIL_LIMITS.mosaic_edge_padding.max),
-    layout_mode: mode,
-  }
+    layout_mode: mode }
 }
 
 /** 计算视口级左右边缘留白（窄窗口下按比例收缩，避免挤压滚动视口至不可用） */
-export function resolveRailEdgeInsets(
-  hostWidth: number,
-  paddingLeft: number,
-  paddingRight: number,
-  minViewportWidth = MIN_RAIL_VIEWPORT_WIDTH,
-): { left: number; right: number } {
+export function resolveRailEdgeInsets(hostWidth: number, paddingLeft: number, paddingRight: number,
+  minViewportWidth = MIN_RAIL_VIEWPORT_WIDTH): { left: number; right: number } {
   const safeLeft = Math.max(0, Number.isFinite(paddingLeft) ? paddingLeft : 0)
   const safeRight = Math.max(0, Number.isFinite(paddingRight) ? paddingRight : 0)
   const total = safeLeft + safeRight
@@ -244,12 +199,8 @@ function resolveBaseTargetHeight(config: SpatialRailLayoutConfig, preset: Densit
   return clamp(custom, 64, 360)
 }
 
-function resolveLaneGeometry(
-  viewportHeight: number,
-  baseTargetH: number,
-  heightJitter: number,
-  gapY: number,
-): { laneCount: number; effectiveBaseH: number; laneMaxHeight: number } {
+function resolveLaneGeometry(viewportHeight: number, baseTargetH: number, heightJitter: number,
+  gapY: number): { laneCount: number; effectiveBaseH: number; laneMaxHeight: number } {
   const safeViewportH = Math.max(120, finiteOr(viewportHeight, 600))
   const desiredLaneMaxH = Math.max(MIN_CARD_HEIGHT, Math.ceil(baseTargetH * (1 + heightJitter)))
 
@@ -266,52 +217,29 @@ function resolveLaneGeometry(
   const maxAllowedLaneH = Math.max(MIN_CARD_HEIGHT, Math.floor(safeViewportH - 8))
   if (laneCount === 1 && desiredLaneMaxH > maxAllowedLaneH) {
     const scale = maxAllowedLaneH / desiredLaneMaxH
-    return {
-      laneCount: 1,
-      effectiveBaseH: Math.max(MIN_CARD_HEIGHT, baseTargetH * scale),
-      laneMaxHeight: maxAllowedLaneH,
-    }
+    return { laneCount: 1, effectiveBaseH: Math.max(MIN_CARD_HEIGHT, baseTargetH * scale),
+      laneMaxHeight: maxAllowedLaneH }
   }
 
-  return {
-    laneCount,
-    effectiveBaseH: baseTargetH,
-    laneMaxHeight: desiredLaneMaxH,
-  }
+  return { laneCount, effectiveBaseH: baseTargetH, laneMaxHeight: desiredLaneMaxH }
 }
 
-function resolveRequestedLanes(
-  availableHeight: number,
-  gapY: number,
-  rawRows: number | undefined,
-): number | null {
+function resolveRequestedLanes(availableHeight: number, gapY: number, rawRows: number | undefined): number | null {
   if (typeof rawRows !== 'number' || !Number.isFinite(rawRows) || rawRows <= 0) {
     return null
   }
-  const requested = clamp(
-    Math.round(rawRows),
-    SPATIAL_RAIL_LIMITS.rows.min,
-    SPATIAL_RAIL_LIMITS.rows.max,
-  )
+  const requested = clamp(Math.round(rawRows), SPATIAL_RAIL_LIMITS.rows.min, SPATIAL_RAIL_LIMITS.rows.max)
   const maxFit = Math.max(1, Math.floor((availableHeight + gapY) / (MIN_CARD_HEIGHT + gapY)))
   return Math.min(requested, maxFit)
 }
 
 /** 计算横向多行不等高不等宽网格布局（支持嵌合/分离双模式、严格零重叠、确定性哈希抖动） */
-export function computeSpatialRailLayout(
-  items: ReadonlyArray<WorkItem>,
-  ratios: Readonly<Record<string, number>>,
-  config: SpatialRailLayoutConfig,
-): SpatialRailLayoutResult {
+export function computeSpatialRailLayout(items: ReadonlyArray<WorkItem>, ratios: Readonly<Record<string, number>>,
+  config: SpatialRailLayoutConfig): SpatialRailLayoutResult {
   const count = items.length
   if (count === 0) {
-    return {
-      ...EMPTY_LAYOUT,
-      cards: [],
-      lanes: [],
-      itemXByIndex: new Float64Array(0),
-      itemWidthByIndex: new Float64Array(0),
-    }
+    return { ...EMPTY_LAYOUT, cards: [], lanes: [], itemXByIndex: new Float64Array(0),
+      itemWidthByIndex: new Float64Array(0) }
   }
 
   const preset = DENSITY_PRESETS[config.density] ?? DENSITY_PRESETS.active
@@ -338,14 +266,8 @@ export function computeSpatialRailLayout(
 
   if (requestedLanes !== null) {
     laneCount = requestedLanes
-    laneMaxHeight = Math.max(
-      MIN_CARD_HEIGHT,
-      Math.floor((availableHeight - (laneCount - 1) * gapY) / laneCount),
-    )
-    effectiveBaseH = Math.max(
-      MIN_CARD_HEIGHT,
-      Math.round(laneMaxHeight / (1 + heightJitter * 0.55)),
-    )
+    laneMaxHeight = Math.max(MIN_CARD_HEIGHT, Math.floor((availableHeight - (laneCount - 1) * gapY) / laneCount))
+    effectiveBaseH = Math.max(MIN_CARD_HEIGHT, Math.round(laneMaxHeight / (1 + heightJitter * 0.55)))
   } else {
     const autoGeo = resolveLaneGeometry(availableHeight, rawBaseH, heightJitter, gapY)
     laneCount = autoGeo.laneCount
@@ -356,26 +278,9 @@ export function computeSpatialRailLayout(
   if (layoutMode === 'interlocked') {
     const usableH = Math.max(MIN_CARD_HEIGHT, availableHeight - (laneCount - 1) * gapY)
     const idealH = explicitRows ? Math.max(MIN_CARD_HEIGHT, usableH / laneCount) : effectiveBaseH
-    return computeInterlockedRailLayout({
-      items,
-      ratios,
-      laneCount,
-      explicitRows,
-      availableHeight,
-      idealH,
-      heightJitter,
-      gapX,
-      gapY,
-      paddingTop,
-      paddingBottom,
-      paddingLeft,
-      paddingRight,
-      minCardHeight: MIN_CARD_HEIGHT,
-      minCardWidth: MIN_CARD_WIDTH,
-      clampAspectRatio,
-      spatialItemKey,
-      hashUnit: (key) => hashToUnit(fnv1a32(key)),
-    })
+    return computeInterlockedRailLayout({ items, ratios, laneCount, explicitRows, availableHeight, idealH, heightJitter,
+      gapX, gapY, paddingTop, paddingBottom, paddingLeft, paddingRight, minCardHeight: MIN_CARD_HEIGHT,
+      minCardWidth: MIN_CARD_WIDTH, clampAspectRatio, spatialItemKey, hashUnit: (key) => hashToUnit(fnv1a32(key)) })
   }
 
   const lanes: SpatialRailCard[][] = Array.from({ length: laneCount }, () => [])
@@ -399,10 +304,7 @@ export function computeSpatialRailLayout(
     const hashH = fnv1a32(key)
     const hashY = fnv1a32(`${key}#y`)
     const heightScale = 1 - heightJitter + hashToUnit(hashH) * (2 * heightJitter)
-    const cardHeight = Math.min(
-      laneMaxHeight,
-      Math.max(MIN_CARD_HEIGHT, Math.round(effectiveBaseH * heightScale)),
-    )
+    const cardHeight = Math.min(laneMaxHeight, Math.max(MIN_CARD_HEIGHT, Math.round(effectiveBaseH * heightScale)))
     const cardWidth = Math.max(MIN_CARD_WIDTH, Math.round(cardHeight * ar))
 
     // 贪心选取当前最靠左的行道
@@ -420,16 +322,7 @@ export function computeSpatialRailLayout(
     const offsetY = Math.round(hashToUnit(hashY) * slackY)
     const y = laneTops[bestLane] + offsetY
 
-    const card: SpatialRailCard = {
-      item,
-      key,
-      index: i,
-      lane: bestLane,
-      x,
-      y,
-      width: cardWidth,
-      height: cardHeight,
-    }
+    const card: SpatialRailCard = { item, key, index: i, lane: bestLane, x, y, width: cardWidth, height: cardHeight }
 
     cards[i] = card
     lanes[bestLane].push(card)
@@ -448,24 +341,12 @@ export function computeSpatialRailLayout(
   const contentHeight =
     paddingTop + laneCount * laneMaxHeight + Math.max(0, laneCount - 1) * gapY + paddingBottom
 
-  return {
-    cards,
-    lanes,
-    itemXByIndex,
-    itemWidthByIndex,
-    totalWidth,
-    contentHeight,
-    laneCount,
-  }
+  return { cards, lanes, itemXByIndex, itemWidthByIndex, totalWidth, contentHeight, laneCount }
 }
 
 /** 按行二分查找视口与超扫区间内的可见卡片（O(L log(N/L) + V)） */
-export function sliceVisibleRailCards(
-  layout: SpatialRailLayoutResult,
-  scrollLeft: number,
-  viewportWidth: number,
-  overscanPx = DEFAULT_OVERSCAN_PX,
-): SpatialRailCard[] {
+export function sliceVisibleRailCards(layout: SpatialRailLayoutResult, scrollLeft: number, viewportWidth: number,
+  overscanPx = DEFAULT_OVERSCAN_PX): SpatialRailCard[] {
   if (layout.lanes.length === 0) return []
 
   const safeScrollLeft = finiteOr(scrollLeft, 0)
@@ -525,12 +406,8 @@ export function computePageScrollTarget(params: {
 }
 
 /** 计算将指定索引卡片滚动到视口起点或中央时的 scrollLeft */
-export function computeIndexScrollLeft(
-  layout: SpatialRailLayoutResult,
-  index: number,
-  viewportWidth: number,
-  align: 'start' | 'center' = 'start',
-): number {
+export function computeIndexScrollLeft(layout: SpatialRailLayoutResult, index: number, viewportWidth: number,
+  align: 'start' | 'center' = 'start'): number {
   const n = layout.itemXByIndex.length
   if (n === 0) return 0
 
@@ -544,10 +421,7 @@ export function computeIndexScrollLeft(
 }
 
 /** 按行道二分估算当前 scrollLeft 对应的首个卡片索引（O(L log(N/L))） */
-export function estimateCurrentFirstIndex(
-  layout: SpatialRailLayoutResult,
-  scrollLeft: number,
-): number {
+export function estimateCurrentFirstIndex(layout: SpatialRailLayoutResult, scrollLeft: number): number {
   const n = layout.itemXByIndex.length
   if (n === 0) return 0
 
@@ -573,11 +447,7 @@ export function estimateCurrentFirstIndex(
 
     if (lo < len) {
       const candidate = lane[lo]
-      if (
-        !bestCard ||
-        candidate.x < bestCard.x ||
-        (candidate.x === bestCard.x && candidate.index < bestCard.index)
-      ) {
+      if (!bestCard || candidate.x < bestCard.x || (candidate.x === bestCard.x && candidate.index < bestCard.index)) {
         bestCard = candidate
       }
     }

@@ -14,10 +14,7 @@ const props = withDefaults(
     compact?: boolean
     showLinkButton?: boolean
   }>(),
-  {
-    compact: false,
-    showLinkButton: true,
-  },
+  { compact: false, showLinkButton: true },
 )
 
 const emit = defineEmits<{
@@ -45,26 +42,17 @@ const matchedOverride = computed(() =>
     : null,
 )
 
-const effectiveRole = computed(() =>
-  matchedOverride.value ? matchedOverride.value.role : String(props.folderRole || '').trim(),
-)
+const effectiveRole = computed(
+  () => matchedOverride.value ? matchedOverride.value.role : String(props.folderRole || '').trim())
 
-const effectiveLabel = computed(() =>
-  matchedOverride.value ? matchedOverride.value.label : String(props.folderRoleLabel || '').trim(),
-)
+const effectiveLabel = computed(
+  () => matchedOverride.value ? matchedOverride.value.label : String(props.folderRoleLabel || '').trim())
 
-const effectiveCanLink = computed(() =>
-  matchedOverride.value ? matchedOverride.value.canLink : Boolean(props.canLinkToConfig),
-)
+const effectiveCanLink = computed(
+  () => matchedOverride.value ? matchedOverride.value.canLink : Boolean(props.canLinkToConfig))
 
-const canShowLinkBtn = computed(() =>
-  Boolean(
-    props.showLinkButton &&
-      effectiveCanLink.value &&
-      props.creatorId &&
-      String(props.source || '').trim(),
-  ),
-)
+const canShowLinkBtn = computed(
+  () => Boolean(props.showLinkButton && effectiveCanLink.value && props.creatorId && String(props.source || '').trim()))
 
 const roleToneClass = computed(() => {
   switch (effectiveRole.value) {
@@ -90,12 +78,8 @@ async function onLinkClick(): Promise<void> {
   try {
     const res = await linkFolderToConfig(id, src)
     if (reqKey && reqKey === currentKey.value) {
-      localOverride.value = {
-        key: reqKey,
-        role: res.folder_role,
-        label: res.folder_role_label,
-        canLink: Boolean(res.can_link_to_config),
-      }
+      localOverride.value = { key: reqKey, role: res.folder_role, label: res.folder_role_label,
+        canLink: Boolean(res.can_link_to_config) }
     }
     emit('linked', res)
     const msg = res.summary || (res.already_linked ? '该文件夹已在长期同步目标中' : '已加入长期同步目标')
@@ -110,110 +94,33 @@ async function onLinkClick(): Promise<void> {
 </script>
 
 <template>
-  <span
-    v-if="effectiveLabel || canShowLinkBtn"
-    class="frb-wrap"
-    :class="{ 'is-compact': compact }"
-  >
-    <span
-      v-if="effectiveLabel"
-      class="frb-badge"
-      :class="[roleToneClass, { 'is-compact': compact }]"
-      :data-tip="compact ? undefined : `文件夹角色：${effectiveLabel}`"
-    >{{ effectiveLabel }}</span>
-    <button
-      v-if="canShowLinkBtn"
-      type="button"
-      class="frb-link-btn"
-      :disabled="loading"
-      data-tip="将该文件夹加入插件长期同步目标"
-      @click.stop="onLinkClick"
-    >{{ loading ? '关联中...' : '长期同步' }}</button>
+  <span v-if="effectiveLabel || canShowLinkBtn" class="frb-wrap" :class="{ 'is-compact': compact }">
+    <span v-if="effectiveLabel" class="frb-badge" :class="[roleToneClass, { 'is-compact': compact }]"
+      :data-tip="compact ? undefined : `文件夹角色：${effectiveLabel}`">{{ effectiveLabel }}</span>
+    <button v-if="canShowLinkBtn" type="button" class="frb-link-btn" :disabled="loading" data-tip="将该文件夹加入插件长期同步目标"
+      @click.stop="onLinkClick">{{ loading ? '关联中...' : '长期同步' }}</button>
   </span>
 </template>
 
 <style scoped>
-.frb-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  vertical-align: middle;
-}
-.frb-wrap.is-compact {
-  gap: 0;
-}
+.frb-wrap { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; vertical-align: middle; }
+.frb-wrap.is-compact { gap: 0; }
 
-.frb-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.3;
-  padding: 1px 6px;
-  border-radius: 999px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface-subtle);
-  color: var(--text-secondary);
-}
-.frb-badge.is-compact {
-  font-size: 9.5px;
-  font-weight: 500;
-  line-height: 1.25;
-  padding: 1px 4px;
-  border-radius: 4px;
-}
+.frb-badge { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600; line-height: 1.3; padding: 1px 6px;
+  border-radius: 999px; white-space: nowrap; flex-shrink: 0; border: 1px solid var(--border-strong); background: var(--bg-surface-subtle);
+  color: var(--text-secondary); }
+.frb-badge.is-compact { font-size: 9.5px; font-weight: 500; line-height: 1.25; padding: 1px 4px; border-radius: 4px; }
 
-.frb-badge.tone-likes {
-  background: var(--status-purple-bg);
-  color: var(--status-purple);
-  border-color: var(--status-purple-border);
-}
-.frb-badge.tone-fav {
-  background: var(--status-warning-bg);
-  color: var(--status-warning);
-  border-color: var(--status-warning-border);
-}
-.frb-badge.tone-target {
-  background: var(--status-success-bg);
-  color: var(--status-success);
-  border-color: var(--status-success-border);
-}
-.frb-badge.tone-local {
-  background: var(--bg-surface-subtle);
-  color: var(--text-secondary);
-  border-color: var(--border-strong);
-}
-.frb-badge.tone-default {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent-border);
-}
+.frb-badge.tone-likes { background: var(--status-purple-bg); color: var(--status-purple); border-color: var(--status-purple-border); }
+.frb-badge.tone-fav { background: var(--status-warning-bg); color: var(--status-warning); border-color: var(--status-warning-border); }
+.frb-badge.tone-target { background: var(--status-success-bg); color: var(--status-success); border-color: var(--status-success-border); }
+.frb-badge.tone-local { background: var(--bg-surface-subtle); color: var(--text-secondary); border-color: var(--border-strong); }
+.frb-badge.tone-default { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
 
-.frb-link-btn {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
-}
-.frb-link-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-.frb-link-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
+.frb-link-btn { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 600;
+  line-height: 1; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }
+.frb-link-btn:hover:not(:disabled) { background: var(--accent-hover); }
+.frb-link-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 </style>

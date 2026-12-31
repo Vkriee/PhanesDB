@@ -54,75 +54,43 @@ export interface TrashFolderWorksResponse {
   items: WorkItem[]
 }
 
-export function fetchTrashFolderWorks(
-  folderId: number,
-  source: string,
-  offset = 0,
-  limit = 60,
-  signal?: AbortSignal,
-): Promise<TrashFolderWorksResponse> {
+export function fetchTrashFolderWorks(folderId: number, source: string, offset = 0, limit = 60,
+  signal?: AbortSignal): Promise<TrashFolderWorksResponse> {
   const normalizedSource = String(source || '').trim()
   if (!normalizedSource) {
     return Promise.reject(new Error('缺少站点 source，无法加载回收站文件夹作品'))
   }
   const safeOffset = Math.max(0, Math.floor(offset))
   const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)))
-  const qs = new URLSearchParams({
-    source: normalizedSource,
-    offset: String(safeOffset),
-    limit: String(safeLimit),
-  })
+  const qs = new URLSearchParams({ source: normalizedSource, offset: String(safeOffset), limit: String(safeLimit) })
   return apiGet<TrashFolderWorksResponse>(
-    `/api/trash/folders/${encodeURIComponent(String(folderId))}/works?${qs.toString()}`,
-    signal,
-  )
+    `/api/trash/folders/${encodeURIComponent(String(folderId))}/works?${qs.toString()}`, signal)
 }
 
-export function previewTrashFolder(
-  source: string,
-  creatorId: number,
-  signal?: AbortSignal,
-): Promise<TrashFolderPreview> {
-  const qs = new URLSearchParams({
-    source: source.trim(),
-    creator_id: String(creatorId),
-  })
+export function previewTrashFolder(source: string, creatorId: number,
+  signal?: AbortSignal): Promise<TrashFolderPreview> {
+  const qs = new URLSearchParams({ source: source.trim(), creator_id: String(creatorId) })
   return apiGet<TrashFolderPreview>(`/api/trash/folders/preview?${qs.toString()}`, signal)
 }
 
-export function moveFolderToTrash(
-  payload: MoveFolderToTrashPayload,
-  signal?: AbortSignal,
-): Promise<MoveFolderToTrashResponse> {
+export function moveFolderToTrash(payload: MoveFolderToTrashPayload,
+  signal?: AbortSignal): Promise<MoveFolderToTrashResponse> {
   return apiPost<MoveFolderToTrashResponse>(
     '/api/trash/folders',
-    {
-      source: payload.source,
-      creator_id: payload.creator_id,
-      online_unfavorite: Boolean(payload.online_unfavorite),
+    { source: payload.source, creator_id: payload.creator_id, online_unfavorite: Boolean(payload.online_unfavorite),
       skip_config_unlink: Boolean(payload.skip_config_unlink),
       ...(payload.removed_target_payload ? { removed_target_payload: payload.removed_target_payload } : {}),
-      ...(typeof payload.retention_days === 'number' ? { retention_days: payload.retention_days } : {}),
-    },
+      ...(typeof payload.retention_days === 'number' ? { retention_days: payload.retention_days } : {}) },
     signal,
   )
 }
 
-export function restoreTrashFolders(
-  items: TrashFolderRef[],
-  signal?: AbortSignal,
-): Promise<RestoreTrashFoldersResponse> {
+export function restoreTrashFolders(items: TrashFolderRef[],
+  signal?: AbortSignal): Promise<RestoreTrashFoldersResponse> {
   return apiPost<RestoreTrashFoldersResponse>('/api/trash/folders/restore', { items }, signal)
 }
 
-export function purgeTrashFolders(
-  items: TrashFolderRef[],
-  forceLocal = false,
-  signal?: AbortSignal,
-): Promise<PurgeTrashFoldersResponse> {
-  return apiPost<PurgeTrashFoldersResponse>(
-    '/api/trash/folders/purge',
-    { items, force_local: forceLocal },
-    signal,
-  )
+export function purgeTrashFolders(items: TrashFolderRef[], forceLocal = false,
+  signal?: AbortSignal): Promise<PurgeTrashFoldersResponse> {
+  return apiPost<PurgeTrashFoldersResponse>('/api/trash/folders/purge', { items, force_local: forceLocal }, signal)
 }

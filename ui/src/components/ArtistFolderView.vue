@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { formatNumber } from '../api'
-import {
-  ARTIST_MAX_FOLDER_ITEMS,
-  useArtistBatchedLoader,
-} from '../composables/useArtistBatchedLoader'
+import { ARTIST_MAX_FOLDER_ITEMS, useArtistBatchedLoader, type ArtistLoaderProps } from '../composables/useArtistBatchedLoader'
 import { useWorkActionBus, type FolderCapabilities } from '../composables/workActionBus'
 import { useSeriesAutoLink } from '../composables/useSeriesAutoLink'
 import { useAiTagging } from '../composables/useAiTagging'
@@ -16,6 +13,7 @@ import type {
   FavoriteSyncEvent,
   PluginItem,
   WorkItem,
+  WorkRatingLevel,
 } from '../types'
 import ArtistFolderHeader from './artist/ArtistFolderHeader.vue'
 import JustifiedGrid from './JustifiedGrid.vue'
@@ -48,6 +46,19 @@ const emit = defineEmits<{
 
 const workActions = useWorkActionBus()
 
+const ratingLevel = ref<WorkRatingLevel | ''>('')
+
+const loaderProps = reactive<ArtistLoaderProps>({
+  get creatorId() { return props.creatorId },
+  get creatorSource() { return props.creatorSource },
+  get plugin() { return props.plugin },
+  get sortBy() { return props.sortBy },
+  get mediaType() { return props.mediaType },
+  get ratingLevel() { return ratingLevel.value },
+  get refreshTick() { return props.refreshTick },
+  get favoriteSync() { return props.favoriteSync },
+})
+
 const {
   creator,
   items,
@@ -61,14 +72,16 @@ const {
   effectiveMediaType,
   boostToIndex,
   reload,
-} = useArtistBatchedLoader(props)
+} = useArtistBatchedLoader(loaderProps)
 
 const selectMode = ref(false)
 const selectedIds = ref<Set<number>>(new Set())
 
-const isAllSelected = computed(
-  () => items.value.length > 0 && selectedIds.value.size >= items.value.length,
-)
+watch([() => props.sortBy, () => props.mediaType, ratingLevel], () => {
+  if (selectedIds.value.size > 0) selectedIds.value = new Set()
+})
+
+const isAllSelected = computed(() => items.value.length > 0 && selectedIds.value.size >= items.value.length)
 
 function toggleSelectMode() {
   selectMode.value = !selectMode.value
@@ -95,11 +108,7 @@ function onOpenWork(index: number) {
   const label = creator.value
     ? `${creator.value.display_name || creator.value.handle}`
     : '画师文件夹'
-  emit('openWorkInList', {
-    listTitle: label,
-    items: items.value,
-    index,
-  })
+  emit('openWorkInList', { listTitle: label, items: items.value, index })
 }
 
 const resolvedSource = computed(() => props.creatorSource || creator.value?.source || '')
@@ -122,13 +131,7 @@ function onStartAiTag(payload: { options: AiTaggingOptions; scope: 'selected' | 
     payload.scope === 'selected' && selectedIds.value.size > 0
       ? Array.from(selectedIds.value)
       : undefined
-  void aiTagging.start(
-    {
-      ...payload.options,
-      ...(workIds ? { work_ids: workIds } : {}),
-    },
-    workActions.notify,
-  )
+  void aiTagging.start({ ...payload.options, ...(workIds ? { work_ids: workIds } : {}) }, workActions.notify)
 }
 
 function onAutoLinkSeries(mode: 'incremental' | 'full') {
@@ -186,12 +189,10 @@ function splitSelection(): { ids: number[]; seriesIds: number[]; targets: Array<
 
 const folderHints = computed<FolderCapabilities | undefined>(() => {
   if (!creator.value) return undefined
-  return {
-    isLikesFolder: Boolean(creator.value.is_likes_folder),
+  return { isLikesFolder: Boolean(creator.value.is_likes_folder),
     canMoveFavorite: Boolean(creator.value.can_move_favorite ?? creator.value.is_likes_folder),
     supportsOnlineUnfavorite: Boolean(creator.value.supports_online_unfavorite),
-    supportsMoveFavorite: Boolean(creator.value.supports_move_favorite),
-  }
+    supportsMoveFavorite: Boolean(creator.value.supports_move_favorite) }
 })
 
 function onBatchDelete() {
@@ -212,12 +213,7 @@ function onBatchUnfavorite() {
 function onBatchMoveFavorite() {
   if (selectedIds.value.size === 0 || !resolvedSource.value) return
   const sel = splitSelection()
-  void workActions.moveFavoriteWorks(
-    sel.ids,
-    resolvedSource.value,
-    props.creatorId,
-    sel.seriesIds,
-  )
+  void workActions.moveFavoriteWorks(sel.ids, resolvedSource.value, props.creatorId, sel.seriesIds)
   selectedIds.value.clear()
   selectMode.value = false
 }
@@ -233,44 +229,24 @@ function onBatchBlacklist() {
 
 <template>
   <div class="pane-padded">
-    <ArtistFolderHeader
-      v-if="creator"
-      :creator="creator"
-      :plugin="plugin"
-      :total="total"
-      :item-count="items.length"
-      :effective-sort-by="effectiveSortBy"
-      :media-type="effectiveMediaType"
+    <ArtistFolderHeader v-if="creator" :creator="creator" :plugin="plugin" :total="total" :item-count="items.length"
+      :effective-sort-by="effectiveSortBy" :media-type="effectiveMediaType" :rating-level="ratingLevel"
       :target-row-height="targetRowHeight"
-      :select-mode="selectMode"
-      :selected-count="selectedIds.size"
-      :is-all-selected="isAllSelected"
-      :series-running="seriesLink.running.value"
-      :series-progress="seriesLink.progressText.value"
-      :ai-tag-running="aiTagging.running.value"
-      :ai-tag-progress="aiTagging.progressText.value"
-      :ai-folder-stats="aiTagging.folderStats.value"
-      :ai-stats-loading="aiTagging.loadingStats.value"
-      @start-ai-tag="onStartAiTag"
-      @cancel-ai-tag="aiTagging.cancel(workActions.notify)"
-      @request-ai-stats="aiTagging.refreshStats()"
-      @open-ai-settings="emit('openSettings')"
-      @auto-link-series="onAutoLinkSeries"
-      @cancel-auto-link="seriesLink.cancel(workActions.notify)"
-      @batch-merge-series="onBatchMergeSeries"
-      @batch-add-to-series="onBatchAddToSeries"
-      @toggle-select-mode="toggleSelectMode"
-      @toggle-select-all="toggleSelectAll"
-      @batch-delete="onBatchDelete"
-      @batch-unfavorite="onBatchUnfavorite"
-      @batch-move-favorite="onBatchMoveFavorite"
-      @batch-blacklist="onBatchBlacklist"
-      @update:sort-by="emit('update:sortBy', $event)"
+      :select-mode="selectMode" :selected-count="selectedIds.size" :is-all-selected="isAllSelected"
+      :series-running="seriesLink.running.value" :series-progress="seriesLink.progressText.value"
+      :ai-tag-running="aiTagging.running.value" :ai-tag-progress="aiTagging.progressText.value"
+      :ai-folder-stats="aiTagging.folderStats.value" :ai-stats-loading="aiTagging.loadingStats.value"
+      @start-ai-tag="onStartAiTag" @cancel-ai-tag="aiTagging.cancel(workActions.notify)"
+      @request-ai-stats="aiTagging.refreshStats()" @open-ai-settings="emit('openSettings')"
+      @auto-link-series="onAutoLinkSeries" @cancel-auto-link="seriesLink.cancel(workActions.notify)"
+      @batch-merge-series="onBatchMergeSeries" @batch-add-to-series="onBatchAddToSeries"
+      @toggle-select-mode="toggleSelectMode" @toggle-select-all="toggleSelectAll" @batch-delete="onBatchDelete"
+      @batch-unfavorite="onBatchUnfavorite" @batch-move-favorite="onBatchMoveFavorite"
+      @batch-blacklist="onBatchBlacklist" @update:sort-by="emit('update:sortBy', $event)"
       @update:media-type="emit('update:mediaType', $event)"
+      @update:rating-level="ratingLevel = $event"
       @update:target-row-height="emit('update:targetRowHeight', $event)"
-      @open-plugin-config="emit('openPluginConfig', $event)"
-      @notify="(msg, action) => emit('notify', msg, action)"
-    />
+      @open-plugin-config="emit('openPluginConfig', $event)" @notify="(msg, action) => emit('notify', msg, action)" />
 
     <div class="sub-date">
       <span>{{ dateRange || '全部收录作品' }}</span>
@@ -288,57 +264,20 @@ function onBatchBlacklist() {
     </div>
 
     <!-- 下方独立滚动原图宽高比不规则排列图片流 -->
-    <JustifiedGrid
-      :items="items"
-      :timeline="timeline"
-      :target-row-height="targetRowHeight"
-      :enable-tooltips="enableTooltips"
-      :select-mode="selectMode"
-      :selected-ids="selectedIds"
-      :initial-scroll-top="initialScrollTop || 0"
-      :total-count="Math.min(total, ARTIST_MAX_FOLDER_ITEMS)"
-      :loading-more="loadingMore"
-      :paused="paused"
-      :folder-hints="folderHints"
-      @open-work="onOpenWork"
-      @toggle-select="onToggleSelect"
-      @scroll-position-change="emit('scrollPositionChange', $event, scrollKey)"
-      @need-more-for-index="boostToIndex"
-    />
+    <JustifiedGrid :items="items" :timeline="timeline" :target-row-height="targetRowHeight"
+      :enable-tooltips="enableTooltips" :select-mode="selectMode" :selected-ids="selectedIds"
+      :initial-scroll-top="initialScrollTop || 0" :total-count="Math.min(total, ARTIST_MAX_FOLDER_ITEMS)"
+      :loading-more="loadingMore" :paused="paused" :folder-hints="folderHints" can-toggle-select-mode
+      @open-work="onOpenWork" @toggle-select="onToggleSelect" @toggle-select-mode="toggleSelectMode" @scroll-position-change="emit('scrollPositionChange', $event, scrollKey)"
+      @need-more-for-index="boostToIndex" />
   </div>
 </template>
 
 <style scoped>
-.sub-date {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 10px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.sub-note {
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.sub-retry-btn {
-  padding: 2px 9px;
-  border-radius: 5px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-.sub-retry-btn:hover {
-  border-color: var(--accent);
-  background: var(--bg-hover);
-}
+.sub-date { font-size: 12.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; flex-shrink: 0; display: flex;
+  align-items: center; gap: 10px; }
+.sub-note { font-size: 11.5px; font-weight: 400; color: var(--text-muted); display: inline-flex; align-items: center; gap: 8px; }
+.sub-retry-btn { padding: 2px 9px; border-radius: 5px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
+  color: var(--text-primary); font-size: 11.5px; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+.sub-retry-btn:hover { border-color: var(--accent); background: var(--bg-hover); }
 </style>

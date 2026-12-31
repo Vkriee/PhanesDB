@@ -1,6 +1,7 @@
 export type ActiveViewType =
   | 'gallery'
   | 'favorites'
+  | 'favorites_folder'
   | 'trash'
   | 'cats_global'
   | 'cat'
@@ -16,6 +17,7 @@ export type ArtistMediaFilter = 'all' | 'image' | 'video' | 'live_images' | 'tex
 export type UiLayoutMode = 'spatial' | 'classic'
 export type WallpaperMode = 'aurora' | 'media' | 'none'
 export type WallpaperMediaKind = 'image' | 'video'
+export type HomeFavoritesEdge = 'top' | 'bottom' | 'left' | 'right'
 export type SpatialRailLayoutMode = 'interlocked' | 'separated'
 export type ContentFilterRating = 'all_ages' | 'r15' | 'r18' | 'r18g' | 'unrated'
 export type GallerySortBy = 'published_desc' | 'crawled_desc' | 'works_desc' | 'name_asc'
@@ -42,6 +44,9 @@ export interface WallpaperPreferences {
   playback_rate: number
   muted: boolean
   pause_when_hidden: boolean
+  home_favorites_opacity?: number
+  home_favorites_edges?: HomeFavoritesEdge[]
+  home_favorites_edge_span?: number
 }
 
 export interface DatabaseFileStat {
@@ -205,6 +210,7 @@ export interface AppSettings {
     mind_map_panel_height?: number
     mind_map_scrim_opacity?: number
     folder_cluster_zoom?: number
+    folder_cluster_wide_canvas?: boolean
     spatial_rail?: SpatialRailPreferences
     wallpaper?: WallpaperPreferences
     bg_opacity?: number
@@ -236,6 +242,8 @@ export interface AppSettings {
     active_plugin_id: string
     active_creator_id: number | null
     active_creator_source?: string
+    active_author_handle?: string
+    active_author_label?: string
     active_work_id?: number | null
     active_work_source?: string
     work_folder_sort_by?: 'page_asc' | 'page_desc'

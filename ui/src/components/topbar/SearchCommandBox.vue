@@ -68,9 +68,7 @@ const hasSuggestions = computed(
   () =>
     !props.aiMode &&
     props.searchQuery.trim().length > 0 &&
-    (suggestions.value.creators.length > 0 ||
-      suggestions.value.tags.length > 0 ||
-      focused.value),
+    (suggestions.value.creators.length > 0 || suggestions.value.tags.length > 0 || focused.value),
 )
 
 const aiToggleTip = computed(() => {
@@ -102,10 +100,7 @@ function scheduleFetchSuggestions(val: string) {
   }, 150)
 }
 
-watch(
-  () => props.searchQuery,
-  (val) => scheduleFetchSuggestions(val),
-)
+watch(() => props.searchQuery, (val) => scheduleFetchSuggestions(val))
 
 watch(
   () => props.aiMode,
@@ -227,238 +222,85 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    ref="searchBoxEl"
-    class="search-box search-halo-host is-halo-compact no-drag"
+  <div ref="searchBoxEl" class="search-box search-halo-host is-halo-compact no-drag"
     :class="{
       active: focused || searchQuery.trim().length > 0,
       'ai-active': Boolean(aiMode),
       'ai-loading': Boolean(aiLoading),
     }"
-    @pointerenter="halo.onPointerEnter"
-    @pointermove="halo.onPointerMove"
-    @pointerleave="halo.onPointerLeave"
-    @click="inputEl?.focus()"
-  >
+    @pointerenter="halo.onPointerEnter" @pointermove="halo.onPointerMove" @pointerleave="halo.onPointerLeave"
+    @click="inputEl?.focus()">
     <span class="search-halo-glow" aria-hidden="true"></span>
     <span class="search-halo-ring" aria-hidden="true"></span>
     <div v-if="!focused && !aiMode && detectedChips.length > 0" class="chip-preview">
-      <span
-        v-for="chip in detectedChips"
-        :key="chip.text"
-        class="search-chip"
-        :class="[chip.kind, { neg: chip.negated }]"
-      >
+      <span v-for="chip in detectedChips" :key="chip.text" class="search-chip"
+        :class="[chip.kind, { neg: chip.negated }]">
         {{ chip.text }}
       </span>
     </div>
-    <input
-      ref="inputEl"
-      type="text"
-      class="search-input"
-      :value="searchQuery"
-      :placeholder="placeholder"
-      @focus="onFocus"
-      @input="onInput"
-      @keydown="onKeydown"
-    />
+    <input ref="inputEl" type="text" class="search-input" :value="searchQuery" :placeholder="placeholder"
+      @focus="onFocus" @input="onInput" @keydown="onKeydown" />
     <kbd v-if="!focused && !searchQuery && !aiLoading" class="search-kbd-hint">Ctrl+K</kbd>
-    <button
-      v-if="searchQuery || aiLoading"
-      type="button"
-      class="clear-btn"
-      :data-tip="aiLoading ? '取消 AI 解析' : '清空搜索'"
+    <button v-if="searchQuery || aiLoading" type="button" class="clear-btn" :data-tip="aiLoading ? '取消 AI 解析' : '清空搜索'"
       @click.stop="
         showSuggest = false;
         emit('clearSearch');
-      "
-      v-html="ICONS.clear"
-    ></button>
-    <button
-      type="button"
-      class="ai-toggle-btn"
-      :class="{ on: Boolean(aiMode), loading: Boolean(aiLoading) }"
-      :aria-pressed="Boolean(aiMode)"
-      :data-tip="aiToggleTip"
-      @click.stop="emit('toggleAiMode')"
-      v-html="ICONS.sparkle"
-    ></button>
-    <button
-      type="button"
-      class="search-btn"
-      :data-tip="aiMode ? 'AI 自然语言搜图' : '搜索图片与视频'"
-      @click.stop="triggerCurrentSubmit"
-      v-html="ICONS.search"
-    ></button>
+      " v-html="ICONS.clear"></button>
+    <button type="button" class="ai-toggle-btn" :class="{ on: Boolean(aiMode), loading: Boolean(aiLoading) }"
+      :aria-pressed="Boolean(aiMode)" :data-tip="aiToggleTip" @click.stop="emit('toggleAiMode')" v-html="ICONS.sparkle"></button>
+    <button type="button" class="search-btn" :data-tip="aiMode ? 'AI 自然语言搜图' : '搜索图片与视频'"
+      @click.stop="triggerCurrentSubmit" v-html="ICONS.search"></button>
     <span v-if="aiLoading" class="ai-loading-bar" aria-hidden="true"></span>
 
     <!-- 即时模糊搜索建议面板（裁切下拉展开动效） -->
     <Transition name="fluent-clip-drop">
-      <SearchSuggestDropdown
-        v-if="showSuggest && hasSuggestions"
-        :search-query="searchQuery"
-        :suggestions="suggestions"
-        :active-suggest-idx="activeSuggestIdx"
-        @update:active-suggest-idx="activeSuggestIdx = $event"
-        @submit-token="submitWithToken"
-        @select-creator="onSelectSuggestedCreator"
-      />
+      <SearchSuggestDropdown v-if="showSuggest && hasSuggestions" :search-query="searchQuery" :suggestions="suggestions"
+        :active-suggest-idx="activeSuggestIdx" @update:active-suggest-idx="activeSuggestIdx = $event"
+        @submit-token="submitWithToken" @select-creator="onSelectSuggestedCreator" />
     </Transition>
   </div>
 </template>
 
 <style scoped>
-.search-box {
-  position: relative;
-  width: 100%;
-  height: 32px;
-  background: var(--surface-transparent);
-  border: none;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  padding: 0 8px 0 12px;
-  gap: 6px;
-  transition: background 0.15s ease;
-  cursor: text;
-}
-.search-box:hover {
-  background: var(--bg-hover);
-}
-.search-box.active {
-  background: var(--bg-hover);
-  border-bottom: none;
-}
-.search-kbd-hint {
-  font-family: inherit;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  background: var(--bg-hover);
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  padding: 1px 5px;
-  flex-shrink: 0;
-  pointer-events: none;
-}
-.chip-preview {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-.search-chip {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  padding: 1px 7px;
-  border-radius: 4px;
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-.search-chip.author {
-  background: var(--accent-soft);
-  color: var(--text-link);
-  border-color: var(--text-link);
-}
-.search-chip.type {
-  background: var(--status-success-bg);
-  color: var(--status-success);
-  border-color: var(--status-success-border);
-}
-.search-chip.neg {
-  border-style: dashed;
-  opacity: 0.85;
-}
-.search-input {
-  flex: 1;
-  min-width: 60px;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-family: inherit;
-}
-.search-input::placeholder {
-  color: var(--text-muted);
-}
+.search-box { position: relative; width: 100%; height: 32px; background: var(--surface-transparent); border: none; border-radius: 5px;
+  display: flex; align-items: center; padding: 0 8px 0 12px; gap: 6px; transition: background 0.15s ease; cursor: text; }
+.search-box:hover { background: var(--bg-hover); }
+.search-box.active { background: var(--bg-hover); border-bottom: none; }
+.search-kbd-hint { font-family: inherit; font-size: 10.5px; color: var(--text-muted); background: var(--bg-hover);
+  border: 1px solid var(--border-subtle); border-radius: 4px; padding: 1px 5px; flex-shrink: 0; pointer-events: none; }
+.chip-preview { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.search-chip { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); padding: 1px 7px; border-radius: 4px;
+  font-size: 11.5px; white-space: nowrap; }
+.search-chip.author { background: var(--accent-soft); color: var(--text-link); border-color: var(--text-link); }
+.search-chip.type { background: var(--status-success-bg); color: var(--status-success); border-color: var(--status-success-border); }
+.search-chip.neg { border-style: dashed; opacity: 0.85; }
+.search-input { flex: 1; min-width: 60px; background: transparent; border: none; outline: none; color: var(--text-primary); font-size: 13px;
+  font-family: inherit; }
+.search-input::placeholder { color: var(--text-muted); }
 .clear-btn,
 .ai-toggle-btn,
-.search-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
-.ai-toggle-btn :deep(svg) {
-  width: 14px;
-  height: 14px;
-}
+.search-btn { background: transparent; border: none; color: var(--text-muted); width: 24px; height: 24px; border-radius: 4px; display: flex;
+  align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease; }
+.ai-toggle-btn :deep(svg) { width: 14px; height: 14px; }
 .clear-btn:hover,
 .ai-toggle-btn:hover,
-.search-btn:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-.ai-toggle-btn.on {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.ai-toggle-btn.on:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-}
-.ai-toggle-btn.loading :deep(svg) {
-  animation: ai-sparkle-pulse 1.1s ease-in-out infinite;
-}
-.search-box.ai-active {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
-}
-.ai-loading-bar {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px;
-  overflow: hidden;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-.ai-loading-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 38%;
-  border-radius: 2px;
-  background: var(--accent);
-  animation: ai-bar-slide 1.15s ease-in-out infinite;
-}
+.search-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
+.ai-toggle-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ai-toggle-btn.on:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.ai-toggle-btn.loading :deep(svg) { animation: ai-sparkle-pulse 1.1s ease-in-out infinite; }
+.search-box.ai-active { border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle)); }
+.ai-loading-bar { position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; border-radius: 2px; overflow: hidden;
+  pointer-events: none; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.ai-loading-bar::after { content: ''; position: absolute; inset: 0; width: 38%; border-radius: 2px; background: var(--accent);
+  animation: ai-bar-slide 1.15s ease-in-out infinite; }
 @keyframes ai-sparkle-pulse {
   0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
+  100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
 }
 @keyframes ai-bar-slide {
-  0% {
-    transform: translateX(-110%);
-  }
-  100% {
-    transform: translateX(300%);
-  }
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
 }
 </style>

@@ -1,11 +1,7 @@
 <!-- @role: 沉浸空间动态壁纸渲染层（极光画布与206本地媒体流） -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
-import {
-  buildWallpaperMediaUrl,
-  createWallpaperVersionToken,
-  onWallpaperReload,
-} from '../../api/wallpaper'
+import { buildWallpaperMediaUrl, createWallpaperVersionToken, onWallpaperReload } from '../../api/wallpaper'
 import type { WallpaperMediaKind, WallpaperPreferences } from '../../types'
 import { clampWallpaperDim, WALLPAPER_DIM_MAX } from '../../composables/spatial/topBarScrim'
 import { createLightAuroraRenderer, type LightAuroraRenderer } from '../../composables/spatial/lightAuroraRenderer'
@@ -39,20 +35,17 @@ const AURORA_AMBIENT_GLOWS: readonly AuroraBlob[] = [
   { cx: 0.22, cy: 0.26, rx: 0.86, ry: 0.72, dx: 0.08, dy: 0.06, sx: 0.00028, sy: 0.00023, rot: -0.18, rotSpeed: 0.00018, breathAmp: 0.08, breathSpeed: 0.00031, phase: 0.6, alpha: 0.14, color: 'primary' },
   { cx: 0.78, cy: 0.30, rx: 0.84, ry: 0.70, dx: 0.08, dy: 0.07, sx: 0.00024, sy: 0.00030, rot: 0.22, rotSpeed: -0.00020, breathAmp: 0.09, breathSpeed: 0.00027, phase: 2.8, alpha: 0.13, color: 'secondary' },
   { cx: 0.50, cy: 0.78, rx: 0.92, ry: 0.68, dx: 0.07, dy: 0.05, sx: 0.00021, sy: 0.00026, rot: -0.08, rotSpeed: 0.00016, breathAmp: 0.07, breathSpeed: 0.00029, phase: 4.9, alpha: 0.10, color: 'accent' },
-  { cx: 0.50, cy: 0.44, rx: 0.68, ry: 0.54, dx: 0.06, dy: 0.05, sx: 0.00032, sy: 0.00022, rot: 0.12, rotSpeed: -0.00019, breathAmp: 0.08, breathSpeed: 0.00035, phase: 1.5, alpha: 0.07, color: 'accentLight' },
-]
+  { cx: 0.50, cy: 0.44, rx: 0.68, ry: 0.54, dx: 0.06, dy: 0.05, sx: 0.00032, sy: 0.00022, rot: 0.12, rotSpeed: -0.00019, breathAmp: 0.08, breathSpeed: 0.00035, phase: 1.5, alpha: 0.07, color: 'accentLight' }]
 const AURORA_BLOBS: readonly AuroraBlob[] = [
   { cx: 0.28, cy: 0.30, rx: 0.52, ry: 0.36, dx: 0.20, dy: 0.16, sx: 0.00062, sy: 0.00047, rot: -0.28, rotSpeed: 0.00038, breathAmp: 0.16, breathSpeed: 0.00056, phase: 0.0, alpha: 0.80, color: 'primary' },
   { cx: 0.72, cy: 0.34, rx: 0.50, ry: 0.38, dx: 0.19, dy: 0.18, sx: 0.00051, sy: 0.00068, rot: 0.34, rotSpeed: -0.00042, breathAmp: 0.18, breathSpeed: 0.00049, phase: 2.1, alpha: 0.76, color: 'secondary' },
   { cx: 0.50, cy: 0.74, rx: 0.56, ry: 0.34, dx: 0.22, dy: 0.15, sx: 0.00046, sy: 0.00059, rot: -0.14, rotSpeed: 0.00034, breathAmp: 0.15, breathSpeed: 0.00062, phase: 4.2, alpha: 0.56, color: 'accent' },
   { cx: 0.38, cy: 0.54, rx: 0.40, ry: 0.26, dx: 0.18, dy: 0.17, sx: 0.00074, sy: 0.00053, rot: 0.22, rotSpeed: -0.00051, breathAmp: 0.20, breathSpeed: 0.00070, phase: 1.1, alpha: 0.34, color: 'accentLight' },
-  { cx: 0.60, cy: 0.48, rx: 0.34, ry: 0.20, dx: 0.16, dy: 0.14, sx: 0.00084, sy: 0.00061, rot: -0.40, rotSpeed: 0.00045, breathAmp: 0.14, breathSpeed: 0.00078, phase: 3.5, alpha: 0.13, color: 'ink' },
-]
+  { cx: 0.60, cy: 0.48, rx: 0.34, ry: 0.20, dx: 0.16, dy: 0.14, sx: 0.00084, sy: 0.00061, rot: -0.40, rotSpeed: 0.00045, breathAmp: 0.14, breathSpeed: 0.00078, phase: 3.5, alpha: 0.13, color: 'ink' }]
 const AURORA_RIBBONS: readonly AuroraRibbon[] = [
   { baseY: 0.38, tilt: -0.22, amp1: 0.10, amp2: 0.045, freq1: 4.4, freq2: 8.2, speed1: 0.00058, speed2: 0.00084, thickness: 0.13, breathAmp: 0.22, breathSpeed: 0.00064, phase: 0.4, alpha: 0.115, color: 'primary' },
   { baseY: 0.58, tilt: 0.18, amp1: 0.12, amp2: 0.05, freq1: 3.9, freq2: 7.4, speed1: 0.00049, speed2: 0.00073, thickness: 0.15, breathAmp: 0.24, breathSpeed: 0.00055, phase: 2.5, alpha: 0.125, color: 'secondary' },
-  { baseY: 0.46, tilt: -0.10, amp1: 0.085, amp2: 0.04, freq1: 5.1, freq2: 9.0, speed1: 0.00072, speed2: 0.00090, thickness: 0.08, breathAmp: 0.26, breathSpeed: 0.00080, phase: 4.7, alpha: 0.068, color: 'accentLight' },
-]
+  { baseY: 0.46, tilt: -0.10, amp1: 0.085, amp2: 0.04, freq1: 5.1, freq2: 9.0, speed1: 0.00072, speed2: 0.00090, thickness: 0.08, breathAmp: 0.26, breathSpeed: 0.00080, phase: 4.7, alpha: 0.068, color: 'accentLight' }]
 
 const props = withDefaults(defineProps<{ wallpaper: WallpaperPreferences; paused?: boolean; enableAnimations?: boolean; suppressScrim?: boolean }>(), { paused: false, enableAnimations: true, suppressScrim: false })
 const emit = defineEmits<{ (e: 'mediaError', detail: { path: string; kind: WallpaperMediaKind }): void; (e: 'mediaReady'): void }>()
@@ -71,15 +64,8 @@ let stopWallpaperReload: (() => void) | null = null
 let lightRenderer: LightAuroraRenderer | null = null
 let lightCoolToken = ''
 let palette: AuroraPalette = { bg: '', canvas: '', primary: '', secondary: '', accent: '', accentLight: '', cool: '', ink: '' }
-const glowSprites: Record<AuroraColorKey, HTMLCanvasElement | null> = {
-  canvas: null,
-  primary: null,
-  secondary: null,
-  accent: null,
-  accentLight: null,
-  cool: null,
-  ink: null,
-}
+const glowSprites: Record<AuroraColorKey, HTMLCanvasElement | null> = { canvas: null, primary: null, secondary: null,
+  accent: null, accentLight: null, cool: null, ink: null }
 const readIsLightTheme = () =>
   typeof document !== 'undefined'
   && (document.documentElement.dataset.themeMode === 'light'
@@ -99,11 +85,9 @@ const showAurora = computed(
         || (props.wallpaper.mode === 'media' && (!trimmedPath.value || mediaFailed.value)))),
 )
 const shouldAnimateAurora = computed(
-  () => showAurora.value && !showStaticAurora.value && props.enableAnimations && !effectivePaused.value,
-)
-const mediaSrc = computed(() =>
-  buildWallpaperMediaUrl(createWallpaperVersionToken(trimmedPath.value, reloadSalt.value)),
-)
+  () => showAurora.value && !showStaticAurora.value && props.enableAnimations && !effectivePaused.value)
+const mediaSrc = computed(
+  () => buildWallpaperMediaUrl(createWallpaperVersionToken(trimmedPath.value, reloadSalt.value)))
 const mediaStyle = computed<CSSProperties>(() => {
   const blur = clamp(props.wallpaper.blur_px, 0, 40)
   return blur > 0 ? { filter: `blur(${blur}px)`, transform: 'scale(1.04)' } : { filter: 'none', transform: 'none' }
@@ -147,24 +131,13 @@ function readPalette(): AuroraPalette {
   isLightTheme.value = readIsLightTheme()
   const cs = getComputedStyle(root)
   const get = (n: string) => cs.getPropertyValue(n).trim()
-  const next: AuroraPalette = {
-    bg: get('--bg-window-solid'),
-    canvas: get('--pal-canvas'),
-    primary: get('--spatial-aurora-primary'),
-    secondary: get('--spatial-aurora-secondary'),
-    accent: get('--accent'),
-    accentLight: get('--pal-accent-light'),
-    cool: get('--search-halo-3'),
-    ink: get('--pal-ink'),
-  }
+  const next: AuroraPalette = { bg: get('--bg-window-solid'), canvas: get('--pal-canvas'),
+    primary: get('--spatial-aurora-primary'), secondary: get('--spatial-aurora-secondary'), accent: get('--accent'),
+    accentLight: get('--pal-accent-light'), cool: get('--search-halo-3'), ink: get('--pal-ink') }
   lightCoolToken = get('--spatial-aurora-cool')
   if (lightRenderer) {
-    lightRenderer.setPalette({
-      canvas: next.canvas || next.bg,
-      primary: next.primary,
-      secondary: next.secondary,
-      cool: lightCoolToken || next.cool,
-    })
+    lightRenderer.setPalette({ canvas: next.canvas || next.bg, primary: next.primary, secondary: next.secondary,
+      cool: lightCoolToken || next.cool })
   }
   for (const key of AURORA_COLOR_KEYS) {
     const color = next[key]
@@ -198,16 +171,8 @@ function resizeCanvas() {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
 }
 
-function drawSoftEllipse(
-  ctx: CanvasRenderingContext2D,
-  sprite: HTMLCanvasElement,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  angle: number,
-  alpha: number,
-) {
+function drawSoftEllipse(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, x: number, y: number, rx: number,
+  ry: number, angle: number, alpha: number) {
   if (alpha <= 0.001) return
   ctx.save()
   ctx.translate(x, y)
@@ -425,40 +390,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="spatial-wallpaper-layer"
-    :class="{ 'is-scrim-suppressed': suppressScrim, 'is-no-motion': !enableAnimations }"
-    :style="layerStyle"
-    aria-hidden="true"
-  >
+  <div class="spatial-wallpaper-layer"
+    :class="{ 'is-scrim-suppressed': suppressScrim, 'is-no-motion': !enableAnimations }" :style="layerStyle"
+    aria-hidden="true">
     <canvas v-if="showAurora && !isLightTheme" ref="canvasEl" class="wp-canvas" />
     <canvas v-if="showAurora && isLightTheme" ref="lightCanvasEl" class="wp-canvas" />
-    <video
-      v-if="showMedia && wallpaper.media_kind === 'video'"
-      ref="videoEl"
-      :key="`video-${mediaSrc}`"
-      class="wp-media"
-      :style="mediaStyle"
-      autoplay
-      loop
-      playsinline
-      preload="metadata"
-      :muted="wallpaper.muted"
-      :src="mediaSrc"
-      @loadeddata="handleMediaReady"
-      @error="handleMediaError"
-    />
-    <img
-      v-else-if="showMedia && wallpaper.media_kind === 'image'"
-      :key="`image-${mediaSrc}`"
-      class="wp-media"
-      :style="mediaStyle"
-      :src="mediaSrc"
-      decoding="async"
-      alt=""
-      @load="handleMediaReady"
-      @error="handleMediaError"
-    />
+    <video v-if="showMedia && wallpaper.media_kind === 'video'" ref="videoEl" :key="`video-${mediaSrc}`"
+      class="wp-media" :style="mediaStyle" autoplay loop playsinline preload="metadata" :muted="wallpaper.muted"
+      :src="mediaSrc" @loadeddata="handleMediaReady" @error="handleMediaError" />
+    <img v-else-if="showMedia && wallpaper.media_kind === 'image'" :key="`image-${mediaSrc}`" class="wp-media"
+      :style="mediaStyle" :src="mediaSrc" decoding="async" alt="" @load="handleMediaReady" @error="handleMediaError" />
     <div v-if="(showMedia || showAurora) && !isLightTheme" class="wp-dim-scrim" />
     <div v-if="showAurora && !isLightTheme" class="wp-aurora-bloom" :class="{ 'is-animated': shouldAnimateAurora }" />
     <div v-if="showMedia || showAurora" class="wp-vignette" />
@@ -466,48 +407,23 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.spatial-wallpaper-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  background: var(--bg-window-solid);
-}
+.spatial-wallpaper-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  background: var(--bg-window-solid); }
 
 .wp-canvas,
 .wp-media,
 .wp-dim-scrim,
 .wp-aurora-bloom,
-.wp-vignette {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
+.wp-vignette { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-.wp-canvas {
-  display: block;
-  pointer-events: none;
-}
+.wp-canvas { display: block; pointer-events: none; }
 
-.wp-media {
-  object-fit: cover;
-  object-position: center;
-  pointer-events: none;
-  will-change: transform;
-}
+.wp-media { object-fit: cover; object-position: center; pointer-events: none; will-change: transform; }
 
-.wp-dim-scrim {
-  background: var(--wallpaper-dim-color);
-  opacity: var(--wp-dim-opacity);
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
+.wp-dim-scrim { background: var(--wallpaper-dim-color); opacity: var(--wp-dim-opacity); pointer-events: none;
+  transition: opacity 0.18s ease; }
 
-.theme-light .wp-dim-scrim {
-  display: none;
-}
+.theme-light .wp-dim-scrim { display: none; }
 
 .wp-aurora-bloom {
   background:
@@ -525,35 +441,21 @@ onBeforeUnmount(() => {
 @keyframes wp-aurora-bloom-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
 .theme-light .wp-aurora-bloom { display: none; }
 
-.wp-vignette {
-  background: radial-gradient(ellipse at 50% 48%, transparent 54%, var(--wallpaper-vignette) 100%);
-  opacity: 0.65;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
+.wp-vignette { background: radial-gradient(ellipse at 50% 48%, transparent 54%, var(--wallpaper-vignette) 100%); opacity: 0.65;
+  pointer-events: none; transition: opacity 0.18s ease; }
 
 .spatial-wallpaper-layer.is-scrim-suppressed .wp-dim-scrim,
-.spatial-wallpaper-layer.is-scrim-suppressed .wp-vignette {
-  opacity: 0;
-}
+.spatial-wallpaper-layer.is-scrim-suppressed .wp-vignette { opacity: 0; }
 
-.spatial-wallpaper-layer.is-scrim-suppressed .wp-aurora-bloom {
-  opacity: 0.32;
-}
+.spatial-wallpaper-layer.is-scrim-suppressed .wp-aurora-bloom { opacity: 0.32; }
 
 .spatial-wallpaper-layer.is-no-motion .wp-dim-scrim,
 .spatial-wallpaper-layer.is-no-motion .wp-aurora-bloom,
-.spatial-wallpaper-layer.is-no-motion .wp-vignette {
-  transition: none;
-  animation: none;
-}
+.spatial-wallpaper-layer.is-no-motion .wp-vignette { transition: none; animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .wp-dim-scrim,
   .wp-aurora-bloom,
-  .wp-vignette {
-    transition: none;
-    animation: none;
-  }
+  .wp-vignette { transition: none; animation: none; }
 }
 </style>

@@ -42,9 +42,5 @@ export function ensureAiTagLanguageLoaded(): Promise<void> {
 }
 
 export function useAiTagPreferences() {
-  return {
-    aiTagLanguage: readonly(aiTagLanguage),
-    setAiTagLanguage,
-    ensureAiTagLanguageLoaded,
-  }
+  return { aiTagLanguage: readonly(aiTagLanguage), setAiTagLanguage, ensureAiTagLanguageLoaded }
 }

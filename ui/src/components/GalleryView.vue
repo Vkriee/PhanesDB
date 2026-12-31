@@ -43,11 +43,8 @@ const emit = defineEmits<{
 const workActions = useWorkActionBus()
 
 const gallerySortOptions: Array<{ label: string; value: GallerySortBy }> = [
-  { label: '按最近更新排序', value: 'published_desc' },
-  { label: '按最近入库排序', value: 'crawled_desc' },
-  { label: '按收录作品数排序', value: 'works_desc' },
-  { label: '按画师名称 A-Z', value: 'name_asc' },
-]
+  { label: '按最近更新排序', value: 'published_desc' }, { label: '按最近入库排序', value: 'crawled_desc' },
+  { label: '按收录作品数排序', value: 'works_desc' }, { label: '按画师名称 A-Z', value: 'name_asc' }]
 
 const INITIAL_GALLERY_PAGE = 20
 const MORE_GALLERY_PAGE = 30
@@ -151,14 +148,8 @@ function areCreatorListsEquivalent(prev: CreatorItem[], next: CreatorItem[]): bo
 }
 
 function emitCacheSnapshot() {
-  emit('update:cachedState', {
-    creators: creators.value,
-    total: total.value,
-    filterText: filterText.value,
-    sortBy: props.sortBy,
-    scrollTop: currentScrollTop,
-    refreshTick: props.refreshTick,
-  })
+  emit('update:cachedState', { creators: creators.value, total: total.value, filterText: filterText.value,
+    sortBy: props.sortBy, scrollTop: currentScrollTop, refreshTick: props.refreshTick })
 }
 
 function cancelPendingRestore() {
@@ -225,20 +216,12 @@ function onFilterInput() {
   }, 180)
 }
 
-async function loadGallery(
-  reset = true,
-  preserveCount = 0,
-  preserveScrollTop: number | null = null,
-  silent = false,
-) {
+async function loadGallery(reset = true, preserveCount = 0, preserveScrollTop: number | null = null, silent = false) {
   const isSilent = reset && silent
   if (loading.value) {
     if (reset) {
-      pendingGalleryReset = {
-        preserveCount,
-        preserveScrollTop,
-        silent: pendingGalleryReset ? pendingGalleryReset.silent && isSilent : isSilent,
-      }
+      pendingGalleryReset = { preserveCount, preserveScrollTop,
+        silent: pendingGalleryReset ? pendingGalleryReset.silent && isSilent : isSilent }
     }
     return
   }
@@ -262,14 +245,7 @@ async function loadGallery(
       while (true) {
         const pageLimit = Math.min(200, Math.max(INITIAL_GALLERY_PAGE, targetTotal - collected.length))
         const res = await api.gallery(
-          {
-            offset: rawOffset,
-            limit: pageLimit,
-            search: filterText.value.trim(),
-            sort_by: props.sortBy,
-          },
-          ctrl.signal,
-        )
+          { offset: rawOffset, limit: pageLimit, search: filterText.value.trim(), sort_by: props.sortBy }, ctrl.signal)
         if (seq !== galleryLoadSeq || ctrl.signal.aborted) return
         totalCount = res.total
         for (const it of res.items) {
@@ -299,14 +275,7 @@ async function loadGallery(
     } else {
       const offset = creators.value.length
       const res = await api.gallery(
-        {
-          offset,
-          limit: MORE_GALLERY_PAGE,
-          search: filterText.value.trim(),
-          sort_by: props.sortBy,
-        },
-        ctrl.signal,
-      )
+        { offset, limit: MORE_GALLERY_PAGE, search: filterText.value.trim(), sort_by: props.sortBy }, ctrl.signal)
       if (seq !== galleryLoadSeq || ctrl.signal.aborted) return
       total.value = res.total
       if (res.items.length > 0) {
@@ -352,10 +321,7 @@ function onListScroll(ev: Event) {
     })
   }
   if (
-    !loading.value &&
-    creators.value.length < total.value &&
-    el.scrollTop + el.clientHeight >= el.scrollHeight - 420
-  ) {
+    !loading.value && creators.value.length < total.value && el.scrollTop + el.clientHeight >= el.scrollHeight - 420) {
     loadGallery(false)
   }
 }
@@ -383,12 +349,8 @@ function onOpenPreview(creator: CreatorItem, clickedWork: WorkItem, fallbackIdx:
     listTitle,
     items: initialList,
     index: matchIdx >= 0 ? matchIdx : Math.min(fallbackIdx, Math.max(0, initialList.length - 1)),
-    asyncLoadFull: {
-      creatorId: targetCreatorId,
-      source: creator.source,
-      sortBy: 'published_desc',
-      clickedId: clickedWork.id,
-    },
+    asyncLoadFull: { creatorId: targetCreatorId, source: creator.source, sortBy: 'published_desc',
+      clickedId: clickedWork.id },
   })
 }
 
@@ -405,14 +367,8 @@ function onCardHover(ev: MouseEvent, w: WorkItem) {
   hoverTimer = setTimeout(() => {
     if (!targetEl.isConnected) return
     const rect = targetEl.getBoundingClientRect()
-    hoverAnchorRect.value = {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-    }
+    hoverAnchorRect.value = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width,
+      height: rect.height }
     hoverWork.value = w
   }, 340)
 }
@@ -508,28 +464,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="toolbar">
-        <input
-          v-model="filterText"
-          type="text"
-          class="creator-quick-input"
-          placeholder="筛选创作者名称或 @账号..."
-          @keydown.enter="loadGallery(true)"
-          @input="onFilterInput"
-        />
-        <FluentSelect
-          :model-value="sortBy"
-          :options="gallerySortOptions"
-          min-width="154px"
-          tip="创作者排序方式"
-          @update:model-value="emit('update:sortBy', $event)"
-        />
-        <button
-          type="button"
-          class="add-local-folder-btn"
-          :disabled="addingLocalFolder"
-          :data-tip="`将磁盘目录添加到${localFolderLabel}`"
-          @click="onAddLocalFolder"
-        >
+        <input v-model="filterText" type="text" class="creator-quick-input" placeholder="筛选创作者名称或 @账号..."
+          @keydown.enter="loadGallery(true)" @input="onFilterInput" />
+        <FluentSelect :model-value="sortBy" :options="gallerySortOptions" min-width="154px" tip="创作者排序方式"
+          @update:model-value="emit('update:sortBy', $event)" />
+        <button type="button" class="add-local-folder-btn" :disabled="addingLocalFolder"
+          :data-tip="`将磁盘目录添加到${localFolderLabel}`" @click="onAddLocalFolder">
           <span class="add-local-folder-ico" v-html="ICONS.plus"></span>
           <span>添加{{ localFolderLabel }}</span>
         </button>
@@ -538,18 +478,10 @@ onBeforeUnmount(() => {
     </div>
 
     <div ref="listScrollEl" class="creator-scroll" @scroll.passive="onListScroll">
-      <CreatorGalleryRow
-        v-for="creator in creators"
-        :key="`${creator.source}:${creator.id}`"
-        :creator="creator"
-        :sort-by="props.sortBy"
-        :bouncing-ids="bouncingIds"
-        @open-creator="onOpenLeftCreator(creator)"
-        @open-preview="(w, idx) => onOpenPreview(creator, w, idx)"
-        @heart-click="onHeartClick"
-        @card-hover="onCardHover"
-        @card-leave="onCardLeave"
-      />
+      <CreatorGalleryRow v-for="creator in creators" :key="`${creator.source}:${creator.id}`" :creator="creator"
+        :sort-by="props.sortBy" :bouncing-ids="bouncingIds" @open-creator="onOpenLeftCreator(creator)"
+        @open-preview="(w, idx) => onOpenPreview(creator, w, idx)" @heart-click="onHeartClick" @card-hover="onCardHover"
+        @card-leave="onCardLeave" />
 
       <div v-if="loading" class="loading-more">正在加载创作者...</div>
     </div>
@@ -559,63 +491,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.creator-quick-input {
-  height: 32px;
-  width: 210px;
-  border-radius: 5px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  padding: 0 11px;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  outline: none;
-}
-.creator-quick-input:focus {
-  border-color: var(--accent);
-}
+.creator-quick-input { height: 32px; width: 210px; border-radius: 5px; background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); padding: 0 11px; color: var(--text-primary); font-size: 12.5px; outline: none; }
+.creator-quick-input:focus { border-color: var(--accent); }
 
-.add-local-folder-btn {
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 5px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  font-size: 12.5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.add-local-folder-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-.add-local-folder-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.add-local-folder-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.add-local-folder-btn { height: 32px; padding: 0 11px; border-radius: 5px; background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 12.5px; display: inline-flex; align-items: center;
+  gap: 6px; cursor: pointer; white-space: nowrap; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.add-local-folder-btn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.add-local-folder-btn:disabled { opacity: 0.55; cursor: default; }
+.add-local-folder-ico { display: inline-flex; align-items: center; justify-content: center; }
 
-.creator-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 6px;
-}
+.creator-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 6px; }
 
-.loading-more {
-  text-align: center;
-  padding: 16px;
-  color: var(--text-muted);
-  font-size: 12.5px;
-}
+.loading-more { text-align: center; padding: 16px; color: var(--text-muted); font-size: 12.5px; }
 </style>

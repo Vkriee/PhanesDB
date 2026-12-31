@@ -15,46 +15,33 @@ import json
 import os
 from typing import Any, Callable
 
+def migrate(project_root: str, progress_cb: Callable[[str], None] | None = None) -> dict[str, Any]:
+  root = os.path.abspath(project_root)
+  theme_path = os.path.join(root, "data", "config", "theme.json")
+  if os.path.isfile(theme_path):
+    return {"migrated": False, "backup_dir": None, "skipped": True, "reason": "already_exists"}
 
-def migrate(
-    project_root: str,
-    progress_cb: Callable[[str], None] | None = None,
-) -> dict[str, Any]:
-    root = os.path.abspath(project_root)
-    theme_path = os.path.join(root, "data", "config", "theme.json")
-    if os.path.isfile(theme_path):
-        return {"migrated": False, "backup_dir": None, "skipped": True, "reason": "already_exists"}
+  settings_path = os.path.join(root, "data", "app_settings.json")
+  if not os.path.isfile(settings_path):
+    return {"migrated": False, "backup_dir": None, "skipped": True, "reason": "no_legacy_settings"}
 
-    settings_path = os.path.join(root, "data", "app_settings.json")
-    if not os.path.isfile(settings_path):
-        return {"migrated": False, "backup_dir": None, "skipped": True, "reason": "no_legacy_settings"}
+  try:
+    with open(settings_path, "r", encoding="utf-8") as f:
+      raw_settings = json.load(f)
+  except Exception:
+    raw_settings = {}
 
-    try:
-        with open(settings_path, "r", encoding="utf-8") as f:
-            raw_settings = json.load(f)
-    except Exception:
-        raw_settings = {}
+  prefs = raw_settings.get("preferences") if isinstance(raw_settings, dict) else {}
 
-    prefs = raw_settings.get("preferences") if isinstance(raw_settings, dict) else {}
+  from core.theme_config import save_theme_config, theme_from_legacy_preferences
+  from tools.migrations.runner import create_migration_backup
 
-    from core.theme_config import save_theme_config, theme_from_legacy_preferences
-    from tools.migrations.runner import create_migration_backup
+  backup_dir = create_migration_backup(root, "028_theme_tokens_config", [settings_path])
 
-    backup_dir = create_migration_backup(
-        root,
-        "028_theme_tokens_config",
-        [settings_path],
-    )
+  migrated_cfg = theme_from_legacy_preferences(prefs if isinstance(prefs, dict) else {})
+  saved = save_theme_config(migrated_cfg, path=theme_path)
 
-    migrated_cfg = theme_from_legacy_preferences(prefs if isinstance(prefs, dict) else {})
-    saved = save_theme_config(migrated_cfg, path=theme_path)
+  if progress_cb:
+    progress_cb(f"已从旧版设置迁移主题配置到 data/config/theme.json（预设：{saved['preset']}）。")
 
-    if progress_cb:
-        progress_cb(f"已从旧版设置迁移主题配置到 data/config/theme.json（预设：{saved['preset']}）。")
-
-    return {
-        "migrated": True,
-        "backup_dir": backup_dir,
-        "skipped": False,
-        "preset": saved["preset"],
-    }
+  return {"migrated": True, "backup_dir": backup_dir, "skipped": False, "preset": saved["preset"]}

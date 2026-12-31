@@ -15,18 +15,11 @@ export interface FolderRoleLinkResult {
   can_link_to_config: boolean
 }
 
-export function linkFolderToConfig(
-  creatorId: number,
-  source: string,
-  signal?: AbortSignal,
-): Promise<FolderRoleLinkResult> {
+export function linkFolderToConfig(creatorId: number, source: string,
+  signal?: AbortSignal): Promise<FolderRoleLinkResult> {
   const normSource = String(source || '').trim()
   if (!normSource) {
     return Promise.reject(new Error('缺少站点来源 source'))
   }
-  return apiPost<FolderRoleLinkResult>(
-    `/api/creators/${creatorId}/link-config`,
-    { source: normSource },
-    signal,
-  )
+  return apiPost<FolderRoleLinkResult>(`/api/creators/${creatorId}/link-config`, { source: normSource }, signal)
 }

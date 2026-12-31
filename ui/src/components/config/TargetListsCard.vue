@@ -28,13 +28,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (
-    e: 'save',
-    patch: Record<string, any>,
-    sectionId: string,
-    successMsg?: string,
-    autoCrawlRefs?: PluginTargetRef[],
-  ): void
+  (e: 'save', patch: Record<string, any>, sectionId: string, successMsg?: string,
+    autoCrawlRefs?: PluginTargetRef[]): void
   (e: 'notify', text: string): void
   (e: 'selectCreator', creatorId: number, source: string): void
 }>()
@@ -59,15 +54,10 @@ const targets = computed<string[]>(() => {
 const targetUi = computed(() => {
   const base = getPluginManifest(props.pluginId)?.target_ui || {}
   const list = primaryList.value
-  return {
-    id_prefix: list?.id_prefix !== undefined ? list.id_prefix : base.id_prefix,
-    case_insensitive:
-      list?.case_insensitive !== undefined ? list.case_insensitive : base.case_insensitive,
-    compact_long_id:
-      list?.compact_long_id !== undefined ? list.compact_long_id : base.compact_long_id,
-    preview_limit: base.preview_limit,
-    thumb_height: base.thumb_height,
-  }
+  return { id_prefix: list?.id_prefix !== undefined ? list.id_prefix : base.id_prefix,
+    case_insensitive: list?.case_insensitive !== undefined ? list.case_insensitive : base.case_insensitive,
+    compact_long_id: list?.compact_long_id !== undefined ? list.compact_long_id : base.compact_long_id,
+    preview_limit: base.preview_limit, thumb_height: base.thumb_height }
 })
 
 const showPreviews = computed(() => primaryList.value?.show_previews !== false)
@@ -120,14 +110,7 @@ function mergePatches(base: Record<string, any>, extra: Record<string, any>): Re
   const out: Record<string, any> = { ...base }
   for (const [k, v] of Object.entries(extra)) {
     const cur = out[k]
-    if (
-      cur &&
-      typeof cur === 'object' &&
-      !Array.isArray(cur) &&
-      v &&
-      typeof v === 'object' &&
-      !Array.isArray(v)
-    ) {
+    if (cur && typeof cur === 'object' && !Array.isArray(cur) && v && typeof v === 'object' && !Array.isArray(v)) {
       out[k] = mergePatches(cur, v)
     } else {
       out[k] = v
@@ -157,11 +140,8 @@ function setItemFilterValue(target: string, value: string) {
 }
 
 function itemDisplay(target: string, includePrefix = true): string {
-  return formatTargetDisplay(target, props.pluginId, {
-    includePrefix,
-    idPrefix: targetUi.value.id_prefix ?? '',
-    compactLongId: Boolean(targetUi.value.compact_long_id),
-  })
+  return formatTargetDisplay(target, props.pluginId, { includePrefix, idPrefix: targetUi.value.id_prefix ?? '',
+    compactLongId: Boolean(targetUi.value.compact_long_id) })
 }
 
 const previewLimit = computed(() => {
@@ -182,10 +162,7 @@ async function loadPreviews() {
     return
   }
   try {
-    const res = await api.pluginTargetPreviews(props.pluginId, {
-      targets: current,
-      preview_limit: previewLimit.value,
-    })
+    const res = await api.pluginTargetPreviews(props.pluginId, { targets: current, preview_limit: previewLimit.value })
     if (seq !== previewReqSeq) return
     previewMap.value = res.items || {}
   } catch {
@@ -300,12 +277,8 @@ async function addTargets() {
   const addedLabel = itemDisplay(added[0], false)
   const baseMsg = added.length === 1 ? `已添加 ${addedLabel}` : `已添加 ${added.length} 项${itemLabel.value}`
   const msg = failedMsgs.length > 0 ? `${baseMsg}（${failedMsgs.length} 条解析失败）` : baseMsg
-  const autoRefs: PluginTargetRef[] = added.map((t) => ({
-    kind: 'config_target',
-    field: targetKey.value,
-    value: t,
-    label: itemDisplay(t, false),
-  }))
+  const autoRefs: PluginTargetRef[] = added.map((t) => ({ kind: 'config_target', field: targetKey.value, value: t,
+    label: itemDisplay(t, false) }))
   emit('save', buildPatch(targetKey.value, next), props.section.id, msg, autoRefs)
 }
 
@@ -320,10 +293,7 @@ function commitRemoveTarget(target: string) {
     const currentMap = getCurrentFilterMap()
     const existingKey = findFilterEntryKey(currentMap, target)
     if (existingKey !== null) {
-      const nextMap: Record<string, any> = {
-        ...currentMap,
-        [keyToRemove]: filter.default,
-      }
+      const nextMap: Record<string, any> = { ...currentMap, [keyToRemove]: filter.default }
       if (existingKey !== keyToRemove) {
         nextMap[existingKey] = filter.default
       }
@@ -349,12 +319,8 @@ function removeTarget(target: string) {
   }
   const removedFilter = itemFilter.value ? getItemFilterValue(target) : undefined
   requestRemoveTargetWithFolderOption(
-    {
-      source: creator.source || props.source,
-      creatorId: creator.id,
-      displayName: rowTitle(target),
-      fullFolderPath: creator.full_folder_path || creator.folder_rel_path,
-    },
+    { source: creator.source || props.source, creatorId: creator.id, displayName: rowTitle(target),
+      fullFolderPath: creator.full_folder_path || creator.folder_rel_path },
     () => commitRemoveTarget(target),
     {
       removedTargetPayload: {
@@ -377,25 +343,15 @@ function removeTarget(target: string) {
     <!-- 顶部添加画师输入条 -->
     <form class="add-bar" @submit.prevent="addTargets">
       <div class="add-input-wrap">
-        <input
-          v-model="addInput"
-          type="text"
-          class="add-input"
-          :placeholder="primaryList?.placeholder || '输入画师账号或主页链接，回车添加'"
-          autocomplete="off"
-          spellcheck="false"
-        />
+        <input v-model="addInput" type="text" class="add-input"
+          :placeholder="primaryList?.placeholder || '输入画师账号或主页链接，回车添加'" autocomplete="off" spellcheck="false" />
         <span v-if="resolving" class="status-pill saving">解析中...</span>
         <span v-else-if="saveState === 'saving'" class="status-pill saving">保存中...</span>
         <span v-else-if="saveState === 'saved'" class="status-pill saved">
           <span class="save-ico" v-html="ICONS.check"></span>已保存
         </span>
       </div>
-      <button
-        type="submit"
-        class="add-btn"
-        :disabled="!addInput.trim() || saveState === 'saving' || resolving"
-      >
+      <button type="submit" class="add-btn" :disabled="!addInput.trim() || saveState === 'saving' || resolving">
         <span class="add-ico" v-html="ICONS.plus"></span>
         <span>添加</span>
       </button>
@@ -404,24 +360,12 @@ function removeTarget(target: string) {
 
     <!-- 等高图库式画师名单 -->
     <div v-if="targets.length > 0" class="rows-surface">
-      <TargetGalleryRow
-        v-for="target in targets"
-        :key="itemKey(target)"
-        :source="source"
-        :title="rowTitle(target)"
-        :subtitle="rowSubtitle(target)"
-        :creator="creatorForTarget(target)"
-        :thumb-height="thumbHeight"
-        empty-hint="待抓取"
-        @open-creator="(c) => emit('selectCreator', c.id, c.source)"
-      >
+      <TargetGalleryRow v-for="target in targets" :key="itemKey(target)" :source="source" :title="rowTitle(target)"
+        :subtitle="rowSubtitle(target)" :creator="creatorForTarget(target)" :thumb-height="thumbHeight" empty-hint="待抓取"
+        @open-creator="(c) => emit('selectCreator', c.id, c.source)">
         <template #actions>
           <div v-if="itemFilter" class="item-filter-group" @click.stop>
-            <button
-              v-for="opt in itemFilter.options"
-              :key="opt.value"
-              type="button"
-              class="item-filter-btn"
+            <button v-for="opt in itemFilter.options" :key="opt.value" type="button" class="item-filter-btn"
               :class="{
                 active: getItemFilterValue(target) === opt.value,
                 custom:
@@ -429,13 +373,11 @@ function removeTarget(target: string) {
                   opt.value !== itemFilter.default,
               }"
               :aria-pressed="getItemFilterValue(target) === opt.value"
-              @click.stop="setItemFilterValue(target, opt.value)"
-            >
+              @click.stop="setItemFilterValue(target, opt.value)">
               {{ opt.label }}
             </button>
           </div>
-          <SingleCrawlActionBtn
-            :plugin="plugin"
+          <SingleCrawlActionBtn :plugin="plugin"
             :target-ref="{
               kind: 'config_target',
               field: targetKey,
@@ -443,14 +385,8 @@ function removeTarget(target: string) {
               label: rowTitle(target),
             }"
             :match-values="[target, itemKey(target), creatorForTarget(target)?.handle, creatorForTarget(target)?.external_id]"
-            @notify="emit('notify', $event)"
-          />
-          <button
-            type="button"
-            class="remove-btn"
-            :data-tip="`移出列表`"
-            @click="removeTarget(target)"
-          >
+            @notify="emit('notify', $event)" />
+          <button type="button" class="remove-btn" :data-tip="`移出列表`" @click="removeTarget(target)">
             <span class="remove-ico" v-html="ICONS.clear"></span>
           </button>
         </template>
@@ -464,194 +400,56 @@ function removeTarget(target: string) {
 </template>
 
 <style scoped>
-.targets-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+.targets-section { display: flex; flex-direction: column; gap: 10px; }
 
-.add-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.add-bar { display: flex; align-items: center; gap: 8px; }
 
-.add-input-wrap {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-input);
-  transition: border-color 0.14s ease, background-color 0.14s ease;
-}
-.add-input-wrap:hover {
-  border-color: var(--border-strong);
-}
-.add-input-wrap:focus-within {
-  border-color: var(--accent);
-}
+.add-input-wrap { flex: 1; min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 9px;
+  border: 1px solid var(--border-subtle); background: var(--bg-input); transition: border-color 0.14s ease, background-color 0.14s ease; }
+.add-input-wrap:hover { border-color: var(--border-strong); }
+.add-input-wrap:focus-within { border-color: var(--accent); }
 
-.add-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  outline: none;
-}
-.add-input::placeholder {
-  color: var(--text-muted);
-}
+.add-input { flex: 1; min-width: 0; height: 100%; border: none; background: transparent; color: var(--text-primary); font-size: 13px;
+  outline: none; }
+.add-input::placeholder { color: var(--text-muted); }
 
-.status-pill {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-.status-pill.saving {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.status-pill.saved {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-}
-.save-ico {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
-}
+.status-pill { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 8px;
+  border-radius: 999px; }
+.status-pill.saving { color: var(--accent); background: var(--accent-soft); }
+.status-pill.saved { color: var(--status-success); background: var(--status-success-bg); }
+.save-ico { display: inline-flex; width: 11px; height: 11px; }
 
-.add-btn {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 9px;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease, opacity 0.14s ease;
-}
-.add-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent);
-}
-.add-btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.add-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.add-ico {
-  display: inline-flex;
-  width: 12px;
-  height: 12px;
-}
+.add-btn { height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--accent-border); background: var(--accent-soft);
+  color: var(--accent); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  flex-shrink: 0; transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease, opacity 0.14s ease; }
+.add-btn:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent); }
+.add-btn:active:not(:disabled) { transform: scale(0.97); }
+.add-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.add-ico { display: inline-flex; width: 12px; height: 12px; }
 
-.rows-surface {
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  overflow: hidden;
-}
+.rows-surface { border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-surface); overflow: hidden; }
 
-.empty-surface {
-  border-radius: 10px;
-  border: 1px dashed var(--border-subtle);
-  background: var(--bg-surface);
-  padding: 28px 16px;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
+.empty-surface { border-radius: 10px; border: 1px dashed var(--border-subtle); background: var(--bg-surface); padding: 28px 16px;
+  text-align: center; font-size: 12.5px; color: var(--text-muted); }
 
-.item-filter-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  padding: 2px;
-  margin-right: 2px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--dialog-seg-track-bg);
-  flex-shrink: 0;
-}
+.item-filter-group { display: inline-flex; align-items: center; gap: 1px; padding: 2px; margin-right: 2px; border-radius: 7px;
+  border: 1px solid var(--border-subtle); background: var(--dialog-seg-track-bg); flex-shrink: 0; }
 
-.item-filter-btn {
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 5px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
+.item-filter-btn { height: 22px; padding: 0 7px; border-radius: 5px; border: none; background: transparent; color: var(--text-muted);
+  font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease; }
 
-.item-filter-btn:hover:not(.active) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
+.item-filter-btn:hover:not(.active) { background: var(--bg-hover); color: var(--text-primary); }
 
-.item-filter-btn.active {
-  background: var(--dialog-seg-active-bg);
-  color: var(--text-primary);
-  font-weight: 600;
-}
+.item-filter-btn.active { background: var(--dialog-seg-active-bg); color: var(--text-primary); font-weight: 600; }
 
-.item-filter-btn.active.custom {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
+.item-filter-btn.active.custom { background: var(--accent-soft); color: var(--accent); }
 
-.remove-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
+.remove-btn { width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent; background: transparent;
+  color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.55;
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
 :deep(.tg-row:hover) .remove-btn,
-.remove-btn:focus-visible {
-  opacity: 1;
-}
-.remove-btn:hover {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.remove-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.remove-btn:focus-visible { opacity: 1; }
+.remove-btn:hover { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.remove-ico { display: inline-flex; align-items: center; justify-content: center; }
 </style>

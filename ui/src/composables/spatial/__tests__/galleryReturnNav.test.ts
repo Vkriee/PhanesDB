@@ -22,20 +22,9 @@ registerHooks({
 const { useSpatialStageState } = await import('../useSpatialStageState.ts')
 
 function createWork(id: number, source = 'twitter'): WorkItem {
-  return {
-    id,
-    source,
-    creator_id: 1,
-    creator_name: 'tester',
-    creator_handle: 'tester',
-    text: `work-${id}`,
-    is_favorite: 0,
-    media_type: 'image',
-    photo_count: 1,
-    video_count: 0,
-    like_count: 0,
-    published_at: 1000 + id,
-  } as WorkItem
+  return { id, source, creator_id: 1, creator_name: 'tester', creator_handle: 'tester', text: `work-${id}`,
+    is_favorite: 0, media_type: 'image', photo_count: 1, video_count: 0, like_count: 0,
+    published_at: 1000 + id } as WorkItem
 }
 
 test('useSpatialStageState preserves folderEntryStack across search/settings and supports explicit home reset', async () => {
@@ -72,10 +61,7 @@ test('useSpatialStageState preserves folderEntryStack across search/settings and
   try {
     stage.openFolderPicker('cluster')
     await nextTick()
-    assert.deepEqual(stage.captureSpatialSnapshot(), {
-      spatialPickerOpen: 'cluster',
-      folderReturnPicker: null,
-    })
+    assert.deepEqual(stage.captureSpatialSnapshot(), { spatialPickerOpen: 'cluster', folderReturnPicker: null })
 
     // 从图库进入文件夹
     stage.triggerFolderExpand(null, 88, 'twitter', 'cluster')
@@ -83,10 +69,7 @@ test('useSpatialStageState preserves folderEntryStack across search/settings and
     activeCreatorId.value = 88
     activeCreatorSource.value = 'twitter'
     await nextTick()
-    assert.deepEqual(stage.captureSpatialSnapshot(), {
-      spatialPickerOpen: null,
-      folderReturnPicker: 'cluster',
-    })
+    assert.deepEqual(stage.captureSpatialSnapshot(), { spatialPickerOpen: null, folderReturnPicker: 'cluster' })
 
     // 经由 search 与 settings 往返不得清空 folderEntryStack
     stage.resetForNavigation({ preserveFolderEntryStack: true })
@@ -105,32 +88,16 @@ test('useSpatialStageState preserves folderEntryStack across search/settings and
     stage.resetForNavigation()
     assert.equal(stage.folderReturnPickerSource.value, null)
     stage.applySpatialSnapshot(
-      {
-        view: 'artist',
-        creatorId: 88,
-        creatorSource: 'twitter',
-        workId: null,
-        workSource: '',
-        workSeriesId: null,
-      },
-      { spatialPickerOpen: null, folderReturnPicker: 'cluster' },
-    )
+      { view: 'artist', creatorId: 88, creatorSource: 'twitter', workId: null, workSource: '', workSeriesId: null },
+      { spatialPickerOpen: null, folderReturnPicker: 'cluster' })
     assert.equal(stage.folderReturnPickerSource.value, 'cluster')
 
     // 退栈回图库时 pendingReopenPickerSource 不被旧快照的 spatialPickerOpen: null 覆写
     assert.equal(stage.consumeReturnToPicker(true), false)
     activeView.value = 'favorites'
     stage.applySpatialSnapshot(
-      {
-        view: 'favorites',
-        creatorId: null,
-        creatorSource: '',
-        workId: null,
-        workSource: '',
-        workSeriesId: null,
-      },
-      { spatialPickerOpen: null, folderReturnPicker: null },
-    )
+      { view: 'favorites', creatorId: null, creatorSource: '', workId: null, workSource: '', workSeriesId: null },
+      { spatialPickerOpen: null, folderReturnPicker: null })
     await nextTick()
     assert.equal(stage.clusterOpen.value, true)
 
@@ -146,15 +113,8 @@ test('useSpatialStageState preserves folderEntryStack across search/settings and
 
 test('Scene B: cluster -> artist -> detail -> search(tag/author) -> back -> back -> back returns to cluster, and explicit home still goes home', async () => {
   const settings = ref({
-    ui_state: {
-      active_view: 'favorites',
-      active_plugin_id: '',
-      active_creator_id: null,
-      active_creator_source: '',
-      active_work_id: null,
-      active_work_source: '',
-      active_hunter_session_id: null,
-    },
+    ui_state: { active_view: 'favorites', active_plugin_id: '', active_creator_id: null, active_creator_source: '',
+      active_work_id: null, active_work_source: '', active_hunter_session_id: null },
   } as AppSettings)
   const activePluginPageId = ref('logs')
   const activeCatsGlobalPageId = ref('plugins')
@@ -193,10 +153,8 @@ test('Scene B: cluster -> artist -> detail -> search(tag/author) -> back -> back
     }),
   )!
 
-  const unregister = registerSpatialNavStateAdapter({
-    capture: () => liveStage.captureSpatialSnapshot(),
-    apply: (entry, spatial) => liveStage.applySpatialSnapshot(entry, spatial),
-  })
+  const unregister = registerSpatialNavStateAdapter({ capture: () => liveStage.captureSpatialSnapshot(),
+    apply: (entry, spatial) => liveStage.applySpatialSnapshot(entry, spatial) })
 
   const nav = useNavHistory({
     settings,
@@ -253,13 +211,8 @@ test('Scene B: cluster -> artist -> detail -> search(tag/author) -> back -> back
     assert.equal(nav.navHistory.value[1].folderReturnPicker, 'cluster')
 
     // 3. 在文件夹内打开图片浏览页 (DetailView)
-    detailContext.value = {
-      listTitle: 'Artist 42',
-      items: [createWork(101, 'pixiv')],
-      currentIndex: 0,
-      initialMediaIndex: 0,
-      originView: 'artist',
-    }
+    detailContext.value = { listTitle: 'Artist 42', items: [createWork(101, 'pixiv')], currentIndex: 0,
+      initialMediaIndex: 0, originView: 'artist' }
     nav.pushNavSnapshot()
     await nextTick()
     assert.equal(nav.navCursor.value, 2)
@@ -326,15 +279,8 @@ test('Scene B: cluster -> artist -> detail -> search(tag/author) -> back -> back
 
 test('Scene B nested: cluster -> artist -> work_folder -> detail -> search -> back steps back cleanly to cluster', async () => {
   const settings = ref({
-    ui_state: {
-      active_view: 'favorites',
-      active_plugin_id: '',
-      active_creator_id: null,
-      active_creator_source: '',
-      active_work_id: null,
-      active_work_source: '',
-      active_hunter_session_id: null,
-    },
+    ui_state: { active_view: 'favorites', active_plugin_id: '', active_creator_id: null, active_creator_source: '',
+      active_work_id: null, active_work_source: '', active_hunter_session_id: null },
   } as AppSettings)
   const activePluginPageId = ref('logs')
   const activeCatsGlobalPageId = ref('plugins')
@@ -421,13 +367,8 @@ test('Scene B nested: cluster -> artist -> work_folder -> detail -> search -> ba
     assert.equal(stage.folderReturnPickerSource.value, null)
 
     // 打开大图 -> 跳转 search
-    detailContext.value = {
-      listTitle: 'Work 555',
-      items: [createWork(555, 'pixiv')],
-      currentIndex: 0,
-      initialMediaIndex: 0,
-      originView: 'work_folder',
-    }
+    detailContext.value = { listTitle: 'Work 555', items: [createWork(555, 'pixiv')], currentIndex: 0,
+      initialMediaIndex: 0, originView: 'work_folder' }
     nav.pushNavSnapshot()
     await nextTick()
 
@@ -475,10 +416,8 @@ test('Scene B nested: cluster -> artist -> work_folder -> detail -> search -> ba
 
 function createForwardNavHarness(initialView: ActiveViewType = 'favorites') {
   const settings = ref({
-    ui_state: {
-      active_view: initialView, active_plugin_id: '', active_creator_id: null, active_creator_source: '',
-      active_work_id: null, active_work_source: '', active_hunter_session_id: null,
-    },
+    ui_state: { active_view: initialView, active_plugin_id: '', active_creator_id: null, active_creator_source: '',
+      active_work_id: null, active_work_source: '', active_hunter_session_id: null },
   } as AppSettings)
   const activePluginPageId = ref('logs'), activeCatsGlobalPageId = ref('plugins')
   const activeWorkChapterKey = ref<string | null>(null), activeWorkSeriesId = ref<number | null>(null)
@@ -490,24 +429,20 @@ function createForwardNavHarness(initialView: ActiveViewType = 'favorites') {
   performance.now = () => mockNow
 
   const scope = effectScope()
-  const stage = scope.run(() => useSpatialStageState({
-    activeView: computed(() => settings.value.ui_state.active_view),
+  const stage = scope.run(() => useSpatialStageState({ activeView: computed(() => settings.value.ui_state.active_view),
     activeCreatorId: computed(() => settings.value.ui_state.active_creator_id),
     activeCreatorSource: computed(() => settings.value.ui_state.active_creator_source),
     activeWorkId: computed(() => settings.value.ui_state.active_work_id),
     activeWorkSource: computed(() => settings.value.ui_state.active_work_source),
     activeWorkSeriesId: computed(() => activeWorkSeriesId.value),
-    activeWorkChapterKey: computed(() => activeWorkChapterKey.value),
-    committedSearch, committedSearchAuthor, detailOpen: computed(() => Boolean(detailContext.value)),
-    trashOpen, wallpaperPaused, onCloseTrash: () => { trashOpen.value = false },
-  }))!
-  const unregister = registerSpatialNavStateAdapter({
-    capture: () => stage.captureSpatialSnapshot(),
+    activeWorkChapterKey: computed(() => activeWorkChapterKey.value), committedSearch, committedSearchAuthor,
+    detailOpen: computed(() => Boolean(detailContext.value)), trashOpen, wallpaperPaused,
+    onCloseTrash: () => { trashOpen.value = false } }))!
+  const unregister = registerSpatialNavStateAdapter({ capture: () => stage.captureSpatialSnapshot(),
     apply: (entry, spatial) => stage.applySpatialSnapshot(entry, spatial),
     interceptForward: (cursor) => !trashOpen.value && stage.consumeForwardToPicker(cursor),
     syncCursor: (cursor) => stage.syncNavCursor(cursor),
-    onBranchTruncated: (fromCursor) => stage.onNavBranchTruncated(fromCursor),
-  })
+    onBranchTruncated: (fromCursor) => stage.onNavBranchTruncated(fromCursor) })
   const nav = useNavHistory({
     settings, activePluginPageId, activeCatsGlobalPageId, activeWorkChapterKey, activeWorkSeriesId,
     searchInput, committedSearch, committedSearchAuthor, previousNonSettingsView, detailContext,
@@ -541,12 +476,9 @@ function createForwardNavHarness(initialView: ActiveViewType = 'favorites') {
   const mouseBack = () => { mockNow += 100; nav.navigateHistoryBack() }
   const mouseForward = () => { mockNow += 100; nav.navigateHistoryForward() }
   const canUiGoForward = () => nav.navCursor.value < nav.navHistory.value.length - 1 || (!trashOpen.value && stage.canForwardToPicker.value)
-  return {
-    settings, committedSearch, detailContext, trashOpen, stage, nav, enterArtist,
-    topBarBack, topBarForward, mouseBack, mouseForward, canUiGoForward,
-    getBeforeForwardCalls: () => beforeForwardCalls,
-    dispose: () => { unregister(); scope.stop(); performance.now = origPerfNow },
-  }
+  return { settings, committedSearch, detailContext, trashOpen, stage, nav, enterArtist, topBarBack, topBarForward,
+    mouseBack, mouseForward, canUiGoForward, getBeforeForwardCalls: () => beforeForwardCalls,
+    dispose: () => { unregister(); scope.stop(); performance.now = origPerfNow } }
 }
 
 test('Forward 1: Home -> Gallery -> Folder -> Back(Gallery) -> Back(Home) -> Forward(Gallery) -> Forward(Folder) twice via mouse & TopBar', async () => {

@@ -112,21 +112,13 @@ function getFolderDisplayName(folder: TrashFolderItem): string {
   return folder.display_name || folder.handle || `#${folder.creator_id}`
 }
 
-function runPurgeFolder(
-  folder: TrashFolderItem,
-  forceLocal: boolean,
-  notify: TrashNotifyFn,
-): boolean {
+function runPurgeFolder(folder: TrashFolderItem, forceLocal: boolean, notify: TrashNotifyFn): boolean {
   const key = makeFolderPendingKey(folder.source, folder.id)
   if (folderPendingActions.has(key)) return false
   if (isSameFolder(activeFolder.value, folder)) clearActiveTrashFolder()
   const name = getFolderDisplayName(folder)
   folderPendingActions.set(key, 'purging')
-  notify(
-    forceLocal
-      ? `正在后台仅彻底删除本地文件夹「${name}」…`
-      : `已在后台彻底删除文件夹「${name}」…`,
-  )
+  notify(forceLocal ? `正在后台仅彻底删除本地文件夹「${name}」…` : `已在后台彻底删除文件夹「${name}」…`)
 
   void (async () => {
     try {
@@ -174,10 +166,7 @@ function runPurgeFolder(
   return true
 }
 
-function runRestoreFolder(
-  folder: TrashFolderItem,
-  notify: TrashNotifyFn,
-): boolean {
+function runRestoreFolder(folder: TrashFolderItem, notify: TrashNotifyFn): boolean {
   const key = makeFolderPendingKey(folder.source, folder.id)
   if (folderPendingActions.has(key)) return false
   if (isSameFolder(activeFolder.value, folder)) clearActiveTrashFolder()
@@ -313,11 +302,7 @@ export function useTrashLoader(opts: {
       loadError.value = ''
     }
     try {
-      const qs = new URLSearchParams({
-        action_type: opts.actionFilter.value,
-        offset: '0',
-        limit: '1000',
-      })
+      const qs = new URLSearchParams({ action_type: opts.actionFilter.value, offset: '0', limit: '1000' })
       const res = await apiGet<TrashListResponse>(`/api/trash?${qs.toString()}`, abortCtrl.signal)
       if (seq !== reqSeq) return
       const nextItems = res.items || []
@@ -379,10 +364,7 @@ export function useTrashLoader(opts: {
     purgeRetryMessage.value = ''
   }
 
-  function restoreFolder(
-    folder: TrashFolderItem,
-    notify: TrashNotifyFn,
-  ): boolean {
+  function restoreFolder(folder: TrashFolderItem, notify: TrashNotifyFn): boolean {
     return runRestoreFolder(folder, notify)
   }
 
@@ -457,35 +439,9 @@ export function useTrashLoader(opts: {
     }
   })
 
-  return {
-    items,
-    folders,
-    total,
-    folderCount,
-    trashCount,
-    loading,
-    loadError,
-    folderBusy,
-    getFolderPendingAction,
-    isFolderPending,
-    activeFolder,
-    activeFolderItems,
-    activeFolderTotal,
-    activeFolderHasMore,
-    activeFolderLoading,
-    activeFolderLoadingMore,
-    activeFolderError,
-    openFolder,
-    loadMoreActiveFolder,
-    retryActiveFolder,
-    closeActiveFolder,
-    pendingPurgeFolder,
-    purgeRetryForceLocal,
-    purgeRetryMessage,
-    requestPurgeFolder,
-    cancelPurgeFolder,
-    restoreFolder,
-    confirmPurgeFolder,
-    reload: () => load(false),
-  }
+  return { items, folders, total, folderCount, trashCount, loading, loadError, folderBusy, getFolderPendingAction,
+    isFolderPending, activeFolder, activeFolderItems, activeFolderTotal, activeFolderHasMore, activeFolderLoading,
+    activeFolderLoadingMore, activeFolderError, openFolder, loadMoreActiveFolder, retryActiveFolder, closeActiveFolder,
+    pendingPurgeFolder, purgeRetryForceLocal, purgeRetryMessage, requestPurgeFolder, cancelPurgeFolder, restoreFolder,
+    confirmPurgeFolder, reload: () => load(false) }
 }

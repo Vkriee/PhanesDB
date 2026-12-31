@@ -2,10 +2,7 @@
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  resolveTargetMediaPageIndex,
-  resolveWorkStepTarget,
-} from '../useDetailNavigation.ts'
+import { resolveTargetMediaPageIndex, resolveWorkStepTarget } from '../useDetailNavigation.ts'
 
 test('resolveTargetMediaPageIndex matches exact contiguous and sparse media_index values', () => {
   const contiguous = [{ media_index: 0 }, { media_index: 1 }, { media_index: 2 }, { media_index: 3 }]
@@ -36,39 +33,15 @@ test('resolveTargetMediaPageIndex safely clamps missing, out-of-range, negative,
 })
 
 test('resolveWorkStepTarget keeps each search hit media_index when switching next/prev', () => {
-  assert.deepEqual(resolveWorkStepTarget({ media_index: 3 }, 'next'), {
-    mediaIndex: 3,
-    landOnLastMedia: false,
-  })
-  assert.deepEqual(resolveWorkStepTarget({ media_index: 0 }, 'next'), {
-    mediaIndex: 0,
-    landOnLastMedia: false,
-  })
-  assert.deepEqual(resolveWorkStepTarget({ media_index: 4 }, 'prev'), {
-    mediaIndex: 4,
-    landOnLastMedia: false,
-  })
-  assert.deepEqual(resolveWorkStepTarget({ media_index: 0 }, 'prev'), {
-    mediaIndex: 0,
-    landOnLastMedia: false,
-  })
+  assert.deepEqual(resolveWorkStepTarget({ media_index: 3 }, 'next'), { mediaIndex: 3, landOnLastMedia: false })
+  assert.deepEqual(resolveWorkStepTarget({ media_index: 0 }, 'next'), { mediaIndex: 0, landOnLastMedia: false })
+  assert.deepEqual(resolveWorkStepTarget({ media_index: 4 }, 'prev'), { mediaIndex: 4, landOnLastMedia: false })
+  assert.deepEqual(resolveWorkStepTarget({ media_index: 0 }, 'prev'), { mediaIndex: 0, landOnLastMedia: false })
 })
 
 test('resolveWorkStepTarget preserves normal gallery navigation when media_index is absent', () => {
-  assert.deepEqual(resolveWorkStepTarget({}, 'next'), {
-    mediaIndex: 0,
-    landOnLastMedia: false,
-  })
-  assert.deepEqual(resolveWorkStepTarget(undefined, 'next'), {
-    mediaIndex: 0,
-    landOnLastMedia: false,
-  })
-  assert.deepEqual(resolveWorkStepTarget({}, 'prev'), {
-    mediaIndex: undefined,
-    landOnLastMedia: true,
-  })
-  assert.deepEqual(resolveWorkStepTarget(undefined, 'prev'), {
-    mediaIndex: undefined,
-    landOnLastMedia: true,
-  })
+  assert.deepEqual(resolveWorkStepTarget({}, 'next'), { mediaIndex: 0, landOnLastMedia: false })
+  assert.deepEqual(resolveWorkStepTarget(undefined, 'next'), { mediaIndex: 0, landOnLastMedia: false })
+  assert.deepEqual(resolveWorkStepTarget({}, 'prev'), { mediaIndex: undefined, landOnLastMedia: true })
+  assert.deepEqual(resolveWorkStepTarget(undefined, 'prev'), { mediaIndex: undefined, landOnLastMedia: true })
 })

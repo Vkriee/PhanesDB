@@ -31,10 +31,7 @@ export function useAutoCrawlPreference() {
       // ignore storage errors
     }
   }
-  return {
-    autoCrawlOnAdd,
-    setAutoCrawlOnAdd,
-  }
+  return { autoCrawlOnAdd, setAutoCrawlOnAdd }
 }
 
 export function getPluginReadiness(plugin: PluginItem | null | undefined): PluginReadiness | null {
@@ -55,12 +52,8 @@ function normalizeCandidate(val: string, caseInsensitive: boolean): string {
   return caseInsensitive ? s.toLowerCase() : s
 }
 
-function taskMatchesCandidates(
-  task: PluginCrawlTask | null | undefined,
-  candidates: Set<string>,
-  caseInsensitive: boolean,
-  creatorId?: number | null,
-): boolean {
+function taskMatchesCandidates(task: PluginCrawlTask | null | undefined, candidates: Set<string>,
+  caseInsensitive: boolean, creatorId?: number | null): boolean {
   if (!task || !task.is_single) return false
   if (
     typeof creatorId === 'number' &&
@@ -88,11 +81,8 @@ export interface TargetTaskState {
   position?: number
 }
 
-export function findTargetTaskState(
-  plugin: PluginItem | null | undefined,
-  rawCandidates: Array<string | number | null | undefined>,
-  opts?: { creatorId?: number | null },
-): TargetTaskState {
+export function findTargetTaskState(plugin: PluginItem | null | undefined,
+  rawCandidates: Array<string | number | null | undefined>, opts?: { creatorId?: number | null }): TargetTaskState {
   if (!plugin) return { state: 'idle' }
   const caseInsensitive = Boolean(plugin.manifest?.target_ui?.case_insensitive)
   const candidates = new Set<string>()
@@ -107,10 +97,7 @@ export function findTargetTaskState(
   }
 
   const active = plugin.status?.active_task
-  if (
-    plugin.status?.state === 'running' &&
-    taskMatchesCandidates(active, candidates, caseInsensitive, creatorId)
-  ) {
+  if (plugin.status?.state === 'running' && taskMatchesCandidates(active, candidates, caseInsensitive, creatorId)) {
     return { state: 'running', task: active || undefined, position: 0 }
   }
   const queue = plugin.status?.queue || []
@@ -122,11 +109,8 @@ export function findTargetTaskState(
   return { state: 'idle' }
 }
 
-export function summarizeCrawlResults(
-  pluginLabel: string,
-  results: CrawlTargetResultItem[],
-  trigger: 'auto_add' | 'manual',
-): { message: string; hasNotReady: boolean; notReadyReason?: string } {
+export function summarizeCrawlResults(pluginLabel: string, results: CrawlTargetResultItem[],
+  trigger: 'auto_add' | 'manual'): { message: string; hasNotReady: boolean; notReadyReason?: string } {
   const started = results.filter((r) => r.status === 'started')
   const queued = results.filter((r) => r.status === 'queued')
   const running = results.filter((r) => r.status === 'already_running')
@@ -136,69 +120,37 @@ export function summarizeCrawlResults(
 
   if (started.length > 0 && queued.length === 0) {
     const label = started[0].display_label || pluginLabel
-    return {
-      message: started[0].mode === 'traverse' ? `已开始遍历补全：${label}` : `已开始同步：${label}`,
-      hasNotReady: false,
-    }
+    return { message: started[0].mode === 'traverse' ? `已开始遍历补全：${label}` : `已开始同步：${label}`, hasNotReady: false }
   }
   if (started.length > 0 && queued.length > 0) {
-    return {
-      message: `已开始同步 ${started[0].display_label || ''}，另有 ${queued.length} 项已加入队列`,
-      hasNotReady: false,
-    }
+    return { message: `已开始同步 ${started[0].display_label || ''}，另有 ${queued.length} 项已加入队列`, hasNotReady: false }
   }
   if (queued.length > 0) {
     if (queued.length === 1) {
       const q = queued[0]
-      return {
-        message: `已加入 ${pluginLabel} 队列（第 ${q.position ?? 1} 位）：${q.display_label || ''}`,
-        hasNotReady: false,
-      }
+      return { message: `已加入 ${pluginLabel} 队列（第 ${q.position ?? 1} 位）：${q.display_label || ''}`, hasNotReady: false }
     }
-    return {
-      message: `已将 ${queued.length} 项加入 ${pluginLabel} 爬取队列`,
-      hasNotReady: false,
-    }
+    return { message: `已将 ${queued.length} 项加入 ${pluginLabel} 爬取队列`, hasNotReady: false }
   }
   if (deduped.length > 0) {
     const d = deduped[0]
     if (d.upgraded) {
-      return {
-        message: `已将队列中的 ${d.display_label || ''} 升级为遍历补全`,
-        hasNotReady: false,
-      }
+      return { message: `已将队列中的 ${d.display_label || ''} 升级为遍历补全`, hasNotReady: false }
     }
-    return {
-      message: `${d.display_label || '目标'} 已在队列中（第 ${d.position ?? 1} 位）`,
-      hasNotReady: false,
-    }
+    return { message: `${d.display_label || '目标'} 已在队列中（第 ${d.position ?? 1} 位）`, hasNotReady: false }
   }
   if (running.length > 0) {
-    return {
-      message: `${running[0].display_label || '目标'} 正在同步中`,
-      hasNotReady: false,
-    }
+    return { message: `${running[0].display_label || '目标'} 正在同步中`, hasNotReady: false }
   }
   if (notReady.length > 0) {
     const reason = notReady[0].reason || '尚未就绪'
     if (trigger === 'auto_add') {
-      return {
-        message: `已保存目标（${reason}，未自动开爬）`,
-        hasNotReady: true,
-        notReadyReason: reason,
-      }
+      return { message: `已保存目标（${reason}，未自动开爬）`, hasNotReady: true, notReadyReason: reason }
     }
-    return {
-      message: `${pluginLabel}：${reason}`,
-      hasNotReady: true,
-      notReadyReason: reason,
-    }
+    return { message: `${pluginLabel}：${reason}`, hasNotReady: true, notReadyReason: reason }
   }
   if (invalid.length > 0) {
-    return {
-      message: invalid[0].reason || '无法识别的单目标标识',
-      hasNotReady: false,
-    }
+    return { message: invalid[0].reason || '无法识别的单目标标识', hasNotReady: false }
   }
   return { message: '', hasNotReady: false }
 }

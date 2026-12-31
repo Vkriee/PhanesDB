@@ -3,13 +3,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { useStripLazyLoad } from '../../composables/useStripLazyLoad'
 import type { StripPageMeta } from '../../composables/stripLayout'
-import {
-  computeProgressFromScroll,
-  computeScrollTopFromProgress,
-  createStripProgressSaver,
-  readStripProgress,
-  type StripProgressEntry,
-} from '../../composables/stripReadingProgress'
+import { computeProgressFromScroll, computeScrollTopFromProgress, createStripProgressSaver, readStripProgress,
+  type StripProgressEntry } from '../../composables/stripReadingProgress'
 import type { MediaFileItem, WorkDetail, WorkItem } from '../../types'
 import DetailStripPage from './DetailStripPage.vue'
 
@@ -47,24 +42,18 @@ const mediaByIndex = computed(() => {
   return map
 })
 
-const medias = computed<Array<MediaFileItem | null>>(() =>
-  props.items.map((it) => mediaByIndex.value.get(it.media_index ?? 0) ?? null),
-)
+const medias = computed<Array<MediaFileItem | null>>(
+  () => props.items.map((it) => mediaByIndex.value.get(it.media_index ?? 0) ?? null))
 
 const pageMetas = computed<StripPageMeta[]>(() =>
-  medias.value.map((m, i) => ({
-    width: m?.width || 0,
-    height: m?.height || 0,
-    type: m?.media_type || (props.items[i]?.cover_type as StripPageMeta['type']) || 'image',
-  })),
+  medias.value.map((m, i) => ({ width: m?.width || 0, height: m?.height || 0,
+    type: m?.media_type || (props.items[i]?.cover_type as StripPageMeta['type']) || 'image' })),
 )
 
 // 条漫/漫画视图默认 100% 浏览基准比例系数（等价原 44% 宽度）
 const DEFAULT_STRIP_SCALE = 0.44
 
-const pageWidth = computed(() =>
-  Math.max(120, Math.round(containerW.value * DEFAULT_STRIP_SCALE * (props.zoom || 1))),
-)
+const pageWidth = computed(() => Math.max(120, Math.round(containerW.value * DEFAULT_STRIP_SCALE * (props.zoom || 1))))
 
 // 顶部信息区高度：页列表整体下移，页偏移需扣除
 const headerEl = ref<HTMLElement | null>(null)
@@ -80,13 +69,8 @@ function measureHeader() {
   if (pendingRestoreEntry && progressSaver.isRestoring()) applyRestorePosition(pendingRestoreEntry)
 }
 
-const lazy = useStripLazyLoad({
-  scrollEl: toRef(props, 'scrollEl'),
-  pages: pageMetas,
-  width: pageWidth,
-  inset,
-  deferInitialPump: true,
-})
+const lazy = useStripLazyLoad({ scrollEl: toRef(props, 'scrollEl'), pages: pageMetas, width: pageWidth, inset,
+  deferInitialPump: true })
 
 function applyRestorePosition(entry: StripProgressEntry) {
   if (!props.scrollEl) return
@@ -126,13 +110,8 @@ function flushProgress() {
   progressSaver.flush()
 }
 
-defineExpose({
-  offsets: lazy.offsets,
-  currentPage: lazy.currentPage,
-  inset,
-  scrollToPage: lazy.scrollToPage,
-  flushProgress,
-})
+defineExpose({ offsets: lazy.offsets, currentPage: lazy.currentPage, inset, scrollToPage: lazy.scrollToPage,
+  flushProgress })
 
 const pageHeights = computed(() => {
   const off = lazy.offsets.value
@@ -221,52 +200,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="strip-stage"
-    :class="{ dragging }"
-    :style="{ width: `max(100%, ${pageWidth}px)` }"
-    @mousedown="onMouseDown"
-  >
+  <div class="strip-stage" :class="{ dragging }" :style="{ width: `max(100%, ${pageWidth}px)` }"
+    @mousedown="onMouseDown">
     <div v-if="$slots.header" ref="headerEl" class="strip-header">
       <slot name="header" />
     </div>
 
-    <DetailStripPage
-      v-for="(m, i) in medias"
-      :key="`${detail.source}-${detail.id}-${items[i].media_index}-${i}`"
-      :work-row-id="detail.id"
-      :source="detail.source"
-      :media="m"
-      :width="pageWidth"
-      :height="pageHeights[i] || 1"
-      :granted="lazy.granted.value.has(i)"
-      :landed="lazy.landed.value.has(i)"
-      :playing="lazy.playing.value.has(i)"
-      @loaded="(w, h) => { lazy.reportNaturalSize(i, w, h); lazy.markDone(i) }"
-      @failed="lazy.markFailed(i)"
-      @retry="lazy.retry(i)"
-    />
+    <DetailStripPage v-for="(m, i) in medias" :key="`${detail.source}-${detail.id}-${items[i].media_index}-${i}`"
+      :work-row-id="detail.id" :source="detail.source" :media="m" :width="pageWidth" :height="pageHeights[i] || 1"
+      :granted="lazy.granted.value.has(i)" :landed="lazy.landed.value.has(i)" :playing="lazy.playing.value.has(i)"
+      @loaded="(w, h) => { lazy.reportNaturalSize(i, w, h); lazy.markDone(i) }" @failed="lazy.markFailed(i)"
+      @retry="lazy.retry(i)" />
 
     <div v-if="hasChapters" class="strip-chapter-bar" :style="{ width: `${Math.min(pageWidth, containerW)}px` }">
-      <button
-        type="button"
-        class="strip-chapter-btn"
-        :class="{ disabled: !prevChapter }"
-        :aria-disabled="!prevChapter"
-        :data-tip="prevChapter ? undefined : '已是第一话'"
-        @click="prevChapter && emit('switchChapter', -1)"
-      >
+      <button type="button" class="strip-chapter-btn" :class="{ disabled: !prevChapter }" :aria-disabled="!prevChapter"
+        :data-tip="prevChapter ? undefined : '已是第一话'" @click="prevChapter && emit('switchChapter', -1)">
         <span class="dir">上一话</span>
         <span class="ttl">{{ prevChapter ? prevChapter.title : '已是第一话' }}</span>
       </button>
-      <button
-        type="button"
-        class="strip-chapter-btn"
-        :class="{ disabled: !nextChapter }"
-        :aria-disabled="!nextChapter"
-        :data-tip="nextChapter ? undefined : '已是最后一话'"
-        @click="nextChapter && emit('switchChapter', 1)"
-      >
+      <button type="button" class="strip-chapter-btn" :class="{ disabled: !nextChapter }" :aria-disabled="!nextChapter"
+        :data-tip="nextChapter ? undefined : '已是最后一话'" @click="nextChapter && emit('switchChapter', 1)">
         <span class="dir">下一话</span>
         <span class="ttl">{{ nextChapter ? nextChapter.title : '已是最后一话' }}</span>
       </button>
@@ -275,54 +228,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.strip-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0 auto;
-  flex-shrink: 0;
-  background: var(--detail-stage-bg);
-}
+.strip-stage { position: relative; display: flex; flex-direction: column; align-items: center; margin: 0 auto; flex-shrink: 0;
+  background: var(--detail-stage-bg); }
 .strip-stage.dragging { cursor: grabbing; }
-.strip-header {
-  width: min(1160px, 95%);
-  flex-shrink: 0;
-  box-sizing: border-box;
-  padding: 56px 22px 18px;
-  cursor: auto;
-}
-.strip-chapter-bar {
-  display: flex;
-  gap: 12px;
-  max-width: 100%;
-  padding: 28px 16px 44px;
-  box-sizing: border-box;
-}
-.strip-chapter-btn {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: center;
-  padding: 14px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--detail-float-bg);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: background 0.14s ease;
-}
+.strip-header { width: min(1160px, 95%); flex-shrink: 0; box-sizing: border-box; padding: 56px 22px 18px; cursor: auto; }
+.strip-chapter-bar { display: flex; gap: 12px; max-width: 100%; padding: 28px 16px 44px; box-sizing: border-box; }
+.strip-chapter-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 14px 12px;
+  border-radius: 8px; border: 1px solid var(--border-strong); background: var(--detail-float-bg); color: var(--text-primary);
+  cursor: pointer; transition: background 0.14s ease; }
 .strip-chapter-btn:hover { background: var(--detail-float-hover); }
 .strip-chapter-btn.disabled { opacity: 0.4; cursor: not-allowed; }
 .strip-chapter-btn.disabled:hover { background: var(--detail-float-bg); }
 .strip-chapter-btn .dir { font-size: 12px; color: var(--text-secondary); }
-.strip-chapter-btn .ttl {
-  font-size: 14px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.strip-chapter-btn .ttl { font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

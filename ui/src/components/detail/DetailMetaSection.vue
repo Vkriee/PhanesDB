@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api, formatBytes, formatDateTime, formatDuration, formatNumber } from '../../api'
+import { refreshWorkMetrics } from '../../api/workMetrics'
 import { useAiRealtimeSignals } from '../../composables/useAiTagging'
 import { useWorkActionBus } from '../../composables/workActionBus'
 import { ICONS } from '../../icons'
@@ -13,10 +14,12 @@ import DetailAiTagsPanel from './DetailAiTagsPanel.vue'
 const props = defineProps<{
   detail: WorkDetail
   currentMedia?: MediaFileItem | null
+  directAuthorJump?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'searchTag', tag: string): void
+  (e: 'selectAuthor', payload: { handle: string; label: string; source: string; creatorId?: number | null }): void
 }>()
 
 const workActions = useWorkActionBus()
@@ -25,13 +28,9 @@ const heartBouncing = ref(false)
 const ratingMenuOpen = ref(false)
 const ratingSaving = ref(false)
 
-const RATING_OPTIONS: Array<{ value: WorkRatingLevel; label: string }> = [
-  { value: 'all_ages', label: '全年龄' },
-  { value: 'r15', label: 'R15' },
-  { value: 'r18', label: 'R18' },
-  { value: 'r18g', label: 'R18G' },
-  { value: 'unrated', label: '未分级' },
-]
+const RATING_OPTIONS: Array<{ value: WorkRatingLevel; label: string }> = [{ value: 'all_ages', label: '全年龄' },
+  { value: 'r15', label: 'R15' }, { value: 'r18', label: 'R18' }, { value: 'r18g', label: 'R18G' },
+  { value: 'unrated', label: '未分级' }]
 
 const currentRatingLevel = computed<WorkRatingLevel>(() => {
   const raw = props.detail.rating_level
@@ -42,8 +41,7 @@ const currentRatingLevel = computed<WorkRatingLevel>(() => {
 })
 
 const currentRatingLabel = computed(
-  () => RATING_OPTIONS.find((o) => o.value === currentRatingLevel.value)?.label || '未分级',
-)
+  () => RATING_OPTIONS.find((o) => o.value === currentRatingLevel.value)?.label || '未分级')
 
 const ratingToneClass = computed(() => {
   const lv = currentRatingLevel.value
@@ -70,12 +68,8 @@ async function selectRating(level: WorkRatingLevel) {
   const target = props.detail
   ratingSaving.value = true
   try {
-    const res = await api.aiTagSetRating({
-      source: target.source,
-      work_id: target.id,
-      rating_level: level,
-      locked: true,
-    })
+    const res = await api.aiTagSetRating({ source: target.source, work_id: target.id, rating_level: level,
+      locked: true })
     target.rating_level = res.rating_level
     target.rating_locked = res.rating_locked
     workActions.notify(`分级已设为「${RATING_OPTIONS.find((o) => o.value === level)?.label || level}」并锁定`)
@@ -109,18 +103,69 @@ watch(lastWorkAiPatch, async (patch) => {
   }
 })
 
+let metricsAbort: AbortController | null = null
+let metricsGen = 0
+
+watch(
+  [() => props.detail?.id, () => props.detail?.source],
+  () => {
+    metricsGen++
+    if (metricsAbort) {
+      metricsAbort.abort()
+      metricsAbort = null
+    }
+    const cur = props.detail
+    if (!cur || !cur.id || !cur.source) return
+    const manifest = getPluginManifest(cur.source)
+    if (!manifest?.supports_work_metrics_refresh) return
+    const extra = (cur.extra_metadata || {}) as Record<string, unknown>
+    if (extra.metrics_synced_at) return
+    const gen = metricsGen
+    const ac = new AbortController()
+    metricsAbort = ac
+    const targetId = cur.id
+    const targetSource = cur.source
+    void refreshWorkMetrics(targetId, targetSource, ac.signal)
+      .then((res) => {
+        if (gen !== metricsGen || ac.signal.aborted) return
+        if (props.detail?.id !== targetId || props.detail?.source !== targetSource) return
+        if (!res?.ok || !res.metrics) return
+        const m = res.metrics
+        if (typeof m.like_count === 'number') props.detail.like_count = m.like_count
+        if (typeof m.view_count === 'number') props.detail.view_count = m.view_count
+        if (typeof m.bookmark_count === 'number') props.detail.bookmark_count = m.bookmark_count
+        if (typeof m.reply_count === 'number') props.detail.reply_count = m.reply_count
+        if (typeof m.retweet_count === 'number') props.detail.retweet_count = m.retweet_count
+        if (res.metrics_synced_at) {
+          props.detail.extra_metadata = {
+            ...(props.detail.extra_metadata || {}),
+            metrics_synced_at: res.metrics_synced_at,
+          }
+        }
+      })
+      .catch(() => {
+        // 后台补全失败静默降级，不阻塞图片浏览
+      })
+      .finally(() => {
+        if (metricsAbort === ac) metricsAbort = null
+      })
+  },
+  { immediate: true },
+)
+
 onBeforeUnmount(() => {
   window.removeEventListener('click', onRatingMenuOutside)
+  metricsGen++
+  if (metricsAbort) {
+    metricsAbort.abort()
+    metricsAbort = null
+  }
 })
 
-const EH_NAMESPACE_ORDER = [
-  'reclass', 'language', 'parody', 'character', 'group', 'artist',
-  'cosplayer', 'female', 'male', 'mixed', 'other', 'misc', 'temp',
-]
+const EH_NAMESPACE_ORDER = ['reclass', 'language', 'parody', 'character', 'group', 'artist', 'cosplayer', 'female',
+  'male', 'mixed', 'other', 'misc', 'temp']
 
-const isEhTagTable = computed(
-  () => props.detail.source === 'ehentai' && (props.detail.tags?.length || 0) > 0,
-)
+const isEhTagTable = computed(() => props.detail.source === 'ehentai' && (props.detail.tags?.length || 0) > 0)
 
 const groupedEhTags = computed(() => {
   const tags = props.detail.tags || []
@@ -138,10 +183,8 @@ const groupedEhTags = computed(() => {
   const orderIdx = new Map<string, number>()
   EH_NAMESPACE_ORDER.forEach((ns, idx) => orderIdx.set(ns, idx))
 
-  const groups = Array.from(map.entries()).map(([namespace, items]) => ({
-    namespace,
-    tags: [...items].sort((a, b) => a.name.localeCompare(b.name)),
-  }))
+  const groups = Array.from(map.entries()).map(([namespace, items]) => ({ namespace,
+    tags: [...items].sort((a, b) => a.name.localeCompare(b.name)) }))
 
   groups.sort((a, b) => {
     const ia = orderIdx.get(a.namespace)
@@ -164,9 +207,8 @@ const formattedPublishTime = computed(() => {
 
 const sourceManifest = computed(() => getPluginManifest(props.detail.source))
 const isLikesFolder = computed(() => Boolean(props.detail.is_likes_folder))
-const supportsOnlineUnfav = computed(() =>
-  Boolean(props.detail.supports_online_unfavorite ?? sourceManifest.value?.supports_online_unfavorite),
-)
+const supportsOnlineUnfav = computed(
+  () => Boolean(props.detail.supports_online_unfavorite ?? sourceManifest.value?.supports_online_unfavorite))
 const showBookmarkedBtn = computed(() => Boolean(isLikesFolder.value && supportsOnlineUnfav.value))
 const showMoveFavoriteBtn = computed(() =>
   Boolean(
@@ -174,12 +216,8 @@ const showMoveFavoriteBtn = computed(() =>
       (props.detail.supports_move_favorite ?? sourceManifest.value?.supports_move_favorite),
   ),
 )
-const isUnfavoritedInTrash = computed(() =>
-  Boolean(
-    Number(props.detail.trashed_at || 0) > 0 &&
-      props.detail.trash_info?.action_type === 'unfavorite',
-  ),
-)
+const isUnfavoritedInTrash = computed(
+  () => Boolean(Number(props.detail.trashed_at || 0) > 0 && props.detail.trash_info?.action_type === 'unfavorite'))
 const onlineUnfavTip = computed(() =>
   isUnfavoritedInTrash.value
     ? '已取消收藏（回收站中）· 点击还原'
@@ -201,6 +239,21 @@ function emitTagSearch(tagName: string) {
   const clean = (tagName || '').trim()
   if (!clean) return
   emit('searchTag', /\s/.test(clean) ? `"#${clean}"` : `#${clean}`)
+}
+
+function onDualAuthorClick() {
+  const handle = dualAuthorHandle.value
+  if (!handle) return
+  if (props.directAuthorJump) {
+    emit('selectAuthor', {
+      handle,
+      label: dualAuthorLabel.value || handle,
+      source: props.detail.source,
+      creatorId: props.detail.author_creator_id ?? null,
+    })
+    return
+  }
+  emit('searchTag', `@${handle}`)
 }
 
 function openOriginalWeb() {
@@ -242,57 +295,24 @@ async function onBookmarkClick() {
 
 <template>
   <div class="meta-action-row">
-    <button
-      type="button"
-      class="meta-icon-act"
-      :class="{ liked: detail.is_favorite, bouncing: heartBouncing }"
-      :data-tip="detail.is_favorite ? '已收藏该作品' : '收藏该作品'"
-      @click="onHeartClick"
-      v-html="detail.is_favorite ? ICONS.heartFill : ICONS.heart"
-    ></button>
+    <button type="button" class="meta-icon-act" :class="{ liked: detail.is_favorite, bouncing: heartBouncing }"
+      :data-tip="detail.is_favorite ? '已收藏该作品' : '收藏该作品'" @click="onHeartClick"
+      v-html="detail.is_favorite ? ICONS.heartFill : ICONS.heart"></button>
 
-    <button
-      v-if="showBookmarkedBtn"
-      type="button"
-      class="meta-icon-act"
-      :class="{ bookmarked: !isUnfavoritedInTrash }"
-      :data-tip="onlineUnfavTip"
-      @click="onBookmarkClick"
-      v-html="isUnfavoritedInTrash ? ICONS.bookmark : ICONS.bookmarkFilled"
-    ></button>
+    <button v-if="showBookmarkedBtn" type="button" class="meta-icon-act" :class="{ bookmarked: !isUnfavoritedInTrash }"
+      :data-tip="onlineUnfavTip" @click="onBookmarkClick"
+      v-html="isUnfavoritedInTrash ? ICONS.bookmark : ICONS.bookmarkFilled"></button>
 
-    <button
-      v-if="showMoveFavoriteBtn"
-      type="button"
-      class="meta-icon-act"
-      data-tip="移动到收藏夹"
-      @click="workActions.moveFavoriteSingle(detail, detail.creator_id)"
-      v-html="ICONS.folderMove"
-    ></button>
+    <button v-if="showMoveFavoriteBtn" type="button" class="meta-icon-act" data-tip="移动到收藏夹"
+      @click="workActions.moveFavoriteSingle(detail, detail.creator_id)" v-html="ICONS.folderMove"></button>
 
-    <button
-      type="button"
-      class="meta-icon-act"
-      :data-tip="openOriginalTip"
-      @click="openOriginalWeb"
-      v-html="ICONS.share"
-    ></button>
+    <button type="button" class="meta-icon-act" :data-tip="openOriginalTip" @click="openOriginalWeb"
+      v-html="ICONS.share"></button>
 
-    <button
-      type="button"
-      class="meta-icon-act"
-      data-tip="定位本地文件"
-      @click="locateLocalFile"
-      v-html="ICONS.folder"
-    ></button>
+    <button type="button" class="meta-icon-act" data-tip="定位本地文件" @click="locateLocalFile" v-html="ICONS.folder"></button>
 
-    <button
-      type="button"
-      class="meta-icon-act danger"
-      data-tip="删除"
-      @click="workActions.deleteSingleWork(detail)"
-      v-html="ICONS.trash"
-    ></button>
+    <button type="button" class="meta-icon-act danger" data-tip="删除" @click="workActions.deleteSingleWork(detail)"
+      v-html="ICONS.trash"></button>
   </div>
 
   <div v-if="resolvedMeta.title" class="meta-title selectable-text">
@@ -301,24 +321,14 @@ async function onBookmarkClick() {
 
   <div v-if="resolvedMeta.contentText" class="meta-text selectable-text">
     <template v-for="(seg, sIdx) in resolvedMeta.contentSegments" :key="sIdx">
-      <a
-        v-if="seg.isUrl"
-        href="#"
-        class="meta-link"
-        @click.prevent="openUrl(seg.text)"
-      >{{ seg.text }}</a>
+      <a v-if="seg.isUrl" href="#" class="meta-link" @click.prevent="openUrl(seg.text)">{{ seg.text }}</a>
       <span v-else>{{ seg.text }}</span>
     </template>
   </div>
 
   <div v-if="detail.expanded_urls && detail.expanded_urls.length > 0" class="url-pills">
-    <button
-      v-for="u in detail.expanded_urls"
-      :key="u.expanded_url"
-      type="button"
-      class="url-chip"
-      @click="openUrl(u.expanded_url)"
-    >
+    <button v-for="u in detail.expanded_urls" :key="u.expanded_url" type="button" class="url-chip"
+      @click="openUrl(u.expanded_url)">
       {{ u.expanded_url }}
     </button>
   </div>
@@ -331,13 +341,8 @@ async function onBookmarkClick() {
     <div v-for="grp in groupedEhTags" :key="grp.namespace" class="eh-tag-row">
       <span class="eh-tag-ns">{{ grp.namespace }}:</span>
       <div class="eh-tag-list">
-        <button
-          v-for="tg in grp.tags"
-          :key="`${grp.namespace}:${tg.name}`"
-          type="button"
-          class="eh-tag-pill"
-          @click="emitTagSearch(tg.name)"
-        >
+        <button v-for="tg in grp.tags" :key="`${grp.namespace}:${tg.name}`" type="button" class="eh-tag-pill"
+          @click="emitTagSearch(tg.name)">
           <span>{{ tg.name }}</span>
           <span v-if="tg.translated_name" class="eh-tag-trans">{{ tg.translated_name }}</span>
         </button>
@@ -346,13 +351,8 @@ async function onBookmarkClick() {
   </div>
 
   <div v-else-if="detail.tags && detail.tags.length > 0" class="tag-row">
-    <button
-      v-for="tg in detail.tags"
-      :key="`${tg.namespace || ''}:${tg.name}`"
-      type="button"
-      class="t-item"
-      @click="emitTagSearch(tg.name)"
-    >
+    <button v-for="tg in detail.tags" :key="`${tg.namespace || ''}:${tg.name}`" type="button" class="t-item"
+      @click="emitTagSearch(tg.name)">
       <span>
         <template v-if="tg.namespace && tg.namespace !== 'hashtag' && tg.namespace !== 'general'">{{ tg.namespace }}:</template>#{{ tg.name }}
       </span>
@@ -364,34 +364,26 @@ async function onBookmarkClick() {
 
   <div class="metrics-row selectable-text">
     <div class="rating-wrap" @click.stop>
-      <button
-        type="button"
-        class="rating-badge"
-        :class="[ratingToneClass, { locked: Boolean(detail.rating_locked) }]"
+      <button type="button" class="rating-badge" :class="[ratingToneClass, { locked: Boolean(detail.rating_locked) }]"
         :disabled="ratingSaving"
         :data-tip="
           detail.rating_locked
             ? '分级已手动锁定，点击修改'
             : '点击手动切换分级并锁定（后续自动打标不覆盖）'
         "
-        @click="toggleRatingMenu"
-      >
+        @click="toggleRatingMenu">
         <span>{{ currentRatingLabel }}</span>
         <span v-if="detail.rating_locked" class="rating-lock-dot" aria-hidden="true">·锁</span>
       </button>
+      <Transition name="spatial-menu-pop">
       <div v-if="ratingMenuOpen" class="rating-menu">
-        <button
-          v-for="opt in RATING_OPTIONS"
-          :key="opt.value"
-          type="button"
-          class="rating-menu-item"
-          :class="{ active: currentRatingLevel === opt.value }"
-          @click="selectRating(opt.value)"
-        >
+        <button v-for="opt in RATING_OPTIONS" :key="opt.value" type="button" class="rating-menu-item"
+          :class="{ active: currentRatingLevel === opt.value }" @click="selectRating(opt.value)">
           <span>{{ opt.label }}</span>
           <span v-if="currentRatingLevel === opt.value" class="rating-check">✓</span>
         </button>
       </div>
+      </Transition>
     </div>
 
     <span v-if="detail.retweet_count > 0">
@@ -427,11 +419,8 @@ async function onBookmarkClick() {
                 : detail.source
       }}
     </span>
-    <span
-      v-if="dualAuthorHandle && !isDouyinFavoritesHandle(dualAuthorHandle) && dualAuthorLabel"
-      class="dual-attr"
-      @click="emit('searchTag', `@${dualAuthorHandle}`)"
-    >
+    <span v-if="dualAuthorHandle && !isDouyinFavoritesHandle(dualAuthorHandle) && dualAuthorLabel" class="dual-attr"
+      @click="onDualAuthorClick">
       <template v-if="detail.source === 'douyin'">
         原作者: {{ dualAuthorLabel }}
       </template>
@@ -444,272 +433,66 @@ async function onBookmarkClick() {
 </template>
 
 <style scoped>
-.meta-action-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 11px;
-  padding-bottom: 2px;
-}
-.meta-icon-act {
-  width: 38px;
-  height: 36px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  color: var(--text-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-.meta-icon-act:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-.meta-icon-act.liked {
-  color: var(--status-favorite);
-  background: color-mix(in srgb, var(--status-favorite) 14%, transparent);
-  border-color: color-mix(in srgb, var(--status-favorite) 40%, transparent);
-}
-.meta-icon-act.bouncing {
-  animation: heartPop 0.32s cubic-bezier(0.22, 1.3, 0.36, 1);
-}
-.meta-icon-act.danger:hover {
-  color: var(--status-danger);
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-}
+.meta-action-row { display: flex; align-items: center; justify-content: flex-end; gap: 11px; padding-bottom: 2px; }
+.meta-icon-act { width: 38px; height: 36px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px;
+  color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
+.meta-icon-act:hover { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text-primary); }
+.meta-icon-act.liked { color: var(--status-favorite); background: color-mix(in srgb, var(--status-favorite) 14%, transparent);
+  border-color: color-mix(in srgb, var(--status-favorite) 40%, transparent); }
+.meta-icon-act.bouncing { animation: heartPop 0.32s cubic-bezier(0.22, 1.3, 0.36, 1); }
+.meta-icon-act.danger:hover { color: var(--status-danger); background: var(--status-danger-bg); border-color: var(--status-danger-border); }
 
-.meta-title {
-  font-size: 23px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-.meta-text {
-  font-size: 17px;
-  color: var(--text-primary);
-  line-height: 1.65;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.meta-link {
-  color: var(--text-link);
-  text-decoration: none;
-}
-.meta-link:hover {
-  text-decoration: underline;
-}
+.meta-title { font-size: 23px; font-weight: 700; color: var(--text-primary); }
+.meta-text { font-size: 17px; color: var(--text-primary); line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+.meta-link { color: var(--text-link); text-decoration: none; }
+.meta-link:hover { text-decoration: underline; }
 
-.url-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-.url-chip {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--text-link);
-  border-radius: 5px;
-  padding: 4px 11px;
-  font-size: 15px;
-  cursor: pointer;
-}
-.url-chip:hover {
-  background: var(--accent-hover);
-}
+.url-pills { display: flex; flex-wrap: wrap; gap: 9px; }
+.url-chip { background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--text-link); border-radius: 5px;
+  padding: 4px 11px; font-size: 15px; cursor: pointer; }
+.url-chip:hover { background: var(--accent-hover); }
 
-.alt-box {
-  font-size: 15px;
-  color: var(--text-secondary);
-  background: var(--bg-surface-subtle);
-  border-left: 2px solid var(--accent);
-  padding: 7px 12px;
-  border-radius: 4px;
-}
+.alt-box { font-size: 15px; color: var(--text-secondary); background: var(--bg-surface-subtle); border-left: 2px solid var(--accent);
+  padding: 7px 12px; border-radius: 4px; }
 
-.eh-tag-table {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  column-gap: 10px;
-  row-gap: 7px;
-  align-items: start;
-}
-.eh-tag-row {
-  display: contents;
-}
-.eh-tag-ns {
-  text-align: right;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  line-height: 26px;
-  white-space: nowrap;
-  user-select: none;
-  padding-right: 2px;
-}
-.eh-tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.eh-tag-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 2px 9px;
-  border-radius: 5px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.3;
-  cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-.eh-tag-pill:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--text-primary);
-}
-.eh-tag-trans {
-  font-weight: 400;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
+.eh-tag-table { display: grid; grid-template-columns: max-content 1fr; column-gap: 10px; row-gap: 7px; align-items: start; }
+.eh-tag-row { display: contents; }
+.eh-tag-ns { text-align: right; font-size: 14px; font-weight: 500; color: var(--text-secondary); line-height: 26px; white-space: nowrap;
+  user-select: none; padding-right: 2px; }
+.eh-tag-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.eh-tag-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 9px; border-radius: 5px;
+  background: var(--bg-surface-subtle); border: 1px solid var(--border-strong); color: var(--text-primary); font-size: 13.5px;
+  font-weight: 600; line-height: 1.3; cursor: pointer; transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease; }
+.eh-tag-pill:hover { background: var(--accent-soft); border-color: var(--accent-border); color: var(--text-primary); }
+.eh-tag-trans { font-weight: 400; font-size: 12.5px; color: var(--text-muted); }
 
-.tag-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px 14px;
-}
-.t-item {
-  background: transparent;
-  border: none;
-  color: var(--text-link);
-  font-size: 16px;
-  cursor: pointer;
-  padding: 0;
-}
-.t-item:hover {
-  text-decoration: underline;
-}
-.t-trans {
-  color: var(--text-muted);
-  margin-left: 5px;
-  font-size: 14.5px;
-}
+.tag-row { display: flex; flex-wrap: wrap; gap: 9px 14px; }
+.t-item { background: transparent; border: none; color: var(--text-link); font-size: 16px; cursor: pointer; padding: 0; }
+.t-item:hover { text-decoration: underline; }
+.t-trans { color: var(--text-muted); margin-left: 5px; font-size: 14.5px; }
 
-.metrics-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 18px;
-  font-size: 15px;
-  color: var(--text-secondary);
-}
-.dual-attr {
-  color: var(--text-link);
-  cursor: pointer;
-}
-.dual-attr:hover {
-  text-decoration: underline;
-}
-.date-line {
-  margin-left: auto;
-  font-size: 14px;
-  color: var(--text-muted);
-}
+.metrics-row { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; font-size: 15px; color: var(--text-secondary); }
+.dual-attr { color: var(--text-link); cursor: pointer; }
+.dual-attr:hover { text-decoration: underline; }
+.date-line { margin-left: auto; font-size: 14px; color: var(--text-muted); }
 
-.rating-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-.rating-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface-subtle);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-.rating-badge:hover {
-  background: var(--bg-hover);
-}
-.rating-badge.tone-safe {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-  border-color: var(--status-success-border);
-}
-.rating-badge.tone-warn {
-  color: var(--status-warning);
-  background: var(--status-warning-bg);
-  border-color: var(--status-warning-border);
-}
-.rating-badge.tone-danger {
-  color: var(--status-danger);
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-}
-.rating-badge.tone-muted {
-  color: var(--text-muted);
-  background: var(--bg-surface-subtle);
-  border-color: var(--border-subtle);
-}
-.rating-lock-dot {
-  font-size: 11px;
-  opacity: 0.88;
-}
-.rating-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
-  min-width: 116px;
-  padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--border-menu);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-menu);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.rating-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 10px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  cursor: pointer;
-  text-align: left;
-}
-.rating-menu-item:hover {
-  background: var(--bg-hover);
-}
-.rating-menu-item.active {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.rating-check {
-  font-size: 12px;
-}
+.rating-wrap { position: relative; display: inline-flex; align-items: center; }
+.rating-badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px;
+  font-weight: 600; line-height: 1.4; border: 1px solid var(--border-subtle); background: var(--bg-surface-subtle);
+  color: var(--text-secondary); cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease; }
+.rating-badge:hover { background: var(--bg-hover); }
+.rating-badge.tone-safe { color: var(--status-success); background: var(--status-success-bg); border-color: var(--status-success-border); }
+.rating-badge.tone-warn { color: var(--status-warning); background: var(--status-warning-bg); border-color: var(--status-warning-border); }
+.rating-badge.tone-danger { color: var(--status-danger); background: var(--status-danger-bg); border-color: var(--status-danger-border); }
+.rating-badge.tone-muted { color: var(--text-muted); background: var(--bg-surface-subtle); border-color: var(--border-subtle); }
+.rating-lock-dot { font-size: 11px; opacity: 0.88; }
+.rating-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; min-width: 116px; padding: 4px; border-radius: 8px;
+  border: 1px solid var(--border-menu); background: var(--bg-elevated); box-shadow: var(--shadow-menu); display: flex;
+  flex-direction: column; gap: 2px; }
+.rating-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border: none;
+  border-radius: 5px; background: transparent; color: var(--text-primary); font-size: 12.5px; cursor: pointer; text-align: left; }
+.rating-menu-item:hover { background: var(--bg-hover); }
+.rating-menu-item.active { color: var(--accent); background: var(--accent-soft); }
+.rating-check { font-size: 12px; }
 </style>

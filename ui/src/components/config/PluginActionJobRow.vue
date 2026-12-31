@@ -8,15 +8,9 @@ const PLUGIN_JOB_EVENT = 'phanes:plugin-job-update'
 const FALLBACK_POLL_INTERVAL_MS = 2500
 const WS_STALE_THRESHOLD_MS = 3000
 
-const ERROR_MESSAGES: Record<string, string> = {
-  llm_not_configured:
-    '语言模型未配置或不可用，请先在「全局插件设置 → 语言模型」或本插件「语言模型」页完成配置',
-  job_already_running: '当前已有同类任务正在运行，已同步最新进度',
-  invalid_request: '请求参数无效，请检查配置后重试',
-  invalid_job_type: '不支持的任务类型',
-  plugin_not_found: '未找到对应插件',
-  job_not_found: '未找到对应后台任务',
-}
+const ERROR_MESSAGES: Record<string, string> = { llm_not_configured: '语言模型未配置或不可用，请先在「全局插件设置 → 语言模型」或本插件「语言模型」页完成配置',
+  job_already_running: '当前已有同类任务正在运行，已同步最新进度', invalid_request: '请求参数无效，请检查配置后重试', invalid_job_type: '不支持的任务类型',
+  plugin_not_found: '未找到对应插件', job_not_found: '未找到对应后台任务' }
 
 const props = defineProps<{
   pluginId: string
@@ -44,14 +38,8 @@ let lastNotifiedTerminalKey = ''
 const jobType = computed(() => String(props.field.job_type || 'translate_existing_titles'))
 const isRunning = computed(() => job.value?.status === 'running')
 const hasFinishedOnce = computed(
-  () =>
-    job.value?.status === 'completed' ||
-    job.value?.status === 'cancelled' ||
-    job.value?.status === 'failed',
-)
-const allTranslated = computed(
-  () => Boolean(job.value) && job.value!.total_works > 0 && job.value!.pending_works === 0,
-)
+  () => job.value?.status === 'completed' || job.value?.status === 'cancelled' || job.value?.status === 'failed')
+const allTranslated = computed(() => Boolean(job.value) && job.value!.total_works > 0 && job.value!.pending_works === 0)
 const progressPercent = computed(() => {
   const p = Number(job.value?.percent ?? 0)
   return Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : 0
@@ -123,10 +111,7 @@ function applyJobState(next: PluginJobState) {
       lastNotifiedTerminalKey = terminalKey
       lastObservedRunningJobId = ''
       if (next.status === 'completed') {
-        emit(
-          'notify',
-          `标题翻译完成：已翻译 ${next.updated_works} 本 · 跳过 ${next.skipped_works} · 失败 ${next.failed_works}`,
-        )
+        emit('notify', `标题翻译完成：已翻译 ${next.updated_works} 本 · 跳过 ${next.skipped_works} · 失败 ${next.failed_works}`)
       } else if (next.status === 'cancelled') {
         emit('notify', `标题翻译已取消：已完成 ${next.updated_works} 本`)
       } else if (next.status === 'failed') {
@@ -257,23 +242,11 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="job-actions">
-        <button
-          v-if="isRunning"
-          type="button"
-          class="job-btn danger"
-          :disabled="cancelling"
-          @click="onCancel"
-        >
+        <button v-if="isRunning" type="button" class="job-btn danger" :disabled="cancelling" @click="onCancel">
           {{ cancelling ? '取消中...' : '取消' }}
         </button>
-        <button
-          v-else
-          type="button"
-          class="job-btn"
-          :class="allTranslated ? 'secondary' : 'primary'"
-          :disabled="starting || loading"
-          @click="onStart"
-        >
+        <button v-else type="button" class="job-btn" :class="allTranslated ? 'secondary' : 'primary'"
+          :disabled="starting || loading" @click="onStart">
           {{ startButtonLabel }}
         </button>
       </div>
@@ -301,11 +274,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div
-        v-else-if="job.status === 'completed' || job.status === 'cancelled'"
-        class="job-summary"
-        :class="job.status === 'completed' ? 'success' : 'warning'"
-      >
+      <div v-else-if="job.status === 'completed' || job.status === 'cancelled'" class="job-summary"
+        :class="job.status === 'completed' ? 'success' : 'warning'">
         <span>
           {{ job.status === 'completed' ? '本轮完成' : '已取消' }}：
           已翻译 {{ job.updated_works }} 本
@@ -349,246 +319,70 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.job-row {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-  transition: background 0.14s ease;
-}
-.job-row:last-child {
-  border-bottom: none;
-}
-.job-row:hover {
-  background: var(--bg-surface-subtle);
-}
+.job-row { display: flex; flex-direction: column; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.14s ease; }
+.job-row:last-child { border-bottom: none; }
+.job-row:hover { background: var(--bg-surface-subtle); }
 
-.job-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
+.job-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 
-.job-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
+.job-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 
-.job-title-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+.job-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.job-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  line-height: 1.35;
-}
+.job-title { font-size: 13px; font-weight: 500; color: var(--text-primary); line-height: 1.35; }
 
-.job-hint {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  line-height: 1.45;
-}
+.job-hint { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; }
 
-.job-badge {
-  font-size: 11px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-input);
-  color: var(--text-muted);
-  font-weight: 500;
-}
-.job-badge.accent {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-.job-badge.success {
-  background: var(--status-success-bg);
-  border-color: var(--status-success-border);
-  color: var(--status-success);
-}
-.job-badge.warning {
-  background: var(--status-warning-bg);
-  border-color: var(--status-warning-border);
-  color: var(--status-warning);
-}
-.job-badge.danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
+.job-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--bg-input);
+  color: var(--text-muted); font-weight: 500; }
+.job-badge.accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.job-badge.success { background: var(--status-success-bg); border-color: var(--status-success-border); color: var(--status-success); }
+.job-badge.warning { background: var(--status-warning-bg); border-color: var(--status-warning-border); color: var(--status-warning); }
+.job-badge.danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
 
-.job-actions {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.job-actions { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 
-.job-btn {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
-}
-.job-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.job-btn.primary {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-.job-btn.primary:not(:disabled):hover {
-  background: var(--accent-hover);
-  border-color: var(--accent);
-}
-.job-btn.secondary:not(:disabled):hover {
-  border-color: var(--border-strong);
-  background: var(--bg-active);
-}
-.job-btn.danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.job-btn.danger:not(:disabled):hover {
-  background: var(--status-danger-hover);
-}
+.job-btn { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--border-subtle); background: var(--bg-input); color: var(--text-primary);
+  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease; }
+.job-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.job-btn.primary { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.job-btn.primary:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent); }
+.job-btn.secondary:not(:disabled):hover { border-color: var(--border-strong); background: var(--bg-active); }
+.job-btn.danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.job-btn.danger:not(:disabled):hover { background: var(--status-danger-hover); }
 
-.job-progress-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+.job-progress-wrap { display: flex; flex-direction: column; gap: 6px; }
 
-.job-progress-track {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-}
+.job-progress-track { width: 100%; height: 6px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border-subtle);
+  overflow: hidden; }
 
-.job-progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 0.2s ease;
-}
+.job-progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.2s ease; }
 
-.job-stats-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.job-stats-line strong {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.job-stats-line.running {
-  color: var(--text-secondary);
-}
+.job-stats-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-muted);
+  font-variant-numeric: tabular-nums; }
+.job-stats-line strong { color: var(--text-primary); font-weight: 600; }
+.job-stats-line.running { color: var(--text-secondary); }
 
-.stat-dot {
-  color: var(--text-muted);
-}
-.stat-danger {
-  color: var(--status-danger);
-  font-weight: 500;
-}
-.stat-model {
-  margin-left: auto;
-  color: var(--text-muted);
-}
-.stat-all-done {
-  margin-left: 4px;
-  color: var(--status-success);
-  font-weight: 500;
-}
+.stat-dot { color: var(--text-muted); }
+.stat-danger { color: var(--status-danger); font-weight: 500; }
+.stat-model { margin-left: auto; color: var(--text-muted); }
+.stat-all-done { margin-left: 4px; color: var(--status-success); font-weight: 500; }
 
-.job-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 7px 11px;
-  border-radius: 8px;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--border-subtle);
-}
-.job-summary.success {
-  background: var(--status-success-bg);
-  border-color: var(--status-success-border);
-  color: var(--status-success);
-}
-.job-summary.warning {
-  background: var(--status-warning-bg);
-  border-color: var(--status-warning-border);
-  color: var(--status-warning);
-}
-.stat-sep {
-  color: var(--text-muted);
-}
+.job-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 7px 11px;
+  border-radius: 8px; font-size: 11.5px; font-variant-numeric: tabular-nums; border: 1px solid var(--border-subtle); }
+.job-summary.success { background: var(--status-success-bg); border-color: var(--status-success-border); color: var(--status-success); }
+.job-summary.warning { background: var(--status-warning-bg); border-color: var(--status-warning-border); color: var(--status-warning); }
+.stat-sep { color: var(--text-muted); }
 
-.job-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 7px 11px;
-  border-radius: 8px;
-  font-size: 11.5px;
-  line-height: 1.45;
-  border: 1px solid var(--border-subtle);
-}
-.job-banner.danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.banner-text {
-  min-width: 0;
-  word-break: break-word;
-}
-.banner-meta {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.job-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 7px 11px;
+  border-radius: 8px; font-size: 11.5px; line-height: 1.45; border: 1px solid var(--border-subtle); }
+.job-banner.danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.banner-text { min-width: 0; word-break: break-word; }
+.banner-meta { flex-shrink: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 780px) {
-  .job-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
+  .job-head { flex-direction: column; align-items: flex-start; gap: 10px; }
 }
 </style>

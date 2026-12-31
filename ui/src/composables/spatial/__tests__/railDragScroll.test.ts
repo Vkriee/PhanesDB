@@ -1,21 +1,10 @@
 // @role: 横向画廊拖拽滚动与惯性阻尼纯函数单元测试（node --test）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  appendDragSample,
-  appendReleaseSample,
-  clampScrollLeft,
-  computeReleaseScrollVelocity,
-  DEFAULT_RAIL_DRAG_IGNORE_SELECTOR,
-  isDragScrollIgnoredElement,
-  isGestureClickSuppressed,
-  RAIL_DRAG_SCROLL_DEFAULTS,
-  resolveInertiaStepDt,
-  resolvePointerDownBrakeDecision,
-  shouldStartRailDrag,
-  stepRailInertia,
-  type DragSample,
-} from '../railDragScrollCore.ts'
+import { appendDragSample, appendReleaseSample, clampScrollLeft, computeReleaseScrollVelocity,
+  DEFAULT_RAIL_DRAG_IGNORE_SELECTOR, isDragScrollIgnoredElement, isGestureClickSuppressed, RAIL_DRAG_SCROLL_DEFAULTS,
+  resolveInertiaStepDt, resolvePointerDownBrakeDecision, shouldStartRailDrag, stepRailInertia,
+  type DragSample } from '../railDragScrollCore.ts'
 import { ref } from 'vue'
 import { useRailDragScroll } from '../useRailDragScroll.ts'
 
@@ -71,22 +60,12 @@ test('short flick with single move sample and sub-8ms span triggers inertia', ()
   assert.equal(shortSpanV, RAIL_DRAG_SCROLL_DEFAULTS.maxVelocityPxPerMs)
 
   // 4ms 短跨度中速甩动不再被 minSampleSpanMs=8 误杀
-  const fastShort = computeReleaseScrollVelocity(
-    [
-      { x: 500, t: 100 },
-      { x: 492, t: 104 },
-    ],
-    105,
-  )
+  const fastShort = computeReleaseScrollVelocity([{ x: 500, t: 100 }, { x: 492, t: 104 }], 105)
   assert.ok(Math.abs(fastShort - 2.0) < 0.001, `expected ~2.0 px/ms, got ${fastShort}`)
 })
 
 test('zero-displacement pointerup does not pollute velocity or kill inertia after frame hitch', () => {
-  const samples: DragSample[] = [
-    { x: 600, t: 0 },
-    { x: 560, t: 16 },
-    { x: 520, t: 32 },
-  ]
+  const samples: DragSample[] = [{ x: 600, t: 0 }, { x: 560, t: 16 }, { x: 520, t: 32 }]
   // 释放坐标未移动（甚至晚 80ms 卡顿后才松手），不应追加零位移尾样本
   const releaseSamples = appendReleaseSample(samples, { x: 520, t: 112 })
   assert.deepEqual(releaseSamples, samples)
@@ -111,12 +90,7 @@ test('high-polling smooth drag with sub-epsilon adjacent deltas still triggers i
 })
 
 test('direction reversal inside window preserves final flick velocity', () => {
-  const samples: DragSample[] = [
-    { x: 500, t: 0 },
-    { x: 540, t: 40 },
-    { x: 510, t: 60 },
-    { x: 480, t: 80 },
-  ]
+  const samples: DragSample[] = [{ x: 500, t: 0 }, { x: 540, t: 40 }, { x: 510, t: 60 }, { x: 480, t: 80 }]
   const v = computeReleaseScrollVelocity(samples, 82)
   assert.ok(Math.abs(v - 1.5) < 0.001, `expected final segment velocity 1.5 px/ms, got ${v}`)
 })
@@ -183,20 +157,15 @@ test('fast flick forward and backward produces smooth enhanced inertia that sett
   let oldDist = 0
   let oldVel = 1.0
   for (let i = 0; i < 600; i++) {
-    const s = stepRailInertia(
-      { scrollLeft: oldDist, velocity: oldVel, maxScrollLeft: 5000 },
-      16,
-      { decelerationRate: 0.0042, stopVelocityPxPerMs: 0.03 },
-    )
+    const s = stepRailInertia({ scrollLeft: oldDist, velocity: oldVel, maxScrollLeft: 5000 }, 16,
+      { decelerationRate: 0.0042, stopVelocityPxPerMs: 0.03 })
     oldDist = s.scrollLeft
     oldVel = s.velocity
     if (!s.active) break
   }
   const enhanced = simulate(0, 1.0)
-  assert.ok(
-    enhanced.pos > oldDist * 2,
-    `expected enhanced distance (${enhanced.pos.toFixed(1)}) > 2x old (${oldDist.toFixed(1)})`,
-  )
+  assert.ok(enhanced.pos > oldDist * 2,
+    `expected enhanced distance (${enhanced.pos.toFixed(1)}) > 2x old (${oldDist.toFixed(1)})`)
 })
 
 test('inertia distance is frame-rate independent between 60Hz and 120Hz', () => {
@@ -240,22 +209,10 @@ test('fault injection: zero/reversed timestamps, NaN, and extreme overspeed clam
   assert.deepEqual(samples, [{ x: 280, t: 100 }])
 
   // 异常超速钳制（新上限 6.5 px/ms）
-  const spikeVelocity = computeReleaseScrollVelocity(
-    [
-      { x: 1000, t: 0 },
-      { x: -9000, t: 16 },
-    ],
-    20,
-  )
+  const spikeVelocity = computeReleaseScrollVelocity([{ x: 1000, t: 0 }, { x: -9000, t: 16 }], 20)
   assert.equal(spikeVelocity, RAIL_DRAG_SCROLL_DEFAULTS.maxVelocityPxPerMs)
 
-  const negSpikeVelocity = computeReleaseScrollVelocity(
-    [
-      { x: 0, t: 0 },
-      { x: 9000, t: 16 },
-    ],
-    20,
-  )
+  const negSpikeVelocity = computeReleaseScrollVelocity([{ x: 0, t: 0 }, { x: 9000, t: 16 }], 20)
   assert.equal(negSpikeVelocity, -RAIL_DRAG_SCROLL_DEFAULTS.maxVelocityPxPerMs)
 
   // NaN releaseTime / dt / scrollLeft / maxScrollLeft
@@ -301,18 +258,8 @@ test('micro-displacement below deadzone does not start drag while widened horizo
 test('card surface allows drag scroll while interactive controls remain excluded', () => {
   const tokens = DEFAULT_RAIL_DRAG_IGNORE_SELECTOR.split(',').map((s) => s.trim())
   assert.equal(tokens.includes('.rail-card'), false, '.rail-card must not be blocked from drag scroll')
-  for (const required of [
-    '.wing-zone',
-    '.select-check',
-    'button',
-    'a',
-    'input',
-    '[role="button"]',
-    '[role="checkbox"]',
-    '[data-no-drag-scroll]',
-    '.work-ctx-menu',
-    '.grid-hover-preview',
-  ]) {
+  for (const required of ['.wing-zone', '.select-check', 'button', 'a', 'input', '[role="button"]', '[role="checkbox"]',
+    '[data-no-drag-scroll]', '.work-ctx-menu', '.grid-hover-preview']) {
     assert.equal(tokens.includes(required), true, `expected ${required} to remain excluded`)
   }
 
@@ -338,76 +285,50 @@ test('card surface allows drag scroll while interactive controls remain excluded
 test('resolvePointerDownBrakeDecision and isGestureClickSuppressed enforce inertia-brake click blocking', () => {
   // 1. 惯性滑行中左键按下：无论是否位移，必须刹停且屏蔽 click
   assert.deepEqual(
-    resolvePointerDownBrakeDecision({
-      isCoasting: true,
-      hasActiveInertiaVelocity: false,
-      button: 0,
-      pointerType: 'mouse',
-    }),
+    resolvePointerDownBrakeDecision({ isCoasting: true, hasActiveInertiaVelocity: false, button: 0,
+      pointerType: 'mouse' }),
     { shouldStopInertia: true, shouldSuppressClick: true },
   )
 
   // 2. 尚有未衰减惯性速度
   assert.deepEqual(
-    resolvePointerDownBrakeDecision({
-      isCoasting: false,
-      hasActiveInertiaVelocity: true,
-      button: 0,
-      pointerType: 'mouse',
-    }),
+    resolvePointerDownBrakeDecision({ isCoasting: false, hasActiveInertiaVelocity: true, button: 0,
+      pointerType: 'mouse' }),
     { shouldStopInertia: true, shouldSuppressClick: true },
   )
 
   // 3. 外部快滚惯性激活时按下也屏蔽 click
   assert.deepEqual(
-    resolvePointerDownBrakeDecision({
-      isCoasting: false,
-      hasActiveInertiaVelocity: false,
-      isExternalInertiaActive: true,
-      button: 0,
-      pointerType: 'mouse',
-    }),
+    resolvePointerDownBrakeDecision({ isCoasting: false, hasActiveInertiaVelocity: false, isExternalInertiaActive: true,
+      button: 0, pointerType: 'mouse' }),
     { shouldStopInertia: false, shouldSuppressClick: true },
   )
 
   // 4. 静止状态正常点击不屏蔽；右键不屏蔽
   assert.deepEqual(
-    resolvePointerDownBrakeDecision({
-      isCoasting: false,
-      hasActiveInertiaVelocity: false,
-      isExternalInertiaActive: false,
-      button: 0,
-      pointerType: 'mouse',
-    }),
+    resolvePointerDownBrakeDecision({ isCoasting: false, hasActiveInertiaVelocity: false,
+      isExternalInertiaActive: false, button: 0, pointerType: 'mouse' }),
     { shouldStopInertia: false, shouldSuppressClick: false },
   )
   assert.deepEqual(
-    resolvePointerDownBrakeDecision({
-      isCoasting: true,
-      hasActiveInertiaVelocity: true,
-      button: 2,
-      pointerType: 'mouse',
-    }),
+    resolvePointerDownBrakeDecision({ isCoasting: true, hasActiveInertiaVelocity: true, button: 2,
+      pointerType: 'mouse' }),
     { shouldStopInertia: true, shouldSuppressClick: false },
   )
 
   // 5. 按住刹停期间即使超过窗口时间也持续屏蔽；松手超窗后放行
   assert.equal(
     isGestureClickSuppressed({ isDragging: false, holdingBrakeClick: true, armed: false, untilMs: 0, nowMs: 99999 }),
-    true,
-  )
+    true)
   assert.equal(
     isGestureClickSuppressed({ isDragging: true, holdingBrakeClick: false, armed: false, untilMs: 0, nowMs: 100 }),
-    true,
-  )
+    true)
   assert.equal(
     isGestureClickSuppressed({ isDragging: false, holdingBrakeClick: false, armed: true, untilMs: 220, nowMs: 200 }),
-    true,
-  )
+    true)
   assert.equal(
     isGestureClickSuppressed({ isDragging: false, holdingBrakeClick: false, armed: true, untilMs: 220, nowMs: 221 }),
-    false,
-  )
+    false)
 })
 
 test('useRailDragScroll brakes inertia, notifies onInertiaEnd, and suppresses click on card & button release', () => {
@@ -424,10 +345,7 @@ test('useRailDragScroll brakes inertia, notifies onInertiaEnd, and suppresses cl
       const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture)
       const list = this.listeners.get(type)
       if (!list) return
-      this.listeners.set(
-        type,
-        list.filter((l) => !(l.fn === fn && l.capture === capture)),
-      )
+      this.listeners.set(type, list.filter((l) => !(l.fn === fn && l.capture === capture)))
     }
     dispatch(type: string, ev: Record<string, unknown>, captureOnly?: boolean) {
       const list = [...(this.listeners.get(type) ?? [])]
@@ -477,11 +395,8 @@ test('useRailDragScroll brakes inertia, notifies onInertiaEnd, and suppresses cl
     const flags = { prevented: false, stopped: false, immediate: false }
     return {
       flags,
-      ev: {
-        preventDefault: () => { flags.prevented = true },
-        stopPropagation: () => { flags.stopped = true },
-        stopImmediatePropagation: () => { flags.immediate = true },
-      },
+      ev: { preventDefault: () => { flags.prevented = true }, stopPropagation: () => { flags.stopped = true },
+        stopImmediatePropagation: () => { flags.immediate = true } },
     }
   }
 
@@ -498,16 +413,9 @@ test('useRailDragScroll brakes inertia, notifies onInertiaEnd, and suppresses cl
     const dragEnds: Array<{ vel: number; willCoast: boolean }> = []
     let releaseCount = 0
 
-    const drag = useRailDragScroll({
-      rootEl,
-      scrollEl,
-      maxScrollLeft,
-      enabled,
-      paused,
+    const drag = useRailDragScroll({ rootEl, scrollEl, maxScrollLeft, enabled, paused,
       onDragEnd: (vel, willCoast) => dragEnds.push({ vel, willCoast }),
-      onInertiaEnd: (pos, reason) => inertiaEnds.push({ pos, reason }),
-      onPointerRelease: () => { releaseCount += 1 },
-    })
+      onInertiaEnd: (pos, reason) => inertiaEnds.push({ pos, reason }), onPointerRelease: () => { releaseCount += 1 } })
 
     const cardTarget = new FakeElement(() => false)
     const heartTarget = new FakeElement((sel: string) => sel.includes('button'))

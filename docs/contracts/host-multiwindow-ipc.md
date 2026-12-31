@@ -53,7 +53,7 @@
 - `tools/host_compiler.py`（由 `app_host.py` 启动时调用 `ensure_host_exe()`）先检查并执行 `host/PhanesDBHost.new.exe` → `host/PhanesDBHost.exe` 无缝热替换，并在编译前同步执行两项前置保障：
   1. `ensure_app_icon()`：检查 `host/phanesdb.ico`，若缺失或旧于 `host/phanesdb.svg` / `host/build_icon.py`，自动调用 `host/build_icon.py` 原子生成多尺寸 `.ico` 并通过 `/win32icon:` 嵌入可执行文件。
   2. `ensure_theme_defaults()`：检查 `host/ThemeDefaults.cs`，若缺失或旧于 `ui/src/theme/presets/dark.json`、`ui/src/theme/tokenRegistry.ts` 或 `tools/gen_host_theme_defaults.py`，自动调用 `tools/gen_host_theme_defaults.py` 从默认预设与注册表单一真相源确定性派生并原子写入 `host/ThemeDefaults.cs`（宿主内唯一允许含出厂默认色常量的自动生成文件，由 `tools/lint_arch.py` 实时校验防漂移）。
-- 根目录一键启动器 `PhanesDB.exe`（源码 `host/PhanesDBLauncher.cs`）同样由 `tools/host_compiler.py` 以 C# 5 兼容方式按需编译并嵌入图标。
+- 根目录一键启动器 `PhanesDB.exe`（源码 `host/PhanesDBLauncher.cs`）同样由 `tools/host_compiler.py` 以 C# 5 兼容方式按需编译并嵌入图标；环境未就绪时优先以 `pythonw.exe` / `pyw.exe` 无黑框拉起 `tools/bootstrap.py` 并复用 `tools/update_window.py` 的无边框主题进度窗口（独立日志 `data/last_bootstrap.log`，5 步阶段展示与失败重试），若缺少图形脚本、`pythonw.exe` 或 `tkinter` 则自动回退命令行进度窗口（`--cli`）。`启动器.pyw` 保持同样行为。
 - 若 `PhanesDBHost.exe` 缺失，或 `host/PhanesDBHost.cs` / `host/ThemeDefaults.cs` / `host/phanesdb.ico` 修改时间晚于 `PhanesDBHost.exe`，自动查找本机 Visual Studio 2022 Roslyn `csc.exe`（或系统内置 .NET Framework 4 `csc.exe`）以 `/codepage:65001` 联合编译 `host/PhanesDBHost.cs` 与 `host/ThemeDefaults.cs`（保持 C# 5 兼容，目标 `winexe` / `x64`，嵌入 `/win32icon:host/phanesdb.ico`，引用 `System.dll`、`System.Core.dll`、`System.Drawing.dll`、`System.Windows.Forms.dll`、`host/Microsoft.Web.WebView2.Core.dll`）。
 - 宿主运行时优先按系统尺寸加载 `--icon` 指定的 `host/phanesdb.ico`（缺失时兜底从自身 EXE 提取嵌入图标），并在句柄创建、托盘恢复及 Explorer 重启后显式发送 `WM_SETICON`（`ICON_BIG` / `ICON_SMALL`）。
 

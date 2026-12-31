@@ -57,15 +57,9 @@ const preview = computed(() => {
   const dupTitle = Boolean(normTitle && normText && (normText === normTitle || normText.startsWith(normTitle)))
   const rawError = String(it.ai_error_message || '').trim()
   const rawErrorCount = Math.max(0, Number(it.ai_failed_media_count || 0))
-  return {
-    author: resolveHoverAuthorLabel(it),
-    title: dupTitle ? '' : rawTitle,
-    text: rawText,
-    errorMessage: rawError,
-    errorCount: rawErrorCount,
-    tags: it.tags && it.tags.length ? it.tags.slice(0, 6) : [],
-    hasDate: it.published_at > 0,
-  }
+  return { author: resolveHoverAuthorLabel(it), title: dupTitle ? '' : rawTitle, text: rawText, errorMessage: rawError,
+    errorCount: rawErrorCount, tags: it.tags && it.tags.length ? it.tags.slice(0, 6) : [],
+    hasDate: it.published_at > 0 }
 })
 
 const tooltipEl = ref<HTMLElement | null>(null)
@@ -81,12 +75,8 @@ const NATIVE_CAPTION_W = 150
 async function updatePosition() {
   const seq = ++layoutSeq
   const anchor = props.anchorRect
-  if (!props.item || !anchor) {
-    positioned.value = false
-    return
-  }
+  if (!props.item || !anchor) return
 
-  positioned.value = false
   await nextTick()
   if (seq !== layoutSeq || !props.item || !tooltipEl.value) return
 
@@ -135,16 +125,13 @@ watch(
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="item"
-      ref="tooltipEl"
-      class="acrylic-tooltip"
+    <Transition name="spatial-preview-fade" @after-leave="positioned = false">
+    <div v-if="item" ref="tooltipEl" class="acrylic-tooltip"
       :style="{
         left: `${pos.x}px`,
         top: `${pos.y}px`,
         visibility: positioned ? 'visible' : 'hidden',
-      }"
-    >
+      }">
       <div v-if="preview.author || preview.hasDate" class="at-author">
         <span v-if="preview.author">{{ preview.author }}</span>
         <span v-if="preview.hasDate">{{ formatDateTime(item.published_at) }}</span>
@@ -162,56 +149,19 @@ watch(
         <span v-for="tg in preview.tags" :key="tg.name" class="at-tag">#{{ tg.name }}</span>
       </div>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
-.at-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-  line-height: 1.38;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
-}
-.at-title + .at-text {
-  margin-top: 2px;
-}
-.at-error-box {
-  margin-top: 4px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--status-danger-border);
-  background: var(--status-danger-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.at-error-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 600;
-}
-.at-error-label {
-  color: var(--status-danger);
-}
-.at-error-count {
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-.at-error-msg {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--status-danger);
-  word-break: break-word;
-}
-.at-error-box + .at-text {
-  margin-top: 4px;
-}
+.at-title { font-size: 12px; font-weight: 600; color: var(--text-primary); line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.at-title + .at-text { margin-top: 2px; }
+.at-error-box { margin-top: 4px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--status-danger-border);
+  background: var(--status-danger-bg); display: flex; flex-direction: column; gap: 2px; }
+.at-error-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; font-weight: 600; }
+.at-error-label { color: var(--status-danger); }
+.at-error-count { color: var(--text-secondary); font-weight: 500; }
+.at-error-msg { font-size: 11.5px; line-height: 1.4; color: var(--status-danger); word-break: break-word; }
+.at-error-box + .at-text { margin-top: 4px; }
 </style>

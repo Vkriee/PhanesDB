@@ -5,11 +5,14 @@ import { formatNumber } from '../../api'
 import { SEARCH_RESULT_TABS, formatSearchTabCount, getSearchTabEmptyText, getSearchTabHeading, getSearchTabListTitle, getSearchTabLoadingText, normalizeSearchResultTab, workKindForSearchTab, type SearchResultTab, type WorkKindFilter } from '../../composables/search/searchResultTabs'
 import { SPATIAL_STAGE_STATE_KEY } from '../../composables/spatial/spatialStageState'
 import { getSharedSpatialThumbPool } from '../../composables/spatial/spatialThumbTransport'
+import { clampHomeFavoritesEdgeSpan, clampHomeFavoritesOpacity, DEFAULT_HOME_FAVORITES_EDGE_SPAN,
+  DEFAULT_HOME_FAVORITES_OPACITY, getHomeFavoritesAlignment,
+  normalizeHomeFavoritesEdges } from '../../composables/spatial/wallpaperPrefs'
 import type { AiSearchMeta } from '../../composables/useAiTagSearch'
 import { useWorksStreamLoader, type WorksStreamLoaderProps } from '../../composables/useWorksStreamLoader'
 import { useWorkActionBus } from '../../composables/workActionBus'
 import { ICONS } from '../../icons'
-import type { FavoriteSyncEvent, NlTagGroup, PluginItem, SpatialRailPreferences, WorkItem } from '../../types'
+import type { FavoriteSyncEvent, HomeFavoritesEdge, NlTagGroup, PluginItem, SpatialRailPreferences, WorkItem } from '../../types'
 import AiTagGroupsBar from '../search/AiTagGroupsBar.vue'
 import HorizontalTimelineRuler from './HorizontalTimelineRuler.vue'
 import SpatialMasonryRail, { type SpatialLayoutMetrics } from './SpatialMasonryRail.vue'
@@ -28,6 +31,10 @@ const props = withDefaults(
     mediaType: 'all' | 'image' | 'video'
     targetRowHeight: number
     railPrefs?: Partial<SpatialRailPreferences>
+    favoritesImgOpacity?: number
+    favoritesEdges?: ReadonlyArray<HomeFavoritesEdge>
+    favoritesEdgeSpan?: number
+    enableAnimations?: boolean
     enableTooltips: boolean
     refreshTick: number
     initialScrollLeft?: number
@@ -42,22 +49,10 @@ const props = withDefaults(
     aiMeta?: AiSearchMeta | null
     plugins?: PluginItem[]
   }>(),
-  {
-    authorHandle: '',
-    activeSearchTab: 'works',
-    sourceFilter: '',
-    initialScrollLeft: 0,
-    scrollKey: '',
-    paused: false,
-    favoriteSync: null,
-    aiGroups: () => [],
-    aiRawQuery: '',
-    aiLoading: false,
-    aiPendingQuery: '',
-    aiError: '',
-    aiMeta: null,
-    plugins: () => [],
-  },
+  { authorHandle: '', activeSearchTab: 'works', sourceFilter: '', favoritesImgOpacity: DEFAULT_HOME_FAVORITES_OPACITY,
+    favoritesEdges: () => [], favoritesEdgeSpan: DEFAULT_HOME_FAVORITES_EDGE_SPAN, enableAnimations: true,
+    initialScrollLeft: 0, scrollKey: '', paused: false, favoriteSync: null, aiGroups: () => [], aiRawQuery: '',
+    aiLoading: false, aiPendingQuery: '', aiError: '', aiMeta: null, plugins: () => [] },
 )
 
 const emit = defineEmits<{
@@ -68,14 +63,28 @@ const emit = defineEmits<{
   (e: 'update:sortBy', val: string): void
   (e: 'update:mediaType', val: SearchMediaFilter): void
   (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'selectAuthor', handle: string, label: string, source: string): void
   (e: 'openMindMap'): void
 }>()
 
 const normalizedSource = computed(() => (props.sourceFilter || '').trim().toLowerCase())
-const stageState = inject(SPATIAL_STAGE_STATE_KEY, undefined)
-const effectivePaused = computed(() =>
-  Boolean(props.paused || (stageState && !stageState.homeStageActive.value)),
+const resolvedFavoritesOpacity = computed(() => clampHomeFavoritesOpacity(props.favoritesImgOpacity))
+const resolvedFavoritesEdges = computed(() => normalizeHomeFavoritesEdges(props.favoritesEdges))
+const resolvedFavoritesEdgeSpan = computed(() => clampHomeFavoritesEdgeSpan(props.favoritesEdgeSpan))
+const favoritesAlign = computed(() => getHomeFavoritesAlignment(resolvedFavoritesEdges.value))
+const favoritesStageClasses = computed(() => {
+  if (props.mode !== 'favorites') return ['is-search']
+  const a = favoritesAlign.value
+  return ['is-favorites', `fav-h-${a.horizontal}`, `fav-v-${a.vertical}`,
+    ...(a.dockRibbonBottom ? ['fav-dock-bottom'] : [])]
+})
+const homeStageStyle = computed<Record<string, string> | undefined>(() =>
+  props.mode === 'favorites'
+    ? { '--home-favorites-opacity': String(resolvedFavoritesOpacity.value) }
+    : undefined,
 )
+const stageState = inject(SPATIAL_STAGE_STATE_KEY, undefined)
+const effectivePaused = computed(() => Boolean(props.paused || (stageState && !stageState.homeStageActive.value)))
 const sharedThumbPool = getSharedSpatialThumbPool()
 
 function escapeRegExp(raw: string): string {
@@ -93,9 +102,8 @@ const effectiveSearchQuery = computed(() => {
   return /\bOR\b/i.test(base) ? `source:${src} (${base})` : `source:${src} ${base}`
 })
 
-const currentTab = computed<SearchResultTab>(() =>
-  props.mode === 'search' ? normalizeSearchResultTab(props.activeSearchTab) : 'works',
-)
+const currentTab = computed<SearchResultTab>(
+  () => props.mode === 'search' ? normalizeSearchResultTab(props.activeSearchTab) : 'works')
 const isCreatorsTab = computed(() => props.mode === 'search' && currentTab.value === 'creators')
 const lastWorkKind = ref<WorkKindFilter>(workKindForSearchTab(currentTab.value, props.mode === 'favorites'))
 const effectiveWorkKind = computed<WorkKindFilter>(() =>
@@ -106,16 +114,20 @@ watch([() => props.mode, currentTab], ([mode, tab]) => {
   else if (tab !== 'creators') lastWorkKind.value = workKindForSearchTab(tab)
 }, { flush: 'sync' })
 
-const loaderProps = reactive<WorksStreamLoaderProps>({
-  mode: props.mode, searchQuery: effectiveSearchQuery.value, authorHandle: props.authorHandle || undefined,
-  aiLoading: Boolean(props.aiLoading), sortBy: props.sortBy, mediaType: props.mediaType,
-  workKind: effectiveWorkKind.value, paused: isCreatorsTab.value, refreshTick: props.refreshTick, favoriteSync: props.favoriteSync ?? null,
-})
+const excludeAuthorInWorks = computed(
+  () => props.mode === 'search' && currentTab.value === 'works' && !String(props.authorHandle || '').trim())
+
+const loaderProps = reactive<WorksStreamLoaderProps>({ mode: props.mode, searchQuery: effectiveSearchQuery.value,
+  authorHandle: props.authorHandle || undefined, excludeAuthor: excludeAuthorInWorks.value,
+  aiLoading: Boolean(props.aiLoading), sortBy: props.sortBy,
+  mediaType: props.mediaType, workKind: effectiveWorkKind.value, paused: isCreatorsTab.value,
+  refreshTick: props.refreshTick, favoriteSync: props.favoriteSync ?? null })
 
 watch(
-  [() => props.mode, effectiveSearchQuery, () => props.authorHandle, () => props.aiLoading, () => props.sortBy, () => props.mediaType, effectiveWorkKind, isCreatorsTab, () => props.refreshTick, () => props.favoriteSync],
-  ([mode, query, authorHandle, aiLoading, sortBy, mediaType, workKind, paused, refreshTick, favoriteSync]) => {
+  [() => props.mode, effectiveSearchQuery, () => props.authorHandle, excludeAuthorInWorks, () => props.aiLoading, () => props.sortBy, () => props.mediaType, effectiveWorkKind, isCreatorsTab, () => props.refreshTick, () => props.favoriteSync],
+  ([mode, query, authorHandle, excludeAuthor, aiLoading, sortBy, mediaType, workKind, paused, refreshTick, favoriteSync]) => {
     loaderProps.mode = mode; loaderProps.searchQuery = query; loaderProps.authorHandle = authorHandle || undefined
+    loaderProps.excludeAuthor = excludeAuthor
     loaderProps.aiLoading = Boolean(aiLoading); loaderProps.sortBy = sortBy; loaderProps.mediaType = mediaType
     loaderProps.workKind = workKind; loaderProps.paused = paused; loaderProps.refreshTick = refreshTick; loaderProps.favoriteSync = favoriteSync ?? null
   },
@@ -128,11 +140,7 @@ const layoutMetrics = ref<SpatialLayoutMetrics | null>(null)
 watch(() => props.scrollKey, () => { layoutMetrics.value = null })
 
 const needsClientSourceFilter = computed(
-  () =>
-    props.mode === 'search' &&
-    Boolean((props.authorHandle || '').trim()) &&
-    Boolean(normalizedSource.value),
-)
+  () => props.mode === 'search' && Boolean((props.authorHandle || '').trim()) && Boolean(normalizedSource.value))
 
 const displayItems = computed<WorkItem[]>(() => {
   if (!needsClientSourceFilter.value) return items.value
@@ -140,9 +148,7 @@ const displayItems = computed<WorkItem[]>(() => {
   return items.value.filter((it) => (it.source || '').toLowerCase() === src)
 })
 
-const displayTotal = computed(() =>
-  needsClientSourceFilter.value ? displayItems.value.length : total.value,
-)
+const displayTotal = computed(() => needsClientSourceFilter.value ? displayItems.value.length : total.value)
 
 const emptyText = computed(() => getSearchTabEmptyText(currentTab.value, props.mode === 'favorites'))
 const hasAiGroups = computed(() => props.mode === 'search' && Array.isArray(props.aiGroups) && props.aiGroups.length > 0)
@@ -232,15 +238,14 @@ function onBatchBlacklist(): void {
 </script>
 
 <template>
-  <section
-    class="spatial-home-stage"
-    :class="mode === 'favorites' ? 'is-favorites' : 'is-search'"
-    :aria-label="mode === 'favorites' ? '收藏图鉴舞台' : '搜索结果舞台'"
-  >
+  <section class="spatial-home-stage" :class="favoritesStageClasses"
+    :style="homeStageStyle" :aria-label="mode === 'favorites' ? '收藏图鉴舞台' : '搜索结果舞台'">
     <header class="stage-ribbon">
+      <Transition name="spatial-fade">
       <div v-if="mode === 'search'" class="ribbon-tab-slot" role="tablist" aria-label="搜索结果切换">
         <button v-for="tab in SEARCH_RESULT_TABS" :key="tab.id" type="button" role="tab" class="ribbon-tab-btn" :class="{ active: currentTab === tab.id }" :aria-selected="currentTab === tab.id" @click="onSelectTab(tab.id)">{{ tab.label }}</button>
       </div>
+      </Transition>
 
       <div v-if="mode === 'favorites'" class="ribbon-line ribbon-favorites">
         <span class="ribbon-icon" v-html="ICONS.heart"></span>
@@ -269,63 +274,52 @@ function onBatchBlacklist(): void {
           </span>
         </div>
 
+        <Transition name="spatial-fade">
         <div v-if="hasAiGroups && !isCreatorsTab" class="ribbon-ai-groups">
-          <AiTagGroupsBar
-            :groups="aiGroups"
-            :meta="aiMeta"
-            @remove-group="emit('removeAiGroup', $event)"
-          />
+          <AiTagGroupsBar :groups="aiGroups" :meta="aiMeta" @remove-group="emit('removeAiGroup', $event)" />
         </div>
+        </Transition>
       </div>
 
+      <Transition name="spatial-fade">
       <div v-if="mode === 'search' && !isCreatorsTab" class="ribbon-toolbar-slot">
-        <SpatialSearchToolbar
-          :sort-by="sortBy" :media-type="mediaType" :select-mode="selectMode"
+        <SpatialSearchToolbar :sort-by="sortBy" :media-type="mediaType" :select-mode="selectMode"
           :selected-count="selectedKeys.size" :total-loaded-count="displayItems.length" :disabled="Boolean(aiLoading)"
           @update:sort-by="emit('update:sortBy', $event)" @update:media-type="emit('update:mediaType', $event)"
           @toggle-select-mode="onToggleSelectMode" @select-all="onSelectAll" @clear-selection="onClearSelection"
-          @batch-blacklist="onBatchBlacklist" @batch-delete="onBatchDelete"
-        />
+          @batch-blacklist="onBatchBlacklist" @batch-delete="onBatchDelete" />
       </div>
+      </Transition>
     </header>
 
     <div class="stage-body">
-      <SpatialSearchCreatorsStage
-        v-if="isCreatorsTab"
-        :query="rawCreatorQuery"
-        :source-filter="sourceFilter"
-        :plugins="plugins"
-        :active="isCreatorsTab"
+      <Transition name="spatial-stage-fade" mode="out-in">
+      <SpatialSearchCreatorsStage v-if="isCreatorsTab" key="creators" :query="rawCreatorQuery"
+        :source-filter="sourceFilter" :plugins="plugins" :active="isCreatorsTab"
         @select-creator="(id, src) => emit('selectCreator', id, src)"
-        @count-change="(t, busy) => { creatorsTotal = t; creatorsLoading = busy }"
-      />
+        @select-author="(handle, label, src) => emit('selectAuthor', handle, label, src)"
+        @count-change="(t, busy) => { creatorsTotal = t; creatorsLoading = busy }" />
 
-      <div v-else-if="isStageLoading" class="stage-center-overlay" role="status" aria-live="polite">
+      <div v-else-if="isStageLoading" key="loading" class="stage-center-overlay" role="status" aria-live="polite">
         <div class="stage-glass-pill">
           <span class="stage-spinner"></span>
           <span>{{ stageLoadingText }}</span>
         </div>
       </div>
 
-      <div v-else-if="mode === 'search' && !aiLoading && aiError && displayItems.length === 0" class="stage-center-overlay" role="alert">
+      <div v-else-if="mode === 'search' && !aiLoading && aiError && displayItems.length === 0" key="error" class="stage-center-overlay" role="alert">
         <div class="stage-glass-pill stage-error-pill">
           <span class="error-pill-icon" v-html="ICONS.clear"></span>
           <span>{{ aiError }}</span>
         </div>
       </div>
 
-      <div
-        v-else-if="!loading && !loadingMore && displayItems.length === 0"
-        class="stage-center-overlay"
-      >
+      <div v-else-if="!loading && !loadingMore && displayItems.length === 0" :key="`empty-${mode}`"
+        class="stage-center-overlay">
         <div v-if="mode === 'favorites'" class="stage-empty-card">
           <span class="empty-icon" v-html="ICONS.gallery"></span>
           <p class="empty-title">收藏图鉴为空</p>
-          <button
-            type="button"
-            class="empty-action-btn"
-            @click="emit('openMindMap')"
-          >
+          <button type="button" class="empty-action-btn" @click="emit('openMindMap')">
             <span class="btn-icon" v-html="ICONS.groups"></span>
             <span>打开分组</span>
           </button>
@@ -337,105 +331,59 @@ function onBatchBlacklist(): void {
         </div>
       </div>
 
-      <SpatialMosaicWall
-        v-else-if="mode === 'favorites'"
-        :key="scrollKey || 'favorites-mosaic'"
-        :items="displayItems"
-        :gap-x="railPrefs?.col_gap"
-        :gap-y="railPrefs?.row_gap"
-        :edge-padding="railPrefs?.mosaic_edge_padding"
-        :enable-tooltips="enableTooltips"
-        :paused="effectivePaused"
-        :lru-queue="sharedThumbPool"
-        @open-work="onOpenWork"
-        @need-more="onReachEnd"
-      />
+      <SpatialMosaicWall v-else-if="mode === 'favorites'" :key="scrollKey || 'favorites-mosaic'" :items="displayItems"
+        :gap-x="railPrefs?.col_gap" :gap-y="railPrefs?.row_gap" :edge-padding="railPrefs?.mosaic_edge_padding"
+        :layout-edges="resolvedFavoritesEdges" :layout-edge-span="resolvedFavoritesEdgeSpan"
+        :img-opacity="resolvedFavoritesOpacity" :enable-animations="enableAnimations" :enable-tooltips="enableTooltips"
+        :paused="effectivePaused" :lru-queue="sharedThumbPool" @open-work="onOpenWork" @need-more="onReachEnd" />
 
-      <SpatialMasonryRail
-        v-else
-        ref="railRef"
-        :key="scrollKey"
-        :items="displayItems"
-        density="active"
-        :ambient-fade="false"
-        :target-row-height="targetRowHeight"
-        :rows="railPrefs?.rows"
-        :row-gap="railPrefs?.row_gap"
-        :col-gap="railPrefs?.col_gap"
-        :padding-top="railPrefs?.padding_top"
-        :padding-bottom="railPrefs?.padding_bottom"
-        :padding-left="railPrefs?.padding_left"
-        :padding-right="railPrefs?.padding_right"
-        :layout-mode="railPrefs?.layout_mode"
-        :enable-tooltips="enableTooltips"
-        :initial-scroll-left="initialScrollLeft || 0"
-        :total-count="displayTotal"
-        :loading-more="loadingMore"
-        :paused="effectivePaused"
-        :select-mode="selectMode"
-        :selected-keys="selectedKeys"
-        :empty-text="emptyText"
-        enable-blank-drag-scroll
-        @open-work="onOpenWork"
-        @toggle-select-item="onToggleSelectItem"
-        @scroll-position-change="onScrollPositionChange"
-        @layout-metrics-change="onLayoutMetrics"
-        @need-more-for-index="boostToIndex"
-        @reach-end="onReachEnd"
-      />
+      <SpatialMasonryRail v-else ref="railRef" :key="scrollKey" :items="displayItems" density="active"
+        :ambient-fade="false" :target-row-height="targetRowHeight" :rows="railPrefs?.rows" :row-gap="railPrefs?.row_gap"
+        :col-gap="railPrefs?.col_gap" :padding-top="railPrefs?.padding_top" :padding-bottom="railPrefs?.padding_bottom"
+        :padding-left="railPrefs?.padding_left" :padding-right="railPrefs?.padding_right"
+        :layout-mode="railPrefs?.layout_mode" :enable-tooltips="enableTooltips"
+        :initial-scroll-left="initialScrollLeft || 0" :total-count="displayTotal" :loading-more="loadingMore"
+        :paused="effectivePaused" :select-mode="selectMode" :selected-keys="selectedKeys" :empty-text="emptyText"
+        enable-blank-drag-scroll @open-work="onOpenWork" @toggle-select-item="onToggleSelectItem"
+        @scroll-position-change="onScrollPositionChange" @layout-metrics-change="onLayoutMetrics"
+        @need-more-for-index="boostToIndex" @reach-end="onReachEnd" />
+      </Transition>
     </div>
 
+    <Transition name="spatial-fade">
     <div v-if="showTimelineRuler" class="shs-ruler-wrap">
-      <HorizontalTimelineRuler
-        :timeline="timeline"
-        :item-x-by-index="layoutMetrics?.itemXByIndex ?? EMPTY_FLOAT64"
+      <HorizontalTimelineRuler :timeline="timeline" :item-x-by-index="layoutMetrics?.itemXByIndex ?? EMPTY_FLOAT64"
         :item-width-by-index="layoutMetrics?.itemWidthByIndex ?? EMPTY_FLOAT64"
-        :total-layout-width="layoutMetrics?.totalLayoutWidth ?? 0"
-        :max-scroll-left="layoutMetrics?.maxScrollLeft ?? 0"
+        :total-layout-width="layoutMetrics?.totalLayoutWidth ?? 0" :max-scroll-left="layoutMetrics?.maxScrollLeft ?? 0"
         :current-scroll-ratio="layoutMetrics?.currentScrollRatio ?? 0"
-        @scrub="(ratio, smooth) => railRef?.scrollToRatio(ratio, smooth)"
-        @scrub-end="onRulerScrubEnd"
-        @scrubbing-change="onRulerScrubbingChange"
-        @scroll-extreme="(where) => railRef?.scrollExtreme(where)"
-      />
+        @scrub="(ratio, smooth) => railRef?.scrollToRatio(ratio, smooth)" @scrub-end="onRulerScrubEnd"
+        @scrubbing-change="onRulerScrubbingChange" @scroll-extreme="(where) => railRef?.scrollExtreme(where)" />
     </div>
+    </Transition>
   </section>
 </template>
 
 <style scoped>
-.spatial-home-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: transparent;
-}
+.spatial-home-stage { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  overflow: hidden; background: transparent; }
 
-.stage-ribbon {
-  position: relative;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 14px 28px 8px;
-  pointer-events: none;
-}
+.stage-ribbon { position: relative; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex-shrink: 0; padding: 14px 28px 8px; pointer-events: none; }
 
-.spatial-home-stage.is-favorites .stage-ribbon {
-  padding-top: 18px;
-  padding-bottom: 6px;
-}
+.spatial-home-stage.is-favorites { --home-favorites-opacity: 0.88; }
 
-.spatial-home-stage.is-search .stage-ribbon {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: start; column-gap: 12px; row-gap: 6px;
-}
+.spatial-home-stage.is-favorites .stage-ribbon { padding-top: 18px; padding-bottom: 6px; }
+.spatial-home-stage.is-favorites.fav-h-start .stage-ribbon { align-items: flex-start; padding-left: 36px; }
+.spatial-home-stage.is-favorites.fav-h-end .stage-ribbon { align-items: flex-end; padding-right: 36px; }
+.spatial-home-stage.is-favorites.fav-dock-bottom { flex-direction: column-reverse; }
+.spatial-home-stage.is-favorites.fav-dock-bottom .stage-ribbon { padding-top: 6px; padding-bottom: 12px; }
+.spatial-home-stage.is-favorites.fav-h-start .stage-center-overlay { justify-content: flex-start; padding-left: 48px; }
+.spatial-home-stage.is-favorites.fav-h-end .stage-center-overlay { justify-content: flex-end; padding-right: 48px; }
+.spatial-home-stage.is-favorites.fav-v-top .stage-center-overlay { align-items: flex-start; padding-top: 48px; }
+.spatial-home-stage.is-favorites.fav-v-bottom .stage-center-overlay { align-items: flex-end; padding-bottom: 48px; }
+
+.spatial-home-stage.is-search .stage-ribbon { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start;
+  column-gap: 12px; row-gap: 6px; }
 .ribbon-tab-slot { grid-column: 1; justify-self: start; align-self: start; display: inline-flex; align-items: center; gap: 4px; pointer-events: auto; }
 .ribbon-tab-btn { position: relative; padding: 5px 10px 7px; border: none; background: var(--surface-transparent); color: var(--text-muted); font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer; white-space: nowrap; text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo); transition: color 140ms ease; }
 .ribbon-tab-btn:hover { color: var(--text-primary); }
@@ -449,43 +397,16 @@ function onBatchBlacklist(): void {
   .ribbon-toolbar-slot { order: -1; align-self: flex-end; }
   .spatial-home-stage.is-search .ribbon-search-stack { align-self: center; }
 }
-.ribbon-search-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  max-width: min(920px, 100%);
-  width: 100%;
-}
+.ribbon-search-stack { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: min(920px, 100%); width: 100%; }
 
-.ribbon-line {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 7px;
-  padding: 5px 14px;
-  border-radius: 999px;
-  background: var(--surface-transparent);
-  border: none;
-  box-shadow: none;
-  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
-  pointer-events: auto;
-}
+.ribbon-line { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 7px; padding: 5px 14px;
+  border-radius: 999px; background: var(--surface-transparent); border: none; box-shadow: none;
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo); pointer-events: auto; }
 
-.ribbon-favorites {
-  background: var(--surface-transparent);
-  border: none;
-  box-shadow: none;
-  opacity: 0.78;
-  transition: opacity 0.2s ease;
-}
+.ribbon-favorites { background: var(--surface-transparent); border: none; box-shadow: none; opacity: var(--home-favorites-opacity); transition: opacity 0.2s ease; }
 
-.ribbon-favorites:hover {
-  opacity: 1;
-}
+.ribbon-favorites:hover { opacity: 1; }
 
-.theme-light .ribbon-favorites { opacity: 0.94; }
 .theme-light .ribbon-title,
 .theme-light .ribbon-icon,
 .theme-light .empty-title { color: var(--text-primary); }
@@ -493,149 +414,50 @@ function onBatchBlacklist(): void {
 .theme-light .ribbon-dot,
 .theme-light .ribbon-count { color: var(--text-secondary); }
 
-.ribbon-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-}
+.ribbon-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
 
-.ribbon-icon :deep(svg) {
-  width: 13px;
-  height: 13px;
-  filter: drop-shadow(0 1px 3px var(--spatial-legibility-halo));
-}
+.ribbon-icon :deep(svg) { width: 13px; height: 13px; filter: drop-shadow(0 1px 3px var(--spatial-legibility-halo)); }
 
-.ribbon-title {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--text-secondary);
-}
+.ribbon-title { font-size: 13px; font-weight: 500; letter-spacing: 0.04em; color: var(--text-secondary); }
 
-.ribbon-dot {
-  color: var(--text-muted);
-  font-size: 12px;
-}
+.ribbon-dot { color: var(--text-muted); font-size: 12px; }
 
-.ribbon-count {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.ribbon-count { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-.ribbon-timings {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: 2px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.ribbon-timings { display: inline-flex; align-items: center; gap: 8px; margin-left: 2px; font-size: 11.5px; color: var(--text-muted);
+  font-variant-numeric: tabular-nums; }
 
-.ribbon-timing {
-  white-space: nowrap;
-}
+.ribbon-timing { white-space: nowrap; }
 
-.ribbon-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 280px;
-  padding: 1px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  text-shadow: none;
-  overflow: hidden;
-}
+.ribbon-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 280px; padding: 1px 9px; border-radius: 999px;
+  font-size: 11.5px; line-height: 1.5; text-shadow: none; overflow: hidden; }
 
-.author-pill {
-  background: color-mix(in srgb, var(--accent-soft) 90%, transparent);
-  border: 1px solid var(--accent-border);
-  color: var(--text-primary);
-  font-weight: 500;
-}
+.author-pill { background: color-mix(in srgb, var(--accent-soft) 90%, transparent); border: 1px solid var(--accent-border);
+  color: var(--text-primary); font-weight: 500; }
 
-.ai-query-pill {
-  background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-}
+.ai-query-pill { background: color-mix(in srgb, var(--bg-elevated) 72%, transparent); border: 1px solid var(--border-subtle);
+  color: var(--text-secondary); }
 
-.pill-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  flex-shrink: 0;
-}
+.pill-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--accent); flex-shrink: 0; }
 
-.pill-icon :deep(svg) {
-  width: 11px;
-  height: 11px;
-}
+.pill-icon :deep(svg) { width: 11px; height: 11px; }
 
-.pill-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ribbon-ai-groups {
-  width: 100%;
-  max-width: 860px;
-  pointer-events: auto;
-}
+.ribbon-ai-groups { width: 100%; max-width: 860px; pointer-events: auto; }
 
-.ribbon-ai-groups :deep(.ai-groups-bar) {
-  margin: 0;
-  justify-content: center;
-  background: var(--surface-transparent);
-  border: none;
-  border-radius: 10px;
-}
+.ribbon-ai-groups :deep(.ai-groups-bar) { margin: 0; justify-content: center; background: var(--surface-transparent); border: none;
+  border-radius: 10px; }
 
-.stage-body {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-}
+.stage-body { position: relative; flex: 1; min-width: 0; min-height: 0; width: 100%; display: flex; flex-direction: column; }
 
-.shs-ruler-wrap {
-  flex-shrink: 0;
-  width: 100%;
-  max-width: 760px;
-  align-self: center;
-  padding: 6px 16px 12px;
-}
+.shs-ruler-wrap { flex-shrink: 0; width: 100%; max-width: 760px; align-self: center; padding: 6px 16px 12px; }
 
-.stage-center-overlay {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
+.stage-center-overlay { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
 
-.stage-glass-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 20px;
-  border-radius: 999px;
-  background: var(--surface-transparent);
-  border: none;
-  box-shadow: none;
-  color: var(--text-secondary);
-  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo);
-  font-size: 13px;
-}
+.stage-glass-pill { display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px; border-radius: 999px;
+  background: var(--surface-transparent); border: none; box-shadow: none; color: var(--text-secondary);
+  text-shadow: 0 1px 6px var(--spatial-legibility-halo), 0 0 2px var(--spatial-legibility-halo); font-size: 13px; }
 
 .stage-empty-pill { color: var(--text-muted); }
 .stage-error-pill { color: var(--text-primary); background: var(--status-danger-bg); border: 1px solid var(--status-danger-border); text-shadow: none; max-width: min(560px, 90%); }
@@ -655,13 +477,18 @@ function onBatchBlacklist(): void {
 .btn-icon :deep(svg) { width: 14px; height: 14px; }
 @keyframes stageSpin { to { transform: rotate(360deg); } }
 
-.stage-spinner {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  animation: stageSpin 0.8s linear infinite;
-  flex-shrink: 0;
+.spatial-home-stage.is-favorites .stage-glass-pill,
+.spatial-home-stage.is-favorites .stage-empty-card { opacity: var(--home-favorites-opacity); transition: opacity 0.2s ease; }
+
+.spatial-home-stage.is-favorites .stage-glass-pill:hover,
+.spatial-home-stage.is-favorites .stage-empty-card:hover { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-favorites,
+  .spatial-home-stage.is-favorites .stage-glass-pill,
+  .spatial-home-stage.is-favorites .stage-empty-card { transition: none; }
 }
+
+.stage-spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent);
+  animation: stageSpin 0.8s linear infinite; flex-shrink: 0; }
 </style>

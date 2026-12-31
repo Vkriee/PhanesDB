@@ -53,9 +53,8 @@ const emit = defineEmits<{
 
 const internalChapterKey = ref<string | null>(null)
 
-const resolvedChapterKey = computed<string | null>(() =>
-  props.chapterKey !== undefined ? props.chapterKey : internalChapterKey.value,
-)
+const resolvedChapterKey = computed<string | null>(
+  () => props.chapterKey !== undefined ? props.chapterKey : internalChapterKey.value)
 
 watch(
   () => `${props.workSource}:${props.workId}`,
@@ -112,11 +111,7 @@ const {
   effectiveSortBy,
   chapterForGridIndex,
   reload,
-} = useWorkFolderLoader(
-  loaderProps,
-  () => emit('notFound'),
-  () => updateChapter(null, true),
-)
+} = useWorkFolderLoader(loaderProps, () => emit('notFound'), () => updateChapter(null, true))
 
 const emptySelected = new Set<number>()
 
@@ -134,9 +129,8 @@ const activeInitialScrollTop = computed(() => {
   return activeChapter.value ? 0 : props.initialScrollTop || 0
 })
 
-const gridViewKey = computed(() =>
-  activeChapter.value ? `ch:${activeChapter.value.key}` : isChapterListMode.value ? 'chapters' : 'pages',
-)
+const gridViewKey = computed(
+  () => activeChapter.value ? `ch:${activeChapter.value.key}` : isChapterListMode.value ? 'chapters' : 'pages')
 
 const subBarTitle = computed(() => {
   if (isChapterListMode.value) {
@@ -160,27 +154,16 @@ function onGridCardClick(index: number) {
   }
   const workTitle = detail.value?.title || detail.value?.work_id || '图集'
   const listTitle = activeChapter.value ? `${workTitle} · ${activeChapter.value.title}` : workTitle
-  emit('openWorkInList', {
-    listTitle,
-    items: items.value,
-    index,
-    workFolderMode: true,
-    ...(isSeriesMode.value ? { seriesChapters: chapters.value, seriesTitle: workTitle } : {}),
-  })
+  emit('openWorkInList', { listTitle, items: items.value, index, workFolderMode: true,
+    ...(isSeriesMode.value ? { seriesChapters: chapters.value, seriesTitle: workTitle } : {}) })
 }
 
 // 条漫偏好开启时，首次载入图集页列表后直接进入条漫；handledKey 防止关闭大图/切话后重复弹出
 let handledKey = ''
 watch(
   () =>
-    [
-      props.autoStrip,
-      props.paused,
-      loading.value,
-      items.value.length,
-      isChapterListMode.value,
-      gridViewKey.value,
-    ] as const,
+    [props.autoStrip, props.paused, loading.value, items.value.length, isChapterListMode.value,
+      gridViewKey.value] as const,
   ([auto, paused, isLoading, count, chapterList, key]) => {
     if (paused) {
       handledKey = key
@@ -243,13 +226,9 @@ function onChapterContextMenu(ev: MouseEvent, gridIdx: number) {
 }
 
 function chapterAsWorkItem(ch: WorkChapterGroup): WorkItem {
-  return {
-    id: ch.workRowId ?? props.workId,
-    source: props.workSource,
-    work_id: ch.workExternalId || '',
+  return { id: ch.workRowId ?? props.workId, source: props.workSource, work_id: ch.workExternalId || '',
     title: ch.workTitle || ch.title,
-    creator_id: series.value?.creator_id || detail.value?.creator_id || 0,
-  } as unknown as WorkItem
+    creator_id: series.value?.creator_id || detail.value?.creator_id || 0 } as unknown as WorkItem
 }
 
 async function onRemoveChapterFromSeries(ch: WorkChapterGroup) {
@@ -328,32 +307,15 @@ function onSeriesDissolved() {
 
 <template>
   <div class="pane-padded">
-    <WorkFolderHeader
-      v-if="detail"
-      :detail="detail"
-      :page-count="items.length"
-      :total-page-count="totalPageCount"
-      :total-bytes="displayBytes"
-      :sort-by="effectiveSortBy"
-      :target-row-height="targetRowHeight"
-      :can-go-back="canGoBack"
-      :is-multi-chapter="isMultiChapter"
-      :chapter-count="chapters.length"
-      :first-chapter="chapters[0] || null"
-      :active-chapter="activeChapter"
-      :prev-chapter="prevChapter"
-      :next-chapter="nextChapter"
-      :series="series"
-      @go-back="onHeaderBack"
-      @rename-series="onRenameSeries"
-      @manage-series="manageOpen = true"
-      @exit-chapter="onExitChapter"
-      @select-chapter="onSwitchChapter"
-      @select-creator="(cid, src) => emit('selectCreator', cid, src)"
-      @search-tag="emit('searchTag', $event)"
+    <WorkFolderHeader v-if="detail" :detail="detail" :page-count="items.length" :total-page-count="totalPageCount"
+      :total-bytes="displayBytes" :sort-by="effectiveSortBy" :target-row-height="targetRowHeight"
+      :can-go-back="canGoBack" :is-multi-chapter="isMultiChapter" :chapter-count="chapters.length"
+      :first-chapter="chapters[0] || null" :active-chapter="activeChapter" :prev-chapter="prevChapter"
+      :next-chapter="nextChapter" :series="series" @go-back="onHeaderBack" @rename-series="onRenameSeries"
+      @manage-series="manageOpen = true" @exit-chapter="onExitChapter" @select-chapter="onSwitchChapter"
+      @select-creator="(cid, src) => emit('selectCreator', cid, src)" @search-tag="emit('searchTag', $event)"
       @update:sort-by="emit('update:sortBy', $event)"
-      @update:target-row-height="emit('update:targetRowHeight', $event)"
-    />
+      @update:target-row-height="emit('update:targetRowHeight', $event)" />
 
     <div class="sub-date">
       <span>{{ subBarTitle }}</span>
@@ -371,77 +333,35 @@ function onSeriesDissolved() {
     </div>
 
     <Transition :name="enableTooltips ? 'pane-fade' : ''" mode="out-in">
-      <JustifiedGrid
-        :key="gridViewKey"
-        :items="items"
-        :timeline="timeline"
-        :target-row-height="targetRowHeight"
-        :enable-tooltips="enableTooltips"
-        :select-mode="false"
-        :selected-ids="emptySelected"
-        :initial-scroll-top="activeInitialScrollTop"
-        :total-count="items.length"
-        :loading-more="loading"
-        :paused="paused"
-        :page-mode="!isChapterListMode"
-        :chapter-mode="isChapterListMode"
-        @open-work="onGridCardClick"
+      <JustifiedGrid :key="gridViewKey" :items="items" :timeline="timeline" :target-row-height="targetRowHeight"
+        :enable-tooltips="enableTooltips" :select-mode="false" :selected-ids="emptySelected"
+        :initial-scroll-top="activeInitialScrollTop" :total-count="items.length" :loading-more="loading"
+        :paused="paused" :page-mode="!isChapterListMode" :chapter-mode="isChapterListMode" @open-work="onGridCardClick"
         @chapter-context-menu="onChapterContextMenu"
-        @scroll-position-change="emit('scrollPositionChange', $event, activeScrollKey)"
-      />
+        @scroll-position-change="emit('scrollPositionChange', $event, activeScrollKey)" />
     </Transition>
-    <SeriesManageDrawer
-      :open="manageOpen"
-      :series="series"
-      @close="manageOpen = false"
-      @changed="reload"
-      @dissolved="onSeriesDissolved"
-    />
+    <SeriesManageDrawer :open="manageOpen" :series="series" @close="manageOpen = false" @changed="reload"
+      @dissolved="onSeriesDissolved" />
 
     <Teleport to="body">
-      <div
-        v-if="chMenu"
-        class="wf-ch-menu"
-        :style="{ left: `${chMenu.x}px`, top: `${chMenu.y}px` }"
-        @click.stop
-        @contextmenu.prevent
-      >
-        <button
-          v-if="chMenu.chapter.fullFolderPath"
-          type="button"
-          class="wf-ch-menu-item"
-          @click="onChapterOpenFolder(chMenu.chapter)"
-        >
+      <div v-if="chMenu" class="wf-ch-menu" :style="{ left: `${chMenu.x}px`, top: `${chMenu.y}px` }" @click.stop
+        @contextmenu.prevent>
+        <button v-if="chMenu.chapter.fullFolderPath" type="button" class="wf-ch-menu-item"
+          @click="onChapterOpenFolder(chMenu.chapter)">
           打开原图集本地目录
         </button>
-        <button
-          v-if="chMenu.chapter.sourceUrl"
-          type="button"
-          class="wf-ch-menu-item"
-          @click="onChapterOpenWeb(chMenu.chapter)"
-        >
+        <button v-if="chMenu.chapter.sourceUrl" type="button" class="wf-ch-menu-item"
+          @click="onChapterOpenWeb(chMenu.chapter)">
           跳转原站链接
         </button>
-        <button
-          type="button"
-          class="wf-ch-menu-item"
-          @click="onRemoveChapterFromSeries(chMenu.chapter)"
-        >
+        <button type="button" class="wf-ch-menu-item" @click="onRemoveChapterFromSeries(chMenu.chapter)">
           单独移出系列
         </button>
-        <button
-          v-if="supportsMoveFavorite"
-          type="button"
-          class="wf-ch-menu-item"
-          @click="onChapterMoveFavorite(chMenu.chapter)"
-        >
+        <button v-if="supportsMoveFavorite" type="button" class="wf-ch-menu-item"
+          @click="onChapterMoveFavorite(chMenu.chapter)">
           单独移至其他收藏夹…
         </button>
-        <button
-          type="button"
-          class="wf-ch-menu-item danger"
-          @click="onChapterDelete(chMenu.chapter)"
-        >
+        <button type="button" class="wf-ch-menu-item danger" @click="onChapterDelete(chMenu.chapter)">
           单独移入回收站
         </button>
       </div>
@@ -450,65 +370,17 @@ function onSeriesDissolved() {
 </template>
 
 <style scoped>
-.sub-date {
-  flex-shrink: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.sub-note {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 400;
-}
-.sub-retry-btn {
-  margin-left: 8px;
-  padding: 2px 9px;
-  font-size: 11.5px;
-  border-radius: 5px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-.sub-retry-btn:hover {
-  background: var(--bg-hover);
-}
-.wf-ch-menu {
-  position: fixed;
-  z-index: 1250;
-  min-width: 184px;
-  padding: 5px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-menu);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.wf-ch-menu-item {
-  width: 100%;
-  text-align: left;
-  padding: 6px 10px;
-  border-radius: 5px;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.wf-ch-menu-item:hover {
-  background: var(--bg-hover);
-}
-.wf-ch-menu-item.danger {
-  color: var(--status-danger);
-}
-.wf-ch-menu-item.danger:hover {
-  background: var(--status-danger-bg);
-}
+.sub-date { flex-shrink: 0; font-size: 13.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; display: flex;
+  justify-content: space-between; align-items: center; }
+.sub-note { font-size: 12px; color: var(--text-muted); font-weight: 400; }
+.sub-retry-btn { margin-left: 8px; padding: 2px 9px; font-size: 11.5px; border-radius: 5px; border: 1px solid var(--border-strong);
+  background: var(--bg-elevated); color: var(--text-primary); cursor: pointer; }
+.sub-retry-btn:hover { background: var(--bg-hover); }
+.wf-ch-menu { position: fixed; z-index: 1250; min-width: 184px; padding: 5px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--bg-surface); box-shadow: var(--shadow-menu); display: flex; flex-direction: column; gap: 2px; }
+.wf-ch-menu-item { width: 100%; text-align: left; padding: 6px 10px; border-radius: 5px; border: none; background: transparent;
+  color: var(--text-primary); font-size: 12.5px; cursor: pointer; }
+.wf-ch-menu-item:hover { background: var(--bg-hover); }
+.wf-ch-menu-item.danger { color: var(--status-danger); }
+.wf-ch-menu-item.danger:hover { background: var(--status-danger-bg); }
 </style>

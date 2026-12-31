@@ -53,11 +53,7 @@ function openPluginsDir() {
           </div>
         </div>
         <div class="s-ctrl">
-          <button
-            class="act-btn"
-            :disabled="scanning"
-            @click="emit('triggerScan')"
-          >
+          <button class="act-btn" :disabled="scanning" @click="emit('triggerScan')">
             {{ scanning ? '正在扫描新文件...' : '扫描并同步本地文件' }}
           </button>
         </div>
@@ -131,20 +127,12 @@ function openPluginsDir() {
           </div>
         </div>
         <div class="s-ctrl">
-          <button
-            class="act-btn"
-            :disabled="checkingUpdate || applyingUpdate"
-            @click="emit('checkUpdate')"
-          >
+          <button class="act-btn" :disabled="checkingUpdate || applyingUpdate" @click="emit('checkUpdate')">
             {{ checkingUpdate ? '检查中...' : '检查更新' }}
           </button>
-          <button
-            v-if="updateStatus?.is_git_repo"
-            class="act-btn"
-            :class="{ 'act-btn-primary': updateStatus.has_update }"
-            :disabled="applyingUpdate || checkingUpdate"
-            @click="emit('applyUpdate')"
-          >
+          <button v-if="updateStatus?.is_git_repo" class="act-btn"
+            :class="{ 'act-btn-primary': updateStatus.has_update }" :disabled="applyingUpdate || checkingUpdate"
+            @click="emit('applyUpdate')">
             {{ applyingUpdate ? '正在启动更新...' : '一键更新' }}
           </button>
         </div>
@@ -172,103 +160,23 @@ function openPluginsDir() {
 </template>
 
 <style scoped>
-.s-group-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 8px;
-}
-.s-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.s-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  min-height: 52px;
-  padding: 11px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-.s-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-.s-ico {
-  width: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-.s-name {
-  font-size: 14px;
-  color: var(--text-primary);
-}
-.s-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 3px;
-  line-height: 1.45;
-}
-.s-ctrl {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-.act-btn {
-  background: var(--bg-active);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 7px 14px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: background 0.14s ease;
-}
-.act-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-.act-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.act-btn-primary {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.act-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.act-btn-danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.act-btn-danger:hover:not(:disabled) {
-  background: var(--status-danger-hover);
-  color: var(--status-danger);
-}
-.upd-badge {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  vertical-align: middle;
-}
+.s-group-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; }
+.s-list { display: flex; flex-direction: column; gap: 5px; }
+.s-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; min-height: 52px; padding: 11px 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.s-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.s-ico { width: 22px; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); flex-shrink: 0; }
+.s-name { font-size: 14px; color: var(--text-primary); }
+.s-hint { font-size: 12px; color: var(--text-muted); margin-top: 3px; line-height: 1.45; }
+.s-ctrl { display: flex; align-items: center; gap: 11px; font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
+.act-btn { background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px; padding: 7px 14px; font-size: 12.5px;
+  color: var(--text-primary); cursor: pointer; transition: background 0.14s ease; }
+.act-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.act-btn:disabled { opacity: 0.6; cursor: default; }
+.act-btn-primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.act-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.act-btn-danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.act-btn-danger:hover:not(:disabled) { background: var(--status-danger-hover); color: var(--status-danger); }
+.upd-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); vertical-align: middle; }
 </style>

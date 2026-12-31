@@ -22,11 +22,8 @@ export function formatCompactTargetId(uid: string, maxLen = 22): string {
 
 export const formatDouyinSecUid = formatCompactTargetId
 
-export function formatTargetDisplay(
-  target: string,
-  pluginId: string,
-  opts?: { includePrefix?: boolean; idPrefix?: string; compactLongId?: boolean },
-): string {
+export function formatTargetDisplay(target: string, pluginId: string,
+  opts?: { includePrefix?: boolean; idPrefix?: string; compactLongId?: boolean }): string {
   const raw = String(target || '').trim()
   if (!raw) return ''
   const ui = getPluginManifest(pluginId)?.target_ui

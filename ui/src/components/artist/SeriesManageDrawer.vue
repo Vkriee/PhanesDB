@@ -38,13 +38,8 @@ const source = computed(() => props.series?.source || '')
 const supportsMove = computed(() => Boolean(getPluginManifest(source.value)?.supports_move_favorite))
 
 function asWorkItem(m: SeriesMemberItem): WorkItem {
-  return {
-    id: m.work_row_id,
-    source: source.value,
-    work_id: m.work_id || '',
-    title: m.title || '',
-    creator_id: props.series?.creator_id || 0,
-  } as unknown as WorkItem
+  return { id: m.work_row_id, source: source.value, work_id: m.work_id || '', title: m.title || '',
+    creator_id: props.series?.creator_id || 0 } as unknown as WorkItem
 }
 
 async function run(fn: () => Promise<unknown>, okMsg?: string) {
@@ -150,10 +145,7 @@ function openWeb(m: SeriesMemberItem) {
       <div v-if="open && series" class="smd-mask" @click.self="emit('close')">
         <aside class="smd-panel" role="dialog" aria-label="管理系列">
           <header class="smd-head">
-            <div
-              class="smd-head-text"
-              data-tip="拖拽或使用 ↑↓ 调整话序；误判的单话可「移出系列」，AI 以后不会再把它们合并回来。"
-            >
+            <div class="smd-head-text" data-tip="拖拽或使用 ↑↓ 调整话序；误判的单话可「移出系列」，AI 以后不会再把它们合并回来。">
               <div class="smd-title">管理系列 · {{ series.title }}</div>
               <div class="smd-sub">
                 {{ order.length }} 本图集 · {{ formatNumber(series.chapter_count) }} 话 · {{ formatNumber(series.total_pages) }} 页
@@ -166,18 +158,10 @@ function openWeb(m: SeriesMemberItem) {
           <div class="smd-hint info-detail-only">拖拽或使用 ↑↓ 调整话序；误判的单话可「移出系列」，AI 以后不会再把它们合并回来。</div>
 
           <ol class="smd-list">
-            <li
-              v-for="(m, idx) in order"
-              :key="m.work_row_id"
-              class="smd-row"
-              :class="{ over: dragOver === idx && dragFrom !== idx, dragging: dragFrom === idx }"
-              draggable="true"
-              @dragstart="onDragStart(idx, $event)"
-              @dragover.prevent="dragOver = idx"
-              @dragleave="dragOver = -1"
-              @drop.prevent="onDrop(idx)"
-              @dragend="((dragFrom = -1), (dragOver = -1))"
-            >
+            <li v-for="(m, idx) in order" :key="m.work_row_id" class="smd-row"
+              :class="{ over: dragOver === idx && dragFrom !== idx, dragging: dragFrom === idx }" draggable="true"
+              @dragstart="onDragStart(idx, $event)" @dragover.prevent="dragOver = idx" @dragleave="dragOver = -1"
+              @drop.prevent="onDrop(idx)" @dragend="((dragFrom = -1), (dragOver = -1))">
               <span class="smd-grip" aria-hidden="true">⋮⋮</span>
               <span class="smd-no">{{ idx + 1 }}</span>
               <img class="smd-cover" :src="thumbUrl(m.work_row_id, 0, 120, series.source)" alt="" loading="lazy" />
@@ -190,13 +174,8 @@ function openWeb(m: SeriesMemberItem) {
                 <button type="button" class="smd-btn" :disabled="busy || idx === order.length - 1" data-tip="下移" @click="move(idx, 1)">↓</button>
                 <button v-if="m.full_folder_path" type="button" class="smd-btn txt" @click="openFolder(m)">目录</button>
                 <button v-if="m.source_url" type="button" class="smd-btn txt" @click="openWeb(m)">原站</button>
-                <button
-                  v-if="supportsMove"
-                  type="button"
-                  class="smd-btn txt"
-                  :disabled="busy"
-                  @click="workActions.moveFavoriteSingle(asWorkItem(m), series.creator_id)"
-                >移至…</button>
+                <button v-if="supportsMove" type="button" class="smd-btn txt" :disabled="busy"
+                  @click="workActions.moveFavoriteSingle(asWorkItem(m), series.creator_id)">移至…</button>
                 <button type="button" class="smd-btn txt" :disabled="busy" @click="removeMember(m)">移出</button>
                 <button type="button" class="smd-btn txt danger" :disabled="busy" @click="workActions.deleteSingleWork(asWorkItem(m))">删除</button>
               </div>
@@ -215,192 +194,46 @@ function openWeb(m: SeriesMemberItem) {
 </template>
 
 <style scoped>
-.smd-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-  background: var(--overlay-backdrop);
-  display: flex;
-  justify-content: flex-end;
-}
-.smd-panel {
-  width: min(560px, 96vw);
-  height: 100%;
-  background: var(--bg-surface);
-  border-left: 1px solid var(--border-strong);
-  display: flex;
-  flex-direction: column;
-  box-shadow: var(--shadow-modal);
-}
-.smd-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px 8px;
-}
-.smd-head-text {
-  min-width: 0;
-}
-.smd-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.smd-sub {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.smd-lock {
-  margin-left: 8px;
-  color: var(--status-warning);
-}
-.smd-close {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 16px;
-  cursor: pointer;
-}
-.smd-close:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.smd-hint {
-  padding: 0 18px 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-.smd-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  margin: 0;
-  padding: 0 14px 10px;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.smd-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
-}
-.smd-row.over {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.smd-row.dragging {
-  opacity: 0.5;
-}
-.smd-grip {
-  cursor: grab;
-  color: var(--text-muted);
-  user-select: none;
-  letter-spacing: -2px;
-}
-.smd-no {
-  width: 22px;
-  text-align: center;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-.smd-cover {
-  width: 36px;
-  height: 48px;
-  border-radius: 4px;
-  object-fit: cover;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-.smd-info {
-  flex: 1;
-  min-width: 0;
-}
-.smd-name {
-  font-size: 13px;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.smd-meta {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.smd-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 220px;
-}
-.smd-btn {
-  min-width: 24px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 5px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.smd-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
-.smd-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.smd-btn.danger:hover:not(:disabled) {
-  color: var(--status-danger);
-  border-color: var(--status-danger-border);
-  background: var(--status-danger-bg);
-}
-.smd-foot {
-  padding: 12px 18px 16px;
-  border-top: 1px solid var(--border-subtle);
-}
-.smd-dissolve {
-  width: 100%;
-  height: 32px;
-  border-radius: 6px;
-  border: 1px solid var(--status-danger-border);
-  background: var(--bg-elevated);
-  color: var(--status-danger);
-  font-size: 12.5px;
-  cursor: pointer;
-}
+.smd-mask { position: fixed; inset: 0; z-index: 1200; background: var(--overlay-backdrop); display: flex; justify-content: flex-end; }
+.smd-panel { width: min(560px, 96vw); height: 100%; background: var(--bg-surface); border-left: 1px solid var(--border-strong);
+  display: flex; flex-direction: column; box-shadow: var(--shadow-modal); }
+.smd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 8px; }
+.smd-head-text { min-width: 0; }
+.smd-title { font-size: 15px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.smd-sub { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.smd-lock { margin-left: 8px; color: var(--status-warning); }
+.smd-close { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  color: var(--text-secondary); font-size: 16px; cursor: pointer; }
+.smd-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+.smd-hint { padding: 0 18px 10px; font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+.smd-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0 14px 10px; list-style: none; display: flex;
+  flex-direction: column; gap: 6px; }
+.smd-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated); transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease; }
+.smd-row.over { border-color: var(--accent); background: var(--accent-soft); }
+.smd-row.dragging { opacity: 0.5; }
+.smd-grip { cursor: grab; color: var(--text-muted); user-select: none; letter-spacing: -2px; }
+.smd-no { width: 22px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.smd-cover { width: 36px; height: 48px; border-radius: 4px; object-fit: cover; background: var(--bg-surface);
+  border: 1px solid var(--border-subtle); flex-shrink: 0; }
+.smd-info { flex: 1; min-width: 0; }
+.smd-name { font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smd-meta { margin-top: 3px; font-size: 11.5px; color: var(--text-muted); }
+.smd-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 220px; }
+.smd-btn { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 5px; border: 1px solid var(--border-subtle);
+  background: var(--bg-surface); color: var(--text-secondary); font-size: 11.5px; cursor: pointer; }
+.smd-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-strong); }
+.smd-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.smd-btn.danger:hover:not(:disabled) { color: var(--status-danger); border-color: var(--status-danger-border);
+  background: var(--status-danger-bg); }
+.smd-foot { padding: 12px 18px 16px; border-top: 1px solid var(--border-subtle); }
+.smd-dissolve { width: 100%; height: 32px; border-radius: 6px; border: 1px solid var(--status-danger-border);
+  background: var(--bg-elevated); color: var(--status-danger); font-size: 12.5px; cursor: pointer; }
 .smd-dissolve.armed,
-.smd-dissolve:hover:not(:disabled) {
-  background: var(--status-danger-bg);
-}
+.smd-dissolve:hover:not(:disabled) { background: var(--status-danger-bg); }
 .smd-fade-enter-active,
-.smd-fade-leave-active {
-  transition: opacity 0.16s ease;
-}
+.smd-fade-leave-active { transition: opacity 0.16s ease; }
 .smd-fade-enter-from,
-.smd-fade-leave-to {
-  opacity: 0;
-}
+.smd-fade-leave-to { opacity: 0; }
 </style>

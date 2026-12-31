@@ -134,11 +134,8 @@ function isClearOfDots(yPx: number, dots: readonly VerticalRulerDot[], minGapPx:
 }
 
 /** 计算垂直标尺的主刻度标签与 3x3 圆点排布（含避让与稀疏兜底圆点） */
-export function computeVerticalRulerLayout(
-  markers: readonly VerticalRulerMarker[],
-  trackHeightPx: number,
-  opts?: VerticalRulerLayoutOptions,
-): VerticalRulerLayoutResult {
+export function computeVerticalRulerLayout(markers: readonly VerticalRulerMarker[], trackHeightPx: number,
+  opts?: VerticalRulerLayoutOptions): VerticalRulerLayoutResult {
   const safeHeight = Number.isFinite(trackHeightPx) && trackHeightPx > 0 ? trackHeightPx : 0
   if (safeHeight <= 0) return { majors: [], dots: [] }
 
@@ -148,13 +145,8 @@ export function computeVerticalRulerLayout(
   const showLabels = opts?.showLabels !== false
 
   const normalized = (Array.isArray(markers) ? markers : [])
-    .map((m, idx) => ({
-      key: String(m.key || `mk-${idx}`),
-      ratio: clamp01(m.ratio),
-      label: String(m.label ?? '').trim(),
-      isMajor: Boolean(m.isMajor),
-      order: idx,
-    }))
+    .map((m, idx) => ({ key: String(m.key || `mk-${idx}`), ratio: clamp01(m.ratio), label: String(m.label ?? '').trim(),
+      isMajor: Boolean(m.isMajor), order: idx }))
     .sort((a, b) => (a.ratio !== b.ratio ? a.ratio - b.ratio : a.order - b.order))
 
   const majors: VerticalRulerMajor[] = []
@@ -165,12 +157,7 @@ export function computeVerticalRulerLayout(
       const m = normalized[i]
       if (!m.isMajor || !m.label || seenLabels.has(m.label)) continue
       seenLabels.add(m.label)
-      candidates.push({
-        key: `m-${m.key}`,
-        label: m.label,
-        ratio: m.ratio,
-        yPx: m.ratio * safeHeight,
-      })
+      candidates.push({ key: `m-${m.key}`, label: m.label, ratio: m.ratio, yPx: m.ratio * safeHeight })
     }
 
     for (let i = 0; i < candidates.length; i++) {
@@ -197,15 +184,11 @@ export function computeVerticalRulerLayout(
   }
 
   // 当标记为空或过于稀疏时，均匀补足圆点以保持虚点时间轴美学
-  const sparseTarget = Math.min(
-    FALLBACK_MAX_DOT_COUNT,
-    Math.max(FALLBACK_MIN_DOT_COUNT, Math.floor(safeHeight / Math.max(dotMinGapPx * 2.5, 32))),
-  )
+  const sparseTarget = Math.min(FALLBACK_MAX_DOT_COUNT,
+    Math.max(FALLBACK_MIN_DOT_COUNT, Math.floor(safeHeight / Math.max(dotMinGapPx * 2.5, 32))))
   if (dots.length < sparseTarget && safeHeight >= dotMinGapPx) {
-    const slotCount = Math.min(
-      FALLBACK_MAX_DOT_COUNT,
-      Math.max(sparseTarget, Math.floor(safeHeight / Math.max(dotMinGapPx * 2, 24))),
-    )
+    const slotCount = Math.min(FALLBACK_MAX_DOT_COUNT,
+      Math.max(sparseTarget, Math.floor(safeHeight / Math.max(dotMinGapPx * 2, 24))))
     for (let i = 1; i <= slotCount; i++) {
       const ratio = i / (slotCount + 1)
       const yPx = ratio * safeHeight
@@ -220,11 +203,8 @@ export function computeVerticalRulerLayout(
 }
 
 /** 为图库聚簇视图生成垂直标尺标记（支持最近更新/最近入库/作品数/名称排序） */
-export function buildFolderClusterRulerMarkers(
-  placedClusters: readonly FolderClusterRulerInput[],
-  maxScrollY: number,
-  sortBy: FolderClusterRulerSortBy,
-): VerticalRulerMarker[] {
+export function buildFolderClusterRulerMarkers(placedClusters: readonly FolderClusterRulerInput[], maxScrollY: number,
+  sortBy: FolderClusterRulerSortBy): VerticalRulerMarker[] {
   if (!Array.isArray(placedClusters) || placedClusters.length === 0) return []
   const denom = Math.max(1, Number.isFinite(maxScrollY) ? maxScrollY : 0)
   const markers: VerticalRulerMarker[] = []
@@ -271,22 +251,14 @@ export function buildFolderClusterRulerMarkers(
       }
     }
 
-    markers.push({
-      key: String(cluster.key || `cluster-${i}`),
-      ratio,
-      label,
-      isMajor,
-      detail,
-    })
+    markers.push({ key: String(cluster.key || `cluster-${i}`), ratio, label, isMajor, detail })
   }
 
   return markers
 }
 
 /** 按当前显示顺序为分组思维导图创作者列表生成垂直标尺标记 */
-export function buildMindMapCreatorRulerMarkers(
-  creators: readonly MindMapCreatorRulerInput[],
-): VerticalRulerMarker[] {
+export function buildMindMapCreatorRulerMarkers(creators: readonly MindMapCreatorRulerInput[]): VerticalRulerMarker[] {
   if (!Array.isArray(creators) || creators.length === 0) return []
   const count = creators.length
   return creators.map((creator, idx) => {
@@ -294,21 +266,14 @@ export function buildMindMapCreatorRulerMarkers(
     const workCount = Math.max(0, Math.round(Number(creator.work_count || 0)))
     const ratio = count <= 1 ? 0 : idx / (count - 1)
     const label = buildShortCreatorLabel(displayName)
-    return {
-      key: `${String(creator.source || '').trim()}:${String(creator.id ?? idx)}`,
-      ratio,
-      label,
-      isMajor: Boolean(label),
-      detail: `${displayName} · ${workCount} 作品`,
-    }
+    return { key: `${String(creator.source || '').trim()}:${String(creator.id ?? idx)}`, ratio, label,
+      isMajor: Boolean(label), detail: `${displayName} · ${workCount} 作品` }
   })
 }
 
 /** 根据进度查找最近的标尺气泡文本（优先 detail，其次 label） */
-export function resolveNearestRulerDetail(
-  markers: readonly VerticalRulerMarker[] | undefined,
-  progress: number,
-): string {
+export function resolveNearestRulerDetail(markers: readonly VerticalRulerMarker[] | undefined,
+  progress: number): string {
   if (!Array.isArray(markers) || markers.length === 0) return ''
   const target = clamp01(progress)
   let best = markers[0]

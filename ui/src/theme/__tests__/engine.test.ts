@@ -2,23 +2,11 @@
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  THEME_PRESETS,
-  THEME_SCHEMA_VERSION,
-  TOKEN_REGISTRY,
-  applyTheme,
-  createDefaultThemeConfig,
-  isValidCssTokenValue,
-  normalizeThemeConfig,
-  parseImportedThemeJson,
-  resolveComputedTokens,
-} from '../index.ts'
+import { THEME_PRESETS, THEME_SCHEMA_VERSION, TOKEN_REGISTRY, applyTheme, createDefaultThemeConfig,
+  isValidCssTokenValue, normalizeThemeConfig, parseImportedThemeJson, resolveComputedTokens } from '../index.ts'
 
 test('only three presets (dark, light, system) are registered and all tokens resolve cleanly', () => {
-  assert.deepEqual(
-    THEME_PRESETS.map((p) => p.id),
-    ['dark', 'light', 'system'],
-  )
+  assert.deepEqual(THEME_PRESETS.map((p) => p.id), ['dark', 'light', 'system'])
   for (const preset of THEME_PRESETS) {
     const cfg = createDefaultThemeConfig(preset.id)
     const computed = resolveComputedTokens(cfg)
@@ -38,13 +26,9 @@ test('only three presets (dark, light, system) are registered and all tokens res
 
 test('deprecated legacy presets cleanly switch to new dark preset without carrying old seed', () => {
   for (const oldPreset of ['fluent-dark', 'spatial-dark', 'contrast', 'glass', 'glass-light']) {
-    const norm = normalizeThemeConfig({
-      version: THEME_SCHEMA_VERSION,
-      preset: oldPreset,
-      seed: { accent: '#60cdff', neutral: '#1c1c1e', mode: 'dark' },
-      overrides: { '--bg-card': '#123456' },
-      appBgOpacity: 0.78,
-    })
+    const norm = normalizeThemeConfig({ version: THEME_SCHEMA_VERSION, preset: oldPreset,
+      seed: { accent: '#60cdff', neutral: '#1c1c1e', mode: 'dark' }, overrides: { '--bg-card': '#123456' },
+      appBgOpacity: 0.78 })
     assert.deepEqual(norm, createDefaultThemeConfig('dark'))
     assert.equal(norm.seed.accent, '#f07197')
     assert.equal(norm.seed.neutral, '#0e0e11')
@@ -53,10 +37,8 @@ test('deprecated legacy presets cleanly switch to new dark preset without carryi
 
 test('seed accent and neutral mutations cascade deterministically across layers', () => {
   const base = resolveComputedTokens(createDefaultThemeConfig('dark'))
-  const extremeCfg = {
-    ...createDefaultThemeConfig('dark'),
-    seed: { accent: '#ff00ff', neutral: '#203040', mode: 'dark' as const },
-  }
+  const extremeCfg = { ...createDefaultThemeConfig('dark'),
+    seed: { accent: '#ff00ff', neutral: '#203040', mode: 'dark' as const } }
   const extreme = resolveComputedTokens(extremeCfg)
 
   assert.equal(extreme.resolved['--accent'], '#ff00ff')
@@ -75,17 +57,10 @@ test('invalid color overrides are rejected and dropped individually', () => {
   assert.equal(isValidCssTokenValue('--accent', '#fff; color: red'), false)
   assert.equal(isValidCssTokenValue('--shadow-card', '0 8px 22px rgba(0, 0, 0, 0.35)'), true)
 
-  const norm = normalizeThemeConfig({
-    version: THEME_SCHEMA_VERSION,
-    preset: 'dark',
+  const norm = normalizeThemeConfig({ version: THEME_SCHEMA_VERSION, preset: 'dark',
     seed: { accent: 'bad-hex', neutral: '#102030', mode: 'dark' },
-    overrides: {
-      '--bg-card': '#123456',
-      '--accent': 'rgb(not, valid, color)',
-      '--text-primary': 'url(evil.png)',
-    },
-    appBgOpacity: 1.0,
-  })
+    overrides: { '--bg-card': '#123456', '--accent': 'rgb(not, valid, color)', '--text-primary': 'url(evil.png)' },
+    appBgOpacity: 1.0 })
 
   assert.equal(norm.seed.accent, '#f07197')
   assert.equal(norm.seed.neutral, '#102030')
@@ -93,13 +68,9 @@ test('invalid color overrides are rejected and dropped individually', () => {
 })
 
 test('unrecognized future schema version falls back to default dark preset', () => {
-  const norm = normalizeThemeConfig({
-    version: 99,
-    preset: 'light',
-    seed: { accent: '#ff0000', neutral: '#ffffff', mode: 'light' },
-    overrides: { '--bg-card': '#000000' },
-    appBgOpacity: 0.5,
-  })
+  const norm = normalizeThemeConfig({ version: 99, preset: 'light',
+    seed: { accent: '#ff0000', neutral: '#ffffff', mode: 'light' }, overrides: { '--bg-card': '#000000' },
+    appBgOpacity: 0.5 })
   assert.deepEqual(norm, createDefaultThemeConfig('dark'))
 
   const parsed = parseImportedThemeJson(JSON.stringify({ version: 99, preset: 'light' }))
@@ -140,13 +111,8 @@ test('applyTheme clears removed overrides and removes legacy glass classes', () 
     },
   } as unknown as HTMLElement
 
-  applyTheme(
-    {
-      ...createDefaultThemeConfig('light'),
-      overrides: { '--bg-card': '#fefefe' },
-    },
-    { root: fakeRoot, persistCache: false, forceJsFallback: true },
-  )
+  applyTheme({ ...createDefaultThemeConfig('light'), overrides: { '--bg-card': '#fefefe' } },
+    { root: fakeRoot, persistCache: false, forceJsFallback: true })
   assert.equal(props.get('--bg-card'), '#fefefe')
   assert.equal(fakeRoot.dataset.themeMode, 'light')
   assert.equal(classes.has('theme-light'), true)
@@ -154,11 +120,7 @@ test('applyTheme clears removed overrides and removes legacy glass classes', () 
   assert.equal(classes.has('theme-contrast'), false)
   assert.equal(classes.has('bg-translucent'), false)
 
-  applyTheme(createDefaultThemeConfig('dark'), {
-    root: fakeRoot,
-    persistCache: false,
-    forceJsFallback: true,
-  })
+  applyTheme(createDefaultThemeConfig('dark'), { root: fakeRoot, persistCache: false, forceJsFallback: true })
   assert.notEqual(props.get('--bg-card'), '#fefefe')
   assert.equal(fakeRoot.dataset.themeMode, 'dark')
   assert.equal(classes.has('theme-light'), false)
@@ -166,15 +128,10 @@ test('applyTheme clears removed overrides and removes legacy glass classes', () 
 
 test('hostPalette produces opaque sRGB hex values aligned with reference dark defaults', () => {
   const darkDefault = resolveComputedTokens(createDefaultThemeConfig('dark'))
-  assert.deepEqual(darkDefault.hostPalette, {
-    mode: 'dark',
-    windowBg: '#09090b',
-    trayBg: '#0e0e11',
-    trayBorder: '#212124',
-    trayHover: '#1a1a1d',
-    trayFg: '#f3f3f3',
-    trayDanger: '#ef4444',
-  })
+  assert.equal(darkDefault.resolved['--text-primary'], '#ffffff')
+  assert.equal(darkDefault.textPrimaryHex, '#ffffff')
+  assert.deepEqual(darkDefault.hostPalette, { mode: 'dark', windowBg: '#09090b', trayBg: '#0e0e11',
+    trayBorder: '#212124', trayHover: '#1a1a1d', trayFg: '#ffffff', trayDanger: '#ef4444' })
 
   const lightPreset = resolveComputedTokens(createDefaultThemeConfig('light'))
   assert.equal(lightPreset.hostPalette.mode, 'light')
@@ -188,19 +145,9 @@ test('hostPalette produces opaque sRGB hex values aligned with reference dark de
 })
 
 test('new dialog, transparent surface and single-layer detail scrim tokens resolve cleanly', () => {
-  const requiredTokens = [
-    '--surface-transparent',
-    '--border-transparent',
-    '--dialog-panel-bg',
-    '--dialog-sidebar-bg',
-    '--dialog-card-bg',
-    '--dialog-nav-active-bg',
-    '--dialog-seg-track-bg',
-    '--dialog-seg-active-bg',
-    '--dialog-border',
-    '--dialog-divider',
-    '--detail-backdrop-scrim',
-  ] as const
+  const requiredTokens = ['--surface-transparent', '--border-transparent', '--dialog-panel-bg', '--dialog-sidebar-bg',
+    '--dialog-card-bg', '--dialog-nav-active-bg', '--dialog-seg-track-bg', '--dialog-seg-active-bg', '--dialog-border',
+    '--dialog-divider', '--detail-backdrop-scrim'] as const
 
   const darkComputed = resolveComputedTokens(createDefaultThemeConfig('dark'))
   const lightComputed = resolveComputedTokens(createDefaultThemeConfig('light'))

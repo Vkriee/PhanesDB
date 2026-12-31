@@ -48,16 +48,8 @@ const MAX_PLACEMENT_PASSES = 3
 /** 非末行略微补偿上方区间 MAX 造成的系统性下偏（仅在显式行模式下生效） */
 const UPPER_MAX_BIAS_FACTOR = 0.18
 
-function maxUpperLaneBottomPtr(
-  laneIdx: number,
-  x0: number,
-  x1: number,
-  upperPtrs: Int32Array,
-  laneCount: number,
-  lanes: InterlockedCardOutput[][],
-  paddingTop: number,
-  gapY: number,
-): number {
+function maxUpperLaneBottomPtr(laneIdx: number, x0: number, x1: number, upperPtrs: Int32Array, laneCount: number,
+  lanes: InterlockedCardOutput[][], paddingTop: number, gapY: number): number {
   let ceiling = paddingTop - gapY
   const ptrBase = laneIdx * laneCount
   for (let u = 0; u < laneIdx; u++) {
@@ -77,14 +69,8 @@ function maxUpperLaneBottomPtr(
 }
 
 /** 局部倒序扫描上方行在 [x0, x1) 内的最大底边（仅用于尾段常数级平衡） */
-function scanUpperBottom(
-  laneIdx: number,
-  x0: number,
-  x1: number,
-  lanes: InterlockedCardOutput[][],
-  paddingTop: number,
-  gapY: number,
-): number {
+function scanUpperBottom(laneIdx: number, x0: number, x1: number, lanes: InterlockedCardOutput[][], paddingTop: number,
+  gapY: number): number {
   let ceiling = paddingTop - gapY
   for (let u = 0; u < laneIdx; u++) {
     const upper = lanes[u]
@@ -101,14 +87,8 @@ function scanUpperBottom(
 }
 
 /** 局部倒序扫描下方行在 [x0, x1) 内的最小顶边（仅用于尾段常数级平衡） */
-function scanLowerTop(
-  laneIdx: number,
-  x0: number,
-  x1: number,
-  lanes: InterlockedCardOutput[][],
-  contentBottom: number,
-  gapY: number,
-): number {
+function scanLowerTop(laneIdx: number, x0: number, x1: number, lanes: InterlockedCardOutput[][], contentBottom: number,
+  gapY: number): number {
   let floor = contentBottom + gapY
   for (let d = laneIdx + 1; d < lanes.length; d++) {
     const lower = lanes[d]
@@ -121,18 +101,8 @@ function scanLowerTop(
   return floor
 }
 
-function resolveCardHeight(
-  laneIdx: number,
-  laneCount: number,
-  explicitRows: boolean,
-  y: number,
-  contentBottom: number,
-  idealH: number,
-  hScale: number,
-  effJitter: number,
-  gapY: number,
-  minCardHeight: number,
-): number {
+function resolveCardHeight(laneIdx: number, laneCount: number, explicitRows: boolean, y: number, contentBottom: number,
+  idealH: number, hScale: number, effJitter: number, gapY: number, minCardHeight: number): number {
   const remainingRows = laneCount - laneIdx
   const reservedBelow = (remainingRows - 1) * (minCardHeight + gapY)
   const maxFitH = Math.max(minCardHeight, contentBottom - reservedBelow - y)
@@ -160,10 +130,8 @@ function laneEndX(lane: InterlockedCardOutput[], paddingLeft: number): number {
   return last.x + last.width
 }
 
-function computeEndSpread(
-  lanes: InterlockedCardOutput[][],
-  paddingLeft: number,
-): { minEnd: number; maxEnd: number; spread: number; emptyCount: number } {
+function computeEndSpread(lanes: InterlockedCardOutput[][],
+  paddingLeft: number): { minEnd: number; maxEnd: number; spread: number; emptyCount: number } {
   let minEnd = Number.POSITIVE_INFINITY
   let maxEnd = paddingLeft
   let emptyCount = 0
@@ -271,21 +239,8 @@ function rebalanceTail(params: {
             valid = false
             break
           }
-          const h = Math.min(
-            maxSpaceH,
-            resolveCardHeight(
-              dst,
-              laneCount,
-              explicitRows,
-              y,
-              contentBottom,
-              idealH,
-              hScale,
-              effJitter,
-              gapY,
-              minCardHeight,
-            ),
-          )
+          const h = Math.min(maxSpaceH,
+            resolveCardHeight(dst, laneCount, explicitRows, y, contentBottom, idealH, hScale, effJitter, gapY, minCardHeight))
           const w = Math.max(minCardWidth, Math.round(h * ar))
           fitY = y
           fitH = h
@@ -331,16 +286,7 @@ function rebalanceTail(params: {
           newEmpty < bestMove.newEmpty ||
           (newEmpty === bestMove.newEmpty && newSpread < bestMove.newSpread)
         if (isBetter) {
-          bestMove = {
-            src,
-            dst,
-            newX,
-            newY: fitY,
-            newW: fitW,
-            newH: fitH,
-            newSpread,
-            newEmpty,
-          }
+          bestMove = { src, dst, newX, newY: fitY, newW: fitW, newH: fitH, newSpread, newEmpty }
         }
       }
 
@@ -437,18 +383,8 @@ export function computeInterlockedRailLayout(input: InterlockedLayoutInput): Int
       let fitW = minCardWidth
 
       if (r === 0) {
-        fitH = resolveCardHeight(
-          0,
-          laneCount,
-          explicitRows,
-          fitY,
-          contentBottom,
-          idealH,
-          hScale,
-          effJitter,
-          gapY,
-          minCardHeight,
-        )
+        fitH = resolveCardHeight(0, laneCount, explicitRows, fitY, contentBottom, idealH, hScale, effJitter, gapY,
+          minCardHeight)
         fitW = Math.max(minCardWidth, Math.round(fitH * ar))
         chosenLane = 0
         chosenIdx = idx
@@ -460,29 +396,10 @@ export function computeInterlockedRailLayout(input: InterlockedLayoutInput): Int
 
       let estW = Math.max(minCardWidth, Math.round(idealH * ar))
       for (let pass = 0; pass < MAX_PLACEMENT_PASSES; pass++) {
-        const ceiling = maxUpperLaneBottomPtr(
-          r,
-          x,
-          x + estW,
-          upperPtrs,
-          laneCount,
-          lanes,
-          paddingTop,
-          gapY,
-        )
+        const ceiling = maxUpperLaneBottomPtr(r, x, x + estW, upperPtrs, laneCount, lanes, paddingTop, gapY)
         fitY = ceiling + gapY
-        fitH = resolveCardHeight(
-          r,
-          laneCount,
-          explicitRows,
-          fitY,
-          contentBottom,
-          idealH,
-          hScale,
-          effJitter,
-          gapY,
-          minCardHeight,
-        )
+        fitH = resolveCardHeight(r, laneCount, explicitRows, fitY, contentBottom, idealH, hScale, effJitter, gapY,
+          minCardHeight)
         fitW = Math.max(minCardWidth, Math.round(fitH * ar))
         if (fitW <= estW) break
         estW = fitW
@@ -514,16 +431,8 @@ export function computeInterlockedRailLayout(input: InterlockedLayoutInput): Int
     const item = items[chosenIdx]
     const key = spatialItemKey(item)
     const x = cursorX[chosenLane]
-    const card: InterlockedCardOutput = {
-      item,
-      key,
-      index: chosenIdx,
-      lane: chosenLane,
-      x,
-      y: chosenY,
-      width: chosenW,
-      height: chosenH,
-    }
+    const card: InterlockedCardOutput = { item, key, index: chosenIdx, lane: chosenLane, x, y: chosenY, width: chosenW,
+      height: chosenH }
     cards[chosenIdx] = card
     lanes[chosenLane].push(card)
     itemXByIndex[chosenIdx] = x
@@ -533,24 +442,8 @@ export function computeInterlockedRailLayout(input: InterlockedLayoutInput): Int
   }
 
   // 常数级尾段平衡：拉平最后几张卡片造成的楼梯与极小样本空行
-  rebalanceTail({
-    lanes,
-    laneCount,
-    explicitRows,
-    contentBottom,
-    idealH,
-    effJitter,
-    gapX,
-    gapY,
-    paddingTop,
-    paddingLeft,
-    minCardHeight,
-    minCardWidth,
-    ars,
-    hScales,
-    itemXByIndex,
-    itemWidthByIndex,
-  })
+  rebalanceTail({ lanes, laneCount, explicitRows, contentBottom, idealH, effJitter, gapX, gapY, paddingTop, paddingLeft,
+    minCardHeight, minCardWidth, ars, hScales, itemXByIndex, itemWidthByIndex })
 
   let maxUsedCursor = paddingLeft
   let maxBottom = paddingTop

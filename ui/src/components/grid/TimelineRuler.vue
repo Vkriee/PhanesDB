@@ -36,12 +36,8 @@ let resizeObs: ResizeObserver | null = null
 
 const rulerMode = computed<TimelineRulerMode>(() => props.timeline[0]?.mode || 'published')
 
-function resolveBucketMajorText(
-  bucket: TimelineBucket,
-  mode: TimelineRulerMode,
-  distinctYears: number,
-  distinctMonths: number,
-): string {
+function resolveBucketMajorText(bucket: TimelineBucket, mode: TimelineRulerMode, distinctYears: number,
+  distinctMonths: number): string {
   if (mode === 'likes' || mode === 'page') {
     return bucket.major_label || bucket.label
   }
@@ -114,22 +110,14 @@ const rulerMarks = computed<RulerMark[]>(() => {
       if (distPx >= 20) {
         acceptedMajors.push({ text: mpt.text, ratio: mpt.ratio, scrollTarget: mpt.scrollTarget })
       } else if (isLast && acceptedMajors.length > 1) {
-        acceptedMajors[acceptedMajors.length - 1] = {
-          text: mpt.text,
-          ratio: Math.max(prev.ratio, mpt.ratio),
-          scrollTarget: mpt.scrollTarget,
-        }
+        acceptedMajors[acceptedMajors.length - 1] = { text: mpt.text, ratio: Math.max(prev.ratio, mpt.ratio),
+          scrollTarget: mpt.scrollTarget }
       }
     }
   }
 
-  const marks: RulerMark[] = acceptedMajors.map((m) => ({
-    key: `m-${m.text}`,
-    kind: 'year',
-    text: m.text,
-    ratio: m.ratio,
-    scrollTarget: m.scrollTarget,
-  }))
+  const marks: RulerMark[] = acceptedMajors.map((m) => ({ key: `m-${m.text}`, kind: 'year', text: m.text,
+    ratio: m.ratio, scrollTarget: m.scrollTarget }))
 
   let lastDotPx = -999
   for (const pt of rawPoints) {
@@ -137,13 +125,7 @@ const rulerMarks = computed<RulerMark[]>(() => {
     if (acceptedMajors.some((m) => Math.abs(m.ratio * trackH - px) < 14)) continue
     if (px - lastDotPx < 12) continue
     lastDotPx = px
-    marks.push({
-      key: `d-${pt.bucket.key}`,
-      kind: 'dot',
-      text: '',
-      ratio: pt.ratio,
-      scrollTarget: pt.scrollTarget,
-    })
+    marks.push({ key: `d-${pt.bucket.key}`, kind: 'dot', text: '', ratio: pt.ratio, scrollTarget: pt.scrollTarget })
   }
   return marks
 })
@@ -195,10 +177,8 @@ const rulerHoverDateLabel = computed(() => {
     return `发布 ${d.getFullYear()}年${d.getMonth() + 1}月`
   }
   if (props.timeline.length > 0) {
-    const idx = Math.min(
-      props.timeline.length - 1,
-      Math.max(0, Math.round(rulerHoverRatio.value * (props.timeline.length - 1))),
-    )
+    const idx = Math.min(props.timeline.length - 1,
+      Math.max(0, Math.round(rulerHoverRatio.value * (props.timeline.length - 1))))
     const b = props.timeline[idx]
     return b.label || (b.year > 0 ? `${b.year}年${b.month}月` : '')
   }
@@ -269,21 +249,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="win-timeline-ruler">
-    <button
-      type="button"
-      class="tl-arrow-btn"
-      data-tip="回到顶部"
-      @click="emit('scrollExtreme', 'top')"
-      v-html="ICONS.tlUp"
-    ></button>
+    <button type="button" class="tl-arrow-btn" data-tip="回到顶部" @click="emit('scrollExtreme', 'top')"
+      v-html="ICONS.tlUp"></button>
 
-    <div
-      ref="rulerTrackEl"
-      class="tl-track"
-      @mousemove="onRulerMouseMove"
-      @mouseleave="onRulerMouseLeave"
-      @mousedown="onRulerMouseDown"
-    >
+    <div ref="rulerTrackEl" class="tl-track" @mousemove="onRulerMouseMove" @mouseleave="onRulerMouseLeave"
+      @mousedown="onRulerMouseDown">
       <div class="tl-current-bar" :style="{ top: `${currentScrollRatio * 100}%` }"></div>
 
       <template v-for="mk in rulerMarks" :key="mk.key">
@@ -301,109 +271,29 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <button
-      type="button"
-      class="tl-arrow-btn"
-      data-tip="跳到底部"
-      @click="emit('scrollExtreme', 'bottom')"
-      v-html="ICONS.tlDown"
-    ></button>
+    <button type="button" class="tl-arrow-btn" data-tip="跳到底部" @click="emit('scrollExtreme', 'bottom')"
+      v-html="ICONS.tlDown"></button>
   </div>
 </template>
 
 <style scoped>
-.win-timeline-ruler {
-  width: 44px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 0;
-  user-select: none;
-  position: relative;
-  z-index: 20;
-}
-.tl-arrow-btn {
-  width: 28px;
-  height: 18px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  border-radius: 3px;
-  transition: color 0.12s ease, background 0.12s ease;
-}
+.win-timeline-ruler { width: 44px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding: 2px 0;
+  user-select: none; position: relative; z-index: 20; }
+.tl-arrow-btn { width: 28px; height: 18px; background: transparent; border: none; color: var(--text-muted); display: flex;
+  align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; border-radius: 3px;
+  transition: color 0.12s ease, background 0.12s ease; }
 .tl-arrow-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
-.tl-track {
-  position: relative;
-  flex: 1;
-  width: 100%;
-  margin: 6px 0;
-  cursor: pointer;
-}
-.tl-current-bar {
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  height: 2px;
-  background: var(--ruler-indicator);
-  border-radius: 2px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: 3;
-}
-.tl-year-label {
-  position: absolute;
-  right: 5px;
-  transform: translateY(-50%);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  line-height: 1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  letter-spacing: 0.2px;
-}
-.tl-month-dot {
-  position: absolute;
-  right: 10px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.tl-hover-tick {
-  position: absolute;
-  left: 6px;
-  right: 4px;
-  height: 2px;
-  background: var(--text-secondary);
-  border-radius: 1px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: 4;
-}
-.tl-hover-badge {
-  position: absolute;
-  right: 48px;
-  transform: translateY(-50%);
-  background: var(--dialog-card-bg);
-  border: 1px solid var(--dialog-border);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 5px 11px;
-  border-radius: 6px;
-  white-space: nowrap;
-  box-shadow: var(--shadow-menu);
-  pointer-events: none;
-  z-index: 30;
-}
+.tl-track { position: relative; flex: 1; width: 100%; margin: 6px 0; cursor: pointer; }
+.tl-current-bar { position: absolute; left: 4px; right: 4px; height: 2px; background: var(--ruler-indicator); border-radius: 2px;
+  transform: translateY(-50%); pointer-events: none; z-index: 3; }
+.tl-year-label { position: absolute; right: 5px; transform: translateY(-50%); font-size: 11px; font-weight: 500;
+  color: var(--text-secondary); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+  letter-spacing: 0.2px; }
+.tl-month-dot { position: absolute; right: 10px; width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted);
+  transform: translateY(-50%); pointer-events: none; }
+.tl-hover-tick { position: absolute; left: 6px; right: 4px; height: 2px; background: var(--text-secondary); border-radius: 1px;
+  transform: translateY(-50%); pointer-events: none; z-index: 4; }
+.tl-hover-badge { position: absolute; right: 48px; transform: translateY(-50%); background: var(--dialog-card-bg);
+  border: 1px solid var(--dialog-border); color: var(--text-primary); font-size: 12px; font-weight: 500; padding: 5px 11px;
+  border-radius: 6px; white-space: nowrap; box-shadow: var(--shadow-menu); pointer-events: none; z-index: 30; }
 </style>

@@ -101,42 +101,22 @@ async function onConfirm() {
 </script>
 
 <template>
-  <FluentConfirmModal
-    :open="Boolean(req)"
-    :title="dialogTitle"
-    :confirm-text="confirmText"
-    :tone="tone"
-    :busy="busy"
-    width="460px"
-    @cancel="closeSeriesDialog"
-    @confirm="onConfirm"
-  >
+  <FluentConfirmModal :open="Boolean(req)" :title="dialogTitle" :confirm-text="confirmText" :tone="tone" :busy="busy"
+    width="460px" @cancel="closeSeriesDialog" @confirm="onConfirm">
     <template v-if="kind === 'merge' || kind === 'rename'">
       <div class="sad-hint" v-if="kind === 'merge'" data-tip="手动创建的系列不会被 AI 自动改动">
         将所选 {{ req && 'workIds' in req ? req.workIds.length : 0 }} 本图集按当前顺序合为一个系列<span class="info-detail-only">（手动创建的系列不会被 AI 自动改动）</span>。
       </div>
-      <input
-        v-model="titleInput"
-        type="text"
-        class="sad-input"
-        maxlength="120"
-        :placeholder="kind === 'merge' ? '系列名称（留空则取首话标题）' : '系列名称'"
-        @keydown.enter.prevent="onConfirm"
-      />
+      <input v-model="titleInput" type="text" class="sad-input" maxlength="120"
+        :placeholder="kind === 'merge' ? '系列名称（留空则取首话标题）' : '系列名称'" @keydown.enter.prevent="onConfirm" />
     </template>
 
     <template v-else-if="kind === 'add'">
       <div v-if="loadingList" class="sad-hint">正在加载系列…</div>
       <div v-else-if="existing.length === 0" class="sad-hint">当前文件夹暂无系列，可改用「合并为系列」。</div>
       <div v-else class="sad-list">
-        <button
-          v-for="s in existing"
-          :key="s.id"
-          type="button"
-          class="sad-row"
-          :class="{ active: selectedSeriesId === s.id }"
-          @click="selectedSeriesId = s.id"
-        >
+        <button v-for="s in existing" :key="s.id" type="button" class="sad-row"
+          :class="{ active: selectedSeriesId === s.id }" @click="selectedSeriesId = s.id">
           <span class="sad-row-title">{{ s.title || `系列 #${s.id}` }}</span>
           <span class="sad-row-meta">{{ s.work_count }} 话{{ s.is_locked ? ' · 已锁定' : '' }}</span>
         </button>
@@ -150,62 +130,16 @@ async function onConfirm() {
 </template>
 
 <style scoped>
-.sad-hint {
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  margin-bottom: 10px;
-  line-height: 1.5;
-}
-.sad-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-size: 13px;
-  outline: none;
-}
-.sad-input:focus {
-  border-color: var(--accent);
-}
-.sad-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-.sad-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 13px;
-  cursor: pointer;
-  text-align: left;
-}
-.sad-row:hover {
-  background: var(--bg-hover);
-}
-.sad-row.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.sad-row-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sad-row-meta {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
+.sad-hint { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 10px; line-height: 1.5; }
+.sad-input { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 13px; outline: none; }
+.sad-input:focus { border-color: var(--accent); }
+.sad-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.sad-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 6px;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); font-size: 13px; cursor: pointer;
+  text-align: left; }
+.sad-row:hover { background: var(--bg-hover); }
+.sad-row.active { border-color: var(--accent); background: var(--accent-soft); }
+.sad-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sad-row-meta { flex-shrink: 0; color: var(--text-muted); font-size: 11.5px; }
 </style>

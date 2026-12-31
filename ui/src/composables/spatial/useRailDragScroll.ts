@@ -1,21 +1,9 @@
 // @role: 横向画廊空白区域左键拖拽滚动与惯性驱动 Composable
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import {
-  appendDragSample,
-  appendReleaseSample,
-  clampScrollLeft,
-  computeReleaseScrollVelocity,
-  DEFAULT_RAIL_DRAG_IGNORE_SELECTOR,
-  isDragScrollIgnoredElement,
-  isGestureClickSuppressed,
-  RAIL_DRAG_SCROLL_DEFAULTS,
-  resolveInertiaStepDt,
-  resolvePointerDownBrakeDecision,
-  shouldStartRailDrag,
-  stepRailInertia,
-  type DragSample,
-  type RailDragScrollConfig,
-} from './railDragScrollCore.ts'
+import { appendDragSample, appendReleaseSample, clampScrollLeft, computeReleaseScrollVelocity,
+  DEFAULT_RAIL_DRAG_IGNORE_SELECTOR, isDragScrollIgnoredElement, isGestureClickSuppressed, RAIL_DRAG_SCROLL_DEFAULTS,
+  resolveInertiaStepDt, resolvePointerDownBrakeDecision, shouldStartRailDrag, stepRailInertia, type DragSample,
+  type RailDragScrollConfig } from './railDragScrollCore.ts'
 
 export interface UseRailDragScrollOptions {
   rootEl: Ref<HTMLElement | null>
@@ -64,10 +52,7 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
     onInertiaEnd,
   } = options
 
-  const cfg: RailDragScrollConfig = {
-    ...RAIL_DRAG_SCROLL_DEFAULTS,
-    ...config,
-  }
+  const cfg: RailDragScrollConfig = { ...RAIL_DRAG_SCROLL_DEFAULTS, ...config }
 
   const isDragging = ref(false)
   const isCoasting = ref(false)
@@ -200,13 +185,8 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
   }
 
   function shouldSuppressClick(): boolean {
-    return isGestureClickSuppressed({
-      isDragging: isDragging.value,
-      holdingBrakeClick: holdClickSuppressUntilRelease,
-      armed: hasClickSuppressListener || clickSuppressUntilMs > 0,
-      untilMs: clickSuppressUntilMs,
-      nowMs: nowMs(),
-    })
+    return isGestureClickSuppressed({ isDragging: isDragging.value, holdingBrakeClick: holdClickSuppressUntilRelease,
+      armed: hasClickSuppressListener || clickSuppressUntilMs > 0, untilMs: clickSuppressUntilMs, nowMs: nowMs() })
   }
 
   function stopInertia(notify = false, reason: 'stopped' | 'boundary' | 'cancelled' = 'cancelled'): void {
@@ -254,11 +234,7 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
     inertiaSkippedFrames = 0
     inertiaLastTime = frameTime
 
-    const step = stepRailInertia(
-      { scrollLeft: inertiaPos, velocity: inertiaVelocity, maxScrollLeft: max },
-      dt,
-      cfg,
-    )
+    const step = stepRailInertia({ scrollLeft: inertiaPos, velocity: inertiaVelocity, maxScrollLeft: max }, dt, cfg)
 
     inertiaPos = step.scrollLeft
     inertiaVelocity = step.velocity
@@ -332,13 +308,9 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
   }
 
   function onPointerDown(ev: PointerEvent): void {
-    const brake = resolvePointerDownBrakeDecision({
-      isCoasting: isCoasting.value,
+    const brake = resolvePointerDownBrakeDecision({ isCoasting: isCoasting.value,
       hasActiveInertiaVelocity: inertiaRafId !== null || Math.abs(inertiaVelocity) > 0,
-      isExternalInertiaActive: Boolean(isExternalInertiaActive?.()),
-      button: ev.button,
-      pointerType: ev.pointerType,
-    })
+      isExternalInertiaActive: Boolean(isExternalInertiaActive?.()), button: ev.button, pointerType: ev.pointerType })
     if (brake.shouldStopInertia) {
       stopInertia(true, 'cancelled')
     }
@@ -377,11 +349,7 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
     }
     armClickSuppression()
 
-    const releaseSamples = appendReleaseSample(
-      rawSamples,
-      { x: releaseX, t: releaseTimeMs },
-      cfg,
-    )
+    const releaseSamples = appendReleaseSample(rawSamples, { x: releaseX, t: releaseTimeMs }, cfg)
     const releaseVelocity = computeReleaseScrollVelocity(releaseSamples, releaseTimeMs, cfg)
     const willCoast =
       releaseVelocity !== 0 &&
@@ -512,12 +480,5 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
     cancelAll()
   })
 
-  return {
-    canDrag,
-    isDragging,
-    isCoasting,
-    stopInertia,
-    cancelAll,
-    shouldSuppressClick,
-  }
+  return { canDrag, isDragging, isCoasting, stopInertia, cancelAll, shouldSuppressClick }
 }

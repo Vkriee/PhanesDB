@@ -1,0 +1,38 @@
+/* @role: 沉浸模式深色模式主要文本与交互按钮纯白覆写（不含提示文案、占位符与弱化统计） */
+/* 仅保持 (0,2,1) 权重：覆盖组件基础次级灰色 (0,2,0)，同时让 :hover / .is-active / .danger / .liked / .tone-* (0,3,0)+ 正常生效 */
+html:where([data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) :is(
+  .st-pill-btn, .st-icon-btn, .st-win-btn,
+  .ribbon-tab-btn, .ribbon-title, .ribbon-icon, .empty-title,
+  .cluster-title, .cluster-pill, .cluster-add-folder-btn, .cluster-sort-btn, .cluster-state-title,
+  .ssd-chip, .ssd-mode-pill, .ssd-model-pill, .ssd-source-item,
+  .smp-title, .smp-link-btn, .smp-model-item, .smp-effort-pill,
+  .mm-site-badge, .mm-add-folder-btn, .mm-load-more, .mm-avatar-fallback,
+  .sft-icon-btn, .swt-crumb-link, .swt-icon-btn,
+  .stt-filter-chip, .stt-icon-btn, .stt-avatar,
+  .sst-density-btn, .sst-icon-btn, .sff-density-btn, .sff-icon-btn,
+  .saf-filter-pill, .saf-icon-btn,
+  .htl-edge-btn, .htl-major-btn, .vtr-edge-btn, .vtr-major-btn,
+  .ssm-nav-item, .ssm-close-btn, .ssm-order-btn,
+  .sgp-seg-btn, .sgp-rating-pill,
+  .swlp-seg-btn, .swlp-btn-ghost, .spp-btn,
+  .srl-seg-btn, .srl-field-label, .srl-reset-btn, .smm-reset-btn,
+  .swp-seg-btn, .swp-file-name, .swp-label,
+  .ctrl-mode-btn, .ctrl-cfg-btn, .ctrl-close-btn, .queue-act-btn,
+  .session-pill, .sho-action-btn, .sof-close-btn, .sts-fallback-glyph,
+  .win-nav-rect, .eh-tag-ns, .rating-badge, .ai-scope-seg-btn, .ai-conf-toggle-btn, .ai-tag-cat
+):not(.danger) { color: var(--text-primary); }
+
+/* 顶栏当前激活胶囊：保留 --accent-soft 底色，文字对齐浅色模式使用主文本色（权重 0,3,1） */
+html:where([data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) .st-pill-btn.is-active:not(.danger) {
+  color: var(--text-primary);
+}
+
+/* 已选择的自定义壁纸文件名使用纯白，空状态占位提示保留弱化色（权重 0,2,1） */
+html:where([data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) .swlp-file-name:not(.is-empty) {
+  color: var(--text-primary);
+}
+
+/* 防止未激活分级胶囊悬停时回落为次级灰色 */
+:is(:root[data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) .sgp-rating-pill:hover:not(.is-active) {
+  color: var(--text-primary);
+}

@@ -8,10 +8,9 @@ import { DEFAULT_FOLDER_PICKER_SOURCE, makeSpatialFolderEntryKey, normalizeFolde
 import type { ActiveViewType, AppSettings, DetailContext, WorkItem } from '../../../types/index.ts'
 
 function createWork(id: number, source = 'twitter'): WorkItem {
-  return {
-    id, source, creator_id: 1, creator_name: 'tester', creator_handle: 'tester', text: `work-${id}`,
-    is_favorite: 0, media_type: 'image', photo_count: 1, video_count: 0, like_count: 0, published_at: 1000 + id,
-  } as WorkItem
+  return { id, source, creator_id: 1, creator_name: 'tester', creator_handle: 'tester', text: `work-${id}`,
+    is_favorite: 0, media_type: 'image', photo_count: 1, video_count: 0, like_count: 0,
+    published_at: 1000 + id } as WorkItem
 }
 
 function createHarness(initialView: ActiveViewType = 'favorites') {
@@ -47,14 +46,9 @@ function createHarness(initialView: ActiveViewType = 'favorites') {
 
   function currentFolderKey() {
     const ui = settings.value.ui_state
-    return makeSpatialFolderEntryKey({
-      activeView: ui.active_view,
-      creatorId: ui.active_creator_id,
-      creatorSource: ui.active_creator_source,
-      workId: ui.active_work_id,
-      workSource: ui.active_work_source,
-      seriesId: activeWorkSeriesId.value,
-    })
+    return makeSpatialFolderEntryKey({ activeView: ui.active_view, creatorId: ui.active_creator_id,
+      creatorSource: ui.active_creator_source, workId: ui.active_work_id, workSource: ui.active_work_source,
+      seriesId: activeWorkSeriesId.value })
   }
 
   function matchingFolderEntry(): SpatialFolderEntryRecord | null {
@@ -132,12 +126,8 @@ function createHarness(initialView: ActiveViewType = 'favorites') {
 
   function handleSpatialBack(): boolean {
     const matched = matchingFolderEntry()
-    const action = resolveSpatialBackAction({
-      libraryOpen: libraryOpen.value,
-      trashOpen: trashOpen.value,
-      detailOpen: Boolean(detailContext.value),
-      folderReturnPickerSource: matched?.pickerSource ?? null,
-    })
+    const action = resolveSpatialBackAction({ libraryOpen: libraryOpen.value, trashOpen: trashOpen.value,
+      detailOpen: Boolean(detailContext.value), folderReturnPickerSource: matched?.pickerSource ?? null })
     if (action === 'close_trash') {
       closeTrashStage()
       return true
@@ -184,13 +174,8 @@ function createHarness(initialView: ActiveViewType = 'favorites') {
   })
 
   function openDetail(workId: number) {
-    detailContext.value = {
-      listTitle: '回收站',
-      items: [createWork(workId)],
-      currentIndex: 0,
-      initialMediaIndex: 0,
-      originView: settings.value.ui_state.active_view,
-    }
+    detailContext.value = { listTitle: '回收站', items: [createWork(workId)], currentIndex: 0, initialMediaIndex: 0,
+      originView: settings.value.ui_state.active_view }
     syncDetailTrashWatch(true)
     nav.pushNavSnapshot()
   }
@@ -604,12 +589,10 @@ test('seedHomeNavSnapshot enables back-to-home and forward-to-restored on classi
   const previousNonSettingsView = ref<ActiveViewType>('artist'), detailContext = ref<DetailContext | null>(null)
   let persistCalls = 0, restoredAiArgs: unknown = null, mockNow = 2000
   const origPerfNow = performance.now.bind(performance); performance.now = () => mockNow
-  const nav = useNavHistory({
-    settings, activePluginPageId, activeCatsGlobalPageId, activeWorkChapterKey, activeWorkSeriesId,
-    searchInput, committedSearch, committedSearchAuthor, previousNonSettingsView, detailContext,
+  const nav = useNavHistory({ settings, activePluginPageId, activeCatsGlobalPageId, activeWorkChapterKey,
+    activeWorkSeriesId, searchInput, committedSearch, committedSearchAuthor, previousNonSettingsView, detailContext,
     onRestoreAiSearch: (groups, rawQuery, meta) => { restoredAiArgs = { groups, rawQuery, meta } },
-    schedulePersistUiState: () => { persistCalls += 1 },
-  })
+    schedulePersistUiState: () => { persistCalls += 1 } })
   try {
     nav.seedHomeNavSnapshot('gallery')
     assert.equal(persistCalls, 0)

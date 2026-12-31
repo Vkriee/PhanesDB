@@ -12,41 +12,27 @@ from typing import Any
 import config
 from core.creeper import logger
 
-
 class _TabDOMMixin:
-    async def _eval_js(self, expression: str, timeout: float = 10.0) -> Any:
-        res = await self._cdp.send(
-            "Runtime.evaluate",
-            {"expression": expression, "returnByValue": True},
-            session_id=self.session_id,
-            timeout=timeout,
-        )
-        return (res.get("result") or {}).get("value")
+  async def _eval_js(self, expression: str, timeout: float = 10.0) -> Any:
+    res = await self._cdp.send("Runtime.evaluate", {"expression": expression, "returnByValue": True},
+      session_id=self.session_id, timeout=timeout)
+    return (res.get("result") or {}).get("value")
 
-    async def reload(self, *, ignore_cache: bool = True) -> None:
-        """强制刷新当前标签页（保留当前监听状态，解决页面命中 SPA/内存缓存导致首屏未发包问题）。"""
-        timeout = float(getattr(config, "page_load_timeout", 25.0))
-        await self._cdp.send(
-            "Page.reload",
-            {"ignoreCache": bool(ignore_cache)},
-            session_id=self.session_id,
-            timeout=timeout,
-        )
+  async def reload(self, *, ignore_cache: bool = True) -> None:
+    """强制刷新当前标签页（保留当前监听状态，解决页面命中 SPA/内存缓存导致首屏未发包问题）。"""
+    timeout = float(getattr(config, "page_load_timeout", 25.0))
+    await self._cdp.send("Page.reload", {"ignoreCache": bool(ignore_cache)}, session_id=self.session_id,
+      timeout=timeout)
 
-    async def _bootstrap_spa_shell(self, max_wait: float = 8.0) -> str:
-        """
+  async def _bootstrap_spa_shell(self, max_wait: float = 8.0) -> str:
+    """
         冷标签页首次进入时先引导至 x.com/home 建立新版 X 客户端 SPA 壳，
         避免直接冷导航 /likes 或 /media 落入 HTML SSR 流式注水而绕过客户端 GraphQL Fetch。
         """
-        timeout = float(getattr(config, "page_load_timeout", 25.0))
-        await self._cdp.send(
-            "Page.navigate",
-            {"url": "https://x.com/home"},
-            session_id=self.session_id,
-            timeout=timeout,
-        )
-        deadline = time.monotonic() + max(2.0, min(max_wait, timeout))
-        js_ready = r"""
+    timeout = float(getattr(config, "page_load_timeout", 25.0))
+    await self._cdp.send("Page.navigate", {"url": "https://x.com/home"}, session_id=self.session_id, timeout=timeout)
+    deadline = time.monotonic() + max(2.0, min(max_wait, timeout))
+    js_ready = r"""
         (() => {
             const href = location.href || "";
             if (href.includes("/i/flow/login") || href.includes("/login")) {
@@ -61,37 +47,37 @@ class _TabDOMMixin:
             return { status: mounted ? "ready" : "loading", href };
         })()
         """
-        last_href = ""
-        while time.monotonic() < deadline:
-            try:
-                info = await self._eval_js(js_ready, timeout=4.0)
-            except Exception:
-                info = None
-            if isinstance(info, dict):
-                last_href = str(info.get("href") or "")
-                st = info.get("status")
-                if st == "login":
-                    return last_href
-                if st == "ready":
-                    await asyncio.sleep(0.2)
-                    return last_href
-            await asyncio.sleep(0.15)
-        return last_href
+    last_href = ""
+    while time.monotonic() < deadline:
+      try:
+        info = await self._eval_js(js_ready, timeout=4.0)
+      except Exception:
+        info = None
+      if isinstance(info, dict):
+        last_href = str(info.get("href") or "")
+        st = info.get("status")
+        if st == "login":
+          return last_href
+        if st == "ready":
+          await asyncio.sleep(0.2)
+          return last_href
+      await asyncio.sleep(0.15)
+    return last_href
 
-    def _has_network_activity(self) -> bool:
-        return bool(
-            self.profile_ready.is_set()
-            or self.has_packets
-            or self._inflight_requests
-            or self._matched_requests
-            or self._profile_requests
-            or self._fetching_bodies
-        )
+  def _has_network_activity(self) -> bool:
+    return bool(
+      self.profile_ready.is_set()
+      or self.has_packets
+      or self._inflight_requests
+      or self._matched_requests
+      or self._profile_requests
+      or self._fetching_bodies
+    )
 
-    async def _spa_push_route(self, url: str, *, bounce_via_home: bool = False) -> bool:
-        """在已驻留的 X SPA 中执行 history.pushState + popstate（同页重拉时经 /home 轻跳一次强制触发新 GraphQL Fetch）。"""
-        if bounce_via_home:
-            js_home = r"""
+  async def _spa_push_route(self, url: str, *, bounce_via_home: bool = False) -> bool:
+    """在已驻留的 X SPA 中执行 history.pushState + popstate（同页重拉时经 /home 轻跳一次强制触发新 GraphQL Fetch）。"""
+    if bounce_via_home:
+      js_home = r"""
             (() => {
                 try {
                     if (location.pathname !== "/home") {
@@ -104,13 +90,13 @@ class _TabDOMMixin:
                 }
             })()
             """
-            try:
-                await self._eval_js(js_home, timeout=4.0)
-                await asyncio.sleep(0.25)
-            except Exception:
-                return False
+      try:
+        await self._eval_js(js_home, timeout=4.0)
+        await asyncio.sleep(0.25)
+      except Exception:
+        return False
 
-        js_spa = f"""
+    js_spa = f"""
         (() => {{
             try {{
                 const target = new URL({json.dumps(url)}, location.origin);
@@ -127,78 +113,68 @@ class _TabDOMMixin:
             }}
         }})()
         """
-        try:
-            return bool(await self._eval_js(js_spa, timeout=4.0))
-        except Exception:
-            return False
+    try:
+      return bool(await self._eval_js(js_spa, timeout=4.0))
+    except Exception:
+      return False
 
-    async def refresh_for_capture(self) -> None:
-        """首屏未捕获到时间线数据包时的恢复：优先通过 SPA 轻跳重触发客户端 Fetch，避免冷刷新再次落入 SSR 吞包。"""
-        target_url = str(getattr(self, "_last_target_url", "") or "").strip()
-        cur_href = await self.current_url()
-        if (
-            target_url
-            and cur_href.startswith(("https://x.com/", "https://twitter.com/"))
-            and "/i/flow/login" not in cur_href
-        ):
-            switched = await self._spa_push_route(target_url, bounce_via_home=True)
-            if switched:
-                deadline = time.monotonic() + 5.0
-                while time.monotonic() < deadline:
-                    if self._has_network_activity():
-                        return
-                    await asyncio.sleep(0.12)
-        await self.reload(ignore_cache=False)
+  async def refresh_for_capture(self) -> None:
+    """首屏未捕获到时间线数据包时的恢复：优先通过 SPA 轻跳重触发客户端 Fetch，避免冷刷新再次落入 SSR 吞包。"""
+    target_url = str(getattr(self, "_last_target_url", "") or "").strip()
+    cur_href = await self.current_url()
+    if (
+      target_url
+      and cur_href.startswith(("https://x.com/", "https://twitter.com/"))
+      and "/i/flow/login" not in cur_href
+    ):
+      switched = await self._spa_push_route(target_url, bounce_via_home=True)
+      if switched:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+          if self._has_network_activity():
+            return
+          await asyncio.sleep(0.12)
+    await self.reload(ignore_cache=False)
 
-    async def get(self, url: str, *, allow_spa: bool = True) -> None:
-        """
+  async def get(self, url: str, *, allow_spa: bool = True) -> None:
+    """
         优先复用已驻留的 X React/Relay SPA 执行客户端无刷新路由跳转 (history.pushState + popstate)，
         一方面减少 70%+ 背景 GraphQL 请求降低 429 概率，另一方面规避新版 X 冷导航走 HTML SSR 注水导致首屏不发 likesQuery/UserByScreenName Fetch；
         若尚未登录、引导失败或 SPA 路由未触发请求，则无缝回退至完整导航/强制刷新。
         """
-        self._last_target_url = url
-        timeout = float(getattr(config, "page_load_timeout", 25.0))
-        cur_href = await self.current_url()
-        is_target_home = url.rstrip("/").lower().endswith("/home")
+    self._last_target_url = url
+    timeout = float(getattr(config, "page_load_timeout", 25.0))
+    cur_href = await self.current_url()
+    is_target_home = url.rstrip("/").lower().endswith("/home")
 
-        if allow_spa and not is_target_home:
-            if not cur_href.startswith(("https://x.com/", "https://twitter.com/")):
-                cur_href = await self._bootstrap_spa_shell()
-            if cur_href.startswith(("https://x.com/", "https://twitter.com/")) and "/i/flow/login" not in cur_href:
-                cur_low = cur_href.rstrip("/").lower()
-                url_low = url.rstrip("/").lower()
-                need_bounce = (
-                    cur_low == url_low
-                    or (url_low.endswith("/likes") and "/i/history" in cur_low)
-                )
-                switched = await self._spa_push_route(url, bounce_via_home=need_bounce)
-                if switched:
-                    spa_deadline = time.monotonic() + 6.0
-                    while time.monotonic() < spa_deadline:
-                        if self._has_network_activity():
-                            return
-                        await asyncio.sleep(0.12)
-                    logger.debug("XTab", "navigate", f"SPA 无刷新路由未在 6.0s 内触发目标接口，回退完整导航: {url}")
-            elif "/i/flow/login" in cur_href or "/login" in cur_href:
-                return
+    if allow_spa and not is_target_home:
+      if not cur_href.startswith(("https://x.com/", "https://twitter.com/")):
+        cur_href = await self._bootstrap_spa_shell()
+      if cur_href.startswith(("https://x.com/", "https://twitter.com/")) and "/i/flow/login" not in cur_href:
+        cur_low = cur_href.rstrip("/").lower()
+        url_low = url.rstrip("/").lower()
+        need_bounce = (cur_low == url_low or (url_low.endswith("/likes") and "/i/history" in cur_low))
+        switched = await self._spa_push_route(url, bounce_via_home=need_bounce)
+        if switched:
+          spa_deadline = time.monotonic() + 6.0
+          while time.monotonic() < spa_deadline:
+            if self._has_network_activity():
+              return
+            await asyncio.sleep(0.12)
+          logger.debug("XTab", "navigate", f"SPA 无刷新路由未在 6.0s 内触发目标接口，回退完整导航: {url}")
+      elif "/i/flow/login" in cur_href or "/login" in cur_href:
+        return
 
-        # 若当前标签页已停留在相同 URL，Page.navigate 可能被浏览器当作同文档缓存而不重发 GraphQL，改用强制刷新
-        if cur_href and cur_href.rstrip("/").lower() == url.rstrip("/").lower():
-            await self.reload(ignore_cache=True)
-            return
+    # 若当前标签页已停留在相同 URL，Page.navigate 可能被浏览器当作同文档缓存而不重发 GraphQL，改用强制刷新
+    if cur_href and cur_href.rstrip("/").lower() == url.rstrip("/").lower():
+      await self.reload(ignore_cache=True)
+      return
 
-        await self._cdp.send(
-            "Page.navigate",
-            {"url": url},
-            session_id=self.session_id,
-            timeout=timeout,
-        )
+    await self._cdp.send("Page.navigate", {"url": url}, session_id=self.session_id, timeout=timeout)
 
-    async def inspect_profile_dom(
-        self, expected_xid: str = "", *, is_likes_page: bool = False
-    ) -> dict[str, Any]:
-        """直接从页面 DOM 与 window.__INITIAL_DATA__ 读取当前用户信息与就绪状态（同时兼容旧版 data-testid 与新版语义 DOM）。"""
-        js = f"""
+  async def inspect_profile_dom(self, expected_xid: str = "", *, is_likes_page: bool = False) -> dict[str, Any]:
+    """直接从页面 DOM 与 window.__INITIAL_DATA__ 读取当前用户信息与就绪状态（同时兼容旧版 data-testid 与新版语义 DOM）。"""
+    js = f"""
         (() => {{
             const expected = {json.dumps((expected_xid or "").strip().lower())};
             const isLikes = {json.dumps(bool(is_likes_page))};
@@ -323,22 +299,22 @@ class _TabDOMMixin:
             }};
         }})()
         """
-        try:
-            val = await self._eval_js(js, timeout=5.0)
-            return val if isinstance(val, dict) else {}
-        except Exception:
-            return {}
+    try:
+      val = await self._eval_js(js, timeout=5.0)
+      return val if isinstance(val, dict) else {}
+    except Exception:
+      return {}
 
-    async def current_url(self) -> str:
-        try:
-            val = await self._eval_js("location.href || ''", timeout=5.0)
-            return str(val) if val else ""
-        except Exception:
-            return ""
+  async def current_url(self) -> str:
+    try:
+      val = await self._eval_js("location.href || ''", timeout=5.0)
+      return str(val) if val else ""
+    except Exception:
+      return ""
 
-    async def check_page_error(self) -> str | None:
-        """快速检测登录跳转、账号不存在、封禁或私密锁定页面（兼容旧版 emptyState 与新版无 data-testid DOM）"""
-        js = r"""
+  async def check_page_error(self) -> str | None:
+    """快速检测登录跳转、账号不存在、封禁或私密锁定页面（兼容旧版 emptyState 与新版无 data-testid DOM）"""
+    js = r"""
         (() => {
             const href = location.href || "";
             if (href.includes("/i/flow/login") || href.includes("/login")) {
@@ -363,15 +339,15 @@ class _TabDOMMixin:
             return null;
         })()
         """
-        try:
-            val = await self._eval_js(js, timeout=5.0)
-            return str(val) if val else None
-        except Exception:
-            return None
+    try:
+      val = await self._eval_js(js, timeout=5.0)
+      return str(val) if val else None
+    except Exception:
+      return None
 
-    async def _inspect_page_state(self) -> dict[str, Any] | None:
-        """一次性采样页面滚动位置、加载动画、重试按钮、空状态及前后台可见性"""
-        js = r"""
+  async def _inspect_page_state(self) -> dict[str, Any] | None:
+    """一次性采样页面滚动位置、加载动画、重试按钮、空状态及前后台可见性"""
+    js = r"""
         (() => {
             const doc = document.scrollingElement || document.documentElement || document.body;
             const scrollY = window.scrollY || (doc ? doc.scrollTop : 0) || 0;
@@ -460,15 +436,15 @@ class _TabDOMMixin:
             };
         })()
         """
-        try:
-            val = await self._eval_js(js, timeout=5.0)
-            return val if isinstance(val, dict) else None
-        except Exception:
-            return None
+    try:
+      val = await self._eval_js(js, timeout=5.0)
+      return val if isinstance(val, dict) else None
+    except Exception:
+      return None
 
-    async def click_retry_if_present(self) -> bool:
-        """检测时间线主区域是否出现“重试/Retry/Try again/重新加载/显示更多”等恢复按钮并自动点击"""
-        js = r"""
+  async def click_retry_if_present(self) -> bool:
+    """检测时间线主区域是否出现“重试/Retry/Try again/重新加载/显示更多”等恢复按钮并自动点击"""
+    js = r"""
         (() => {
             const primary =
                 document.querySelector('[data-testid="primaryColumn"]') ||
@@ -495,12 +471,12 @@ class _TabDOMMixin:
             return false;
         })()
         """
-        try:
-            return bool(await self._eval_js(js, timeout=5.0))
-        except Exception:
-            return False
+    try:
+      return bool(await self._eval_js(js, timeout=5.0))
+    except Exception:
+      return False
 
-    _JS_EXTRACT_LOGGED_IN_HANDLE = r"""
+  _JS_EXTRACT_LOGGED_IN_HANDLE = r"""
         (() => {
             const href = location.href || "";
             if (href.includes("/i/flow/login") || href.includes("/login")) {
@@ -527,34 +503,34 @@ class _TabDOMMixin:
         })()
         """
 
-    async def peek_logged_in_handle(self) -> str:
-        """非阻塞单次尝试从当前已打开的 X 页面 DOM 提取登录账号 @screen_name（不跳转、不等待）。"""
-        try:
-            raw = await self._eval_js(self._JS_EXTRACT_LOGGED_IN_HANDLE, timeout=3.0)
-        except Exception:
-            return ""
-        if not isinstance(raw, str) or not raw.strip() or raw == "__LOGIN_REQUIRED__":
-            return ""
-        return config.normalize_xid(raw)
+  async def peek_logged_in_handle(self) -> str:
+    """非阻塞单次尝试从当前已打开的 X 页面 DOM 提取登录账号 @screen_name（不跳转、不等待）。"""
+    try:
+      raw = await self._eval_js(self._JS_EXTRACT_LOGGED_IN_HANDLE, timeout=3.0)
+    except Exception:
+      return ""
+    if not isinstance(raw, str) or not raw.strip() or raw == "__LOGIN_REQUIRED__":
+      return ""
+    return config.normalize_xid(raw)
 
-    async def detect_logged_in_handle(self, timeout: float | None = None) -> str:
-        """从当前已登录的 Chrome X 标签页提取登录账号的 @screen_name（不依赖用户手填目标账号）。"""
-        wait_sec = float(timeout if timeout is not None else getattr(config, "page_load_timeout", 25.0))
-        cur_url = (await self.current_url()).lower()
-        if not cur_url.startswith(("https://x.com/", "https://twitter.com/")) or "/i/flow/login" in cur_url:
-            await self.get("https://x.com/home", allow_spa=False)
+  async def detect_logged_in_handle(self, timeout: float | None = None) -> str:
+    """从当前已登录的 Chrome X 标签页提取登录账号的 @screen_name（不依赖用户手填目标账号）。"""
+    wait_sec = float(timeout if timeout is not None else getattr(config, "page_load_timeout", 25.0))
+    cur_url = (await self.current_url()).lower()
+    if not cur_url.startswith(("https://x.com/", "https://twitter.com/")) or "/i/flow/login" in cur_url:
+      await self.get("https://x.com/home", allow_spa=False)
 
-        deadline = time.monotonic() + max(5.0, wait_sec)
-        while time.monotonic() < deadline:
-            try:
-                raw = await self._eval_js(self._JS_EXTRACT_LOGGED_IN_HANDLE, timeout=5.0)
-            except Exception:
-                raw = ""
-            if raw == "__LOGIN_REQUIRED__":
-                return ""
-            if isinstance(raw, str) and raw.strip():
-                handle = config.normalize_xid(raw)
-                if handle:
-                    return handle
-            await asyncio.sleep(0.35)
+    deadline = time.monotonic() + max(5.0, wait_sec)
+    while time.monotonic() < deadline:
+      try:
+        raw = await self._eval_js(self._JS_EXTRACT_LOGGED_IN_HANDLE, timeout=5.0)
+      except Exception:
+        raw = ""
+      if raw == "__LOGIN_REQUIRED__":
         return ""
+      if isinstance(raw, str) and raw.strip():
+        handle = config.normalize_xid(raw)
+        if handle:
+          return handle
+      await asyncio.sleep(0.35)
+    return ""

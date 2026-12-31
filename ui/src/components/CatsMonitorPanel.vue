@@ -128,11 +128,7 @@ async function copyAllLogs() {
 }
 
 watch(
-  [
-    () => props.plugin.logs.length,
-    () => props.plugin.logs[0],
-    () => props.plugin.logs[props.plugin.logs.length - 1],
-  ],
+  [() => props.plugin.logs.length, () => props.plugin.logs[0], () => props.plugin.logs[props.plugin.logs.length - 1]],
   () => {
     if (isPinnedToBottom.value) {
       scrollToBottom()
@@ -189,10 +185,7 @@ onMounted(() => {
 
 <template>
   <div class="monitor-panel">
-    <PluginVerificationBanner
-      :plugin="plugin"
-      @notify="emit('notify', $event)"
-    />
+    <PluginVerificationBanner :plugin="plugin" @notify="emit('notify', $event)" />
 
     <!-- 扁平单行四联实时指标条 -->
     <div class="metrics-strip">
@@ -299,12 +292,7 @@ onMounted(() => {
         </div>
         <div class="log-bar-right">
           <Transition name="log-btn-fade">
-            <button
-              v-if="!isPinnedToBottom"
-              type="button"
-              class="log-btn log-btn-bottom"
-              @click="jumpToBottom"
-            >
+            <button v-if="!isPinnedToBottom" type="button" class="log-btn log-btn-bottom" @click="jumpToBottom">
               回到底部
             </button>
           </Transition>
@@ -312,21 +300,11 @@ onMounted(() => {
         </div>
       </div>
 
-      <div
-        ref="consoleEl"
-        class="log-body selectable-text"
-        @scroll.passive="onLogScroll"
-        @wheel.passive="onLogWheel"
-      >
+      <div ref="consoleEl" class="log-body selectable-text" @scroll.passive="onLogScroll" @wheel.passive="onLogWheel">
         <div v-if="plugin.logs.length === 0" class="log-empty">
           暂无运行日志
         </div>
-        <div
-          v-for="lg in plugin.logs"
-          :key="getLogSeq(lg)"
-          :data-log-seq="getLogSeq(lg)"
-          class="log-line"
-        >
+        <div v-for="lg in plugin.logs" :key="getLogSeq(lg)" :data-log-seq="getLogSeq(lg)" class="log-line">
           <span class="log-t">{{ lg.time }}</span>
           <span class="log-lvl" :class="`lvl-${lg.level.toLowerCase()}`">[{{ lg.level }}]</span>
           <span class="log-msg">{{ lg.message }}</span>
@@ -337,197 +315,67 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.monitor-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
+.monitor-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
 
-.metrics-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  overflow: hidden;
-  flex-shrink: 0;
-}
+.metrics-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 8px;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface); overflow: hidden; flex-shrink: 0; }
 
-.metric-cell {
-  padding: 11px 14px;
-  min-width: 0;
-  border-right: 1px solid var(--border-subtle);
-}
-.metric-cell:last-child {
-  border-right: none;
-}
+.metric-cell { padding: 11px 14px; min-width: 0; border-right: 1px solid var(--border-subtle); }
+.metric-cell:last-child { border-right: none; }
 
-.m-label {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  margin-bottom: 4px;
-}
+.m-label { font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; }
 
-.m-value {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.m-value.running {
-  color: var(--accent);
-}
+.m-value { font-size: 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-value.running { color: var(--accent); }
 
-.m-sub {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.m-sub.accent {
-  color: var(--text-link);
-}
+.m-sub { margin-top: 3px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-sub.accent { color: var(--text-link); }
 
-.log-shell {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  overflow: hidden;
-}
+.log-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 8px; border: 1px solid var(--border-subtle);
+  background: var(--bg-surface); overflow: hidden; }
 
-.log-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-surface-subtle);
-  flex-shrink: 0;
-}
+.log-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface-subtle); flex-shrink: 0; }
 
 .log-bar-left,
-.log-bar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+.log-bar-right { display: flex; align-items: center; gap: 10px; }
 
-.log-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
+.log-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
 
-.log-count {
-  font-size: 11px;
-  color: var(--text-muted);
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--bg-surface-subtle);
-}
+.log-count { font-size: 11px; color: var(--text-muted); padding: 1px 7px; border-radius: 999px; background: var(--bg-surface-subtle); }
 
-.log-btn {
-  height: 25px;
-  padding: 0 10px;
-  border-radius: 5px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-input);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-.log-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.log-btn-bottom {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--border-subtle));
-}
-.log-btn-bottom:hover {
-  color: var(--accent);
-}
+.log-btn { height: 25px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--border-subtle); background: var(--bg-input);
+  color: var(--text-secondary); font-size: 11.5px; cursor: pointer; transition: background 0.14s ease, color 0.14s ease; }
+.log-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.log-btn-bottom { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 36%, var(--border-subtle)); }
+.log-btn-bottom:hover { color: var(--accent); }
 .log-btn-fade-enter-active,
-.log-btn-fade-leave-active {
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
+.log-btn-fade-leave-active { transition: opacity 0.16s ease, transform 0.16s ease; }
 .log-btn-fade-enter-from,
-.log-btn-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-2px);
-}
+.log-btn-fade-leave-to { opacity: 0; transform: translateY(-2px); }
 
-.log-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 10px 14px;
-  background: var(--bg-shell);
-  font-family: Consolas, 'Cascadia Mono', 'Microsoft YaHei UI', monospace;
-  font-size: 12px;
-  line-height: 1.55;
-}
+.log-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; background: var(--bg-shell);
+  font-family: Consolas, 'Cascadia Mono', 'Microsoft YaHei UI', monospace; font-size: 12px; line-height: 1.55; }
 
-.log-empty {
-  color: var(--text-muted);
-  padding: 16px 4px;
-}
+.log-empty { color: var(--text-muted); padding: 16px 4px; }
 
-.log-line {
-  display: flex;
-  gap: 8px;
-  word-break: break-all;
-}
+.log-line { display: flex; gap: 8px; word-break: break-all; }
 
-.log-t {
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
+.log-t { color: var(--text-muted); flex-shrink: 0; }
 
-.log-lvl {
-  flex-shrink: 0;
-  font-weight: 600;
-}
-.lvl-info {
-  color: var(--accent);
-}
+.log-lvl { flex-shrink: 0; font-weight: 600; }
+.lvl-info { color: var(--accent); }
 .lvl-warn,
-.lvl-warning {
-  color: var(--status-warning);
-}
-.lvl-error {
-  color: var(--status-danger);
-}
-.lvl-success {
-  color: var(--status-success);
-}
+.lvl-warning { color: var(--status-warning); }
+.lvl-error { color: var(--status-danger); }
+.lvl-success { color: var(--status-success); }
 
-.log-msg {
-  color: var(--text-primary);
-}
+.log-msg { color: var(--text-primary); }
 
 @media (max-width: 960px) {
-  .metrics-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .metric-cell:nth-child(2) {
-    border-right: none;
-  }
+  .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-cell:nth-child(2) { border-right: none; }
   .metric-cell:nth-child(1),
-  .metric-cell:nth-child(2) {
-    border-bottom: 1px solid var(--border-subtle);
-  }
+  .metric-cell:nth-child(2) { border-bottom: 1px solid var(--border-subtle); }
 }
 </style>

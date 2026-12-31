@@ -9,25 +9,17 @@ export function useGlobalChromeSettings(pluginsGlobal: Ref<PluginsGlobalConfig>)
   const loadingProfiles = ref(false)
 
   const chromeProfileOptions = computed<Array<{ label: string; value: string }>>(() => {
-    const opts: Array<{ label: string; value: string }> = [
-      { label: '自动（当前活动窗口）', value: '' },
-    ]
+    const opts: Array<{ label: string; value: string }> = [{ label: '自动（当前活动窗口）', value: '' }]
     const seen = new Set<string>([''])
     for (const item of chromeProfiles.value) {
       const dir = String(item.profile_dir || '').trim()
       if (!dir || seen.has(dir)) continue
       seen.add(dir)
-      opts.push({
-        label: item.display_label || dir,
-        value: dir,
-      })
+      opts.push({ label: item.display_label || dir, value: dir })
     }
     const saved = String(pluginsGlobal.value?.chrome?.chrome_profile || '').trim()
     if (saved && !seen.has(saved)) {
-      opts.push({
-        label: `${saved}（未在本机检测到）`,
-        value: saved,
-      })
+      opts.push({ label: `${saved}（未在本机检测到）`, value: saved })
     }
     return opts
   })
@@ -64,14 +56,6 @@ export function useGlobalChromeSettings(pluginsGlobal: Ref<PluginsGlobalConfig>)
     await Promise.all([probeChrome(addr), loadChromeProfiles(addr)])
   }
 
-  return {
-    chromeEnv,
-    probingChrome,
-    chromeProfiles,
-    loadingProfiles,
-    chromeProfileOptions,
-    probeChrome,
-    loadChromeProfiles,
-    refreshChromeState,
-  }
+  return { chromeEnv, probingChrome, chromeProfiles, loadingProfiles, chromeProfileOptions, probeChrome,
+    loadChromeProfiles, refreshChromeState }
 }

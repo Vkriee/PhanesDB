@@ -7,38 +7,12 @@ Cats 动态插件管理器子包 (core/plugin_manager/)。
 """
 
 from ..cookie_sync import sync_site_cookies
-from .helpers import (
-    DEFAULT_INSTANCE_ID,
-    EVENT_PREFIX,
-    SECRET_MASK_SENTINEL,
-    probe_chrome_port_passive,
-)
-from .hook_loader import (
-    MoveFavoriteContext,
-    OnlineActionError,
-    PluginHooks,
-    UnfavoriteContext,
-    clear_hook_cache,
-    load_plugin_hooks,
-    load_plugin_hooks_by_id,
-)
+from .helpers import (DEFAULT_INSTANCE_ID, EVENT_PREFIX, SECRET_MASK_SENTINEL, probe_chrome_port_passive)
+from .hook_loader import (MoveFavoriteContext, OnlineActionError, PluginHooks, UnfavoriteContext, clear_hook_cache,
+  load_plugin_hooks, load_plugin_hooks_by_id)
 from .manager import PluginManager
 from .models import ManagedPlugin, PluginInstance
 
-__all__ = [
-    "DEFAULT_INSTANCE_ID",
-    "EVENT_PREFIX",
-    "SECRET_MASK_SENTINEL",
-    "ManagedPlugin",
-    "MoveFavoriteContext",
-    "OnlineActionError",
-    "PluginHooks",
-    "PluginInstance",
-    "PluginManager",
-    "UnfavoriteContext",
-    "clear_hook_cache",
-    "load_plugin_hooks",
-    "load_plugin_hooks_by_id",
-    "probe_chrome_port_passive",
-    "sync_site_cookies",
-]
+__all__ = ["DEFAULT_INSTANCE_ID", "EVENT_PREFIX", "SECRET_MASK_SENTINEL", "ManagedPlugin", "MoveFavoriteContext",
+  "OnlineActionError", "PluginHooks", "PluginInstance", "PluginManager", "UnfavoriteContext", "clear_hook_cache",
+  "load_plugin_hooks", "load_plugin_hooks_by_id", "probe_chrome_port_passive", "sync_site_cookies"]

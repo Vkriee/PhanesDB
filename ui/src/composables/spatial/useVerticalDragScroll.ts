@@ -1,21 +1,9 @@
 // @role: 纵向滚动容器鼠标左键拖拽滚动与惯性驱动 Composable（复用画廊物理核心）
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import {
-  appendDragSample,
-  appendReleaseSample,
-  clampScrollLeft,
-  computeReleaseScrollVelocity,
-  DEFAULT_RAIL_DRAG_IGNORE_SELECTOR,
-  isDragScrollIgnoredElement,
-  isGestureClickSuppressed,
-  RAIL_DRAG_SCROLL_DEFAULTS,
-  resolveInertiaStepDt,
-  resolvePointerDownBrakeDecision,
-  shouldStartRailDrag,
-  stepRailInertia,
-  type DragSample,
-  type RailDragScrollConfig,
-} from './railDragScrollCore.ts'
+import { appendDragSample, appendReleaseSample, clampScrollLeft, computeReleaseScrollVelocity,
+  DEFAULT_RAIL_DRAG_IGNORE_SELECTOR, isDragScrollIgnoredElement, isGestureClickSuppressed, RAIL_DRAG_SCROLL_DEFAULTS,
+  resolveInertiaStepDt, resolvePointerDownBrakeDecision, shouldStartRailDrag, stepRailInertia, type DragSample,
+  type RailDragScrollConfig } from './railDragScrollCore.ts'
 
 export const DEFAULT_VERTICAL_DRAG_IGNORE_SELECTOR = DEFAULT_RAIL_DRAG_IGNORE_SELECTOR
 
@@ -96,16 +84,11 @@ export function useVerticalDragScroll(options: UseVerticalDragScrollOptions) {
     onInertiaEnd,
   } = options
 
-  const cfg: RailDragScrollConfig = {
-    ...RAIL_DRAG_SCROLL_DEFAULTS,
-    ...config,
-  }
+  const cfg: RailDragScrollConfig = { ...RAIL_DRAG_SCROLL_DEFAULTS, ...config }
 
   const isDragging = ref(false)
   const isCoasting = ref(false)
-  const canDrag = computed(
-    () => enabled.value && !paused?.value && (maxScrollTop ? maxScrollTop.value > 0 : true),
-  )
+  const canDrag = computed(() => enabled.value && !paused?.value && (maxScrollTop ? maxScrollTop.value > 0 : true))
 
   let attachedRoot: HTMLElement | null = null
   let activePointerId: number | null = null
@@ -272,13 +255,8 @@ export function useVerticalDragScroll(options: UseVerticalDragScrollOptions) {
   }
 
   function shouldSuppressClick(): boolean {
-    return isGestureClickSuppressed({
-      isDragging: isDragging.value,
-      holdingBrakeClick: holdClickSuppressUntilRelease,
-      armed: hasClickSuppressListener || clickSuppressUntilMs > 0,
-      untilMs: clickSuppressUntilMs,
-      nowMs: nowMs(),
-    })
+    return isGestureClickSuppressed({ isDragging: isDragging.value, holdingBrakeClick: holdClickSuppressUntilRelease,
+      armed: hasClickSuppressListener || clickSuppressUntilMs > 0, untilMs: clickSuppressUntilMs, nowMs: nowMs() })
   }
 
   function stopInertia(notify = false, reason: 'stopped' | 'boundary' | 'cancelled' = 'cancelled'): void {
@@ -326,11 +304,7 @@ export function useVerticalDragScroll(options: UseVerticalDragScrollOptions) {
     inertiaSkippedFrames = 0
     inertiaLastTime = frameTime
 
-    const step = stepRailInertia(
-      { scrollLeft: inertiaPos, velocity: inertiaVelocity, maxScrollLeft: max },
-      dt,
-      cfg,
-    )
+    const step = stepRailInertia({ scrollLeft: inertiaPos, velocity: inertiaVelocity, maxScrollLeft: max }, dt, cfg)
 
     inertiaPos = step.scrollLeft
     inertiaVelocity = step.velocity
@@ -412,12 +386,9 @@ export function useVerticalDragScroll(options: UseVerticalDragScrollOptions) {
 
   function onPointerDown(ev: PointerEvent): void {
     const onScrollbar = isPointerOnVerticalScrollbar(scrollEl.value, ev.clientX)
-    const brake = resolvePointerDownBrakeDecision({
-      isCoasting: isCoasting.value,
-      hasActiveInertiaVelocity: inertiaRafId !== null || Math.abs(inertiaVelocity) > 0,
-      button: ev.button,
-      pointerType: ev.pointerType,
-    })
+    const brake = resolvePointerDownBrakeDecision({ isCoasting: isCoasting.value,
+      hasActiveInertiaVelocity: inertiaRafId !== null || Math.abs(inertiaVelocity) > 0, button: ev.button,
+      pointerType: ev.pointerType })
     if (brake.shouldStopInertia) {
       stopInertia(true, 'cancelled')
     }
@@ -461,11 +432,7 @@ export function useVerticalDragScroll(options: UseVerticalDragScrollOptions) {
     }
     armClickSuppression()
 
-    const releaseSamples = appendReleaseSample(
-      rawSamples,
-      { x: releaseY, t: releaseTimeMs },
-      cfg,
-    )
+    const releaseSamples = appendReleaseSample(rawSamples, { x: releaseY, t: releaseTimeMs }, cfg)
     const releaseVelocity = computeReleaseScrollVelocity(releaseSamples, releaseTimeMs, cfg)
     const willCoast =
       releaseVelocity !== 0 &&
@@ -601,12 +568,5 @@ export function useVerticalDragScroll(options: UseVerticalDragScrollOptions) {
     cancelAll()
   })
 
-  return {
-    canDrag,
-    isDragging,
-    isCoasting,
-    stopInertia,
-    cancelAll,
-    shouldSuppressClick,
-  }
+  return { canDrag, isDragging, isCoasting, stopInertia, cancelAll, shouldSuppressClick }
 }

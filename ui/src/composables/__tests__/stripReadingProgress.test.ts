@@ -3,19 +3,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildOffsets, resolveRatios, type StripPageMeta } from '../stripLayout.ts'
-import {
-  buildStripProgressKey,
-  computeProgressFromScroll,
-  computeScrollTopFromProgress,
-  createStripProgressSaver,
-  parseStripProgressStore,
-  pruneProgressEntries,
-  readStripProgress,
-  STRIP_PROGRESS_STORAGE_KEY,
-  writeStripProgress,
-  type StorageLike,
-  type StripProgressEntry,
-} from '../stripReadingProgress.ts'
+import { buildStripProgressKey, computeProgressFromScroll, computeScrollTopFromProgress, createStripProgressSaver,
+  parseStripProgressStore, pruneProgressEntries, readStripProgress, STRIP_PROGRESS_STORAGE_KEY, writeStripProgress,
+  type StorageLike, type StripProgressEntry } from '../stripReadingProgress.ts'
 
 function makeMemoryStorage(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>()
@@ -32,11 +22,7 @@ function makeMemoryStorage(): StorageLike & { data: Map<string, string> } {
 }
 
 function makeOffsets(count: number, pageH: number, width: number): Float64Array {
-  const pages: StripPageMeta[] = Array.from({ length: count }, () => ({
-    width,
-    height: pageH,
-    type: 'image',
-  }))
+  const pages: StripPageMeta[] = Array.from({ length: count }, () => ({ width, height: pageH, type: 'image' }))
   return buildOffsets(resolveRatios(pages), width)
 }
 
@@ -51,11 +37,8 @@ test('round-trip save and restore preserves page and relative offset across zoom
   assert.equal(captured.pageIndex, 3)
   assert.ok(Math.abs(captured.pageOffsetRatio - 0.35) < 1e-6)
 
-  const ok = writeStripProgress(target, {
-    mediaIndex: captured.pageIndex,
-    pageOffsetRatio: captured.pageOffsetRatio,
-    updatedAt: 1000,
-  }, storage)
+  const ok = writeStripProgress(target, { mediaIndex: captured.pageIndex, pageOffsetRatio: captured.pageOffsetRatio,
+    updatedAt: 1000 }, storage)
   assert.equal(ok, true)
 
   const loaded = readStripProgress(target, storage)
@@ -105,32 +88,18 @@ test('multi-library isolation, chapter isolation, delimiter escaping, and missin
 test('matches actual itemMediaIndices including non-zero-based chapters and reversed order', () => {
   const offsets = makeOffsets(4, 1000, 500)
   const entry: StripProgressEntry = { mediaIndex: 22, pageOffsetRatio: 0.5, updatedAt: 10 }
-  const asc = computeScrollTopFromProgress({
-    offsets,
-    inset: 100,
-    entry,
-    itemMediaIndices: [20, 21, 22, 23],
-  })
+  const asc = computeScrollTopFromProgress({ offsets, inset: 100, entry, itemMediaIndices: [20, 21, 22, 23] })
   assert.deepEqual(asc, { pageIndex: 2, scrollTop: 2600 })
 
-  const desc = computeScrollTopFromProgress({
-    offsets,
-    inset: 100,
-    entry,
-    itemMediaIndices: [23, 22, 21, 20],
-  })
+  const desc = computeScrollTopFromProgress({ offsets, inset: 100, entry, itemMediaIndices: [23, 22, 21, 20] })
   assert.deepEqual(desc, { pageIndex: 1, scrollTop: 1600 })
 })
 
 test('LRU eviction drops oldest updatedAt entries when exceeding maxEntries', () => {
   const storage = makeMemoryStorage()
   for (let i = 1; i <= 5; i++) {
-    writeStripProgress(
-      { source: 's1', workId: `w${i}` },
-      { mediaIndex: i, pageOffsetRatio: 0, updatedAt: i * 100 },
-      storage,
-      3,
-    )
+    writeStripProgress({ source: 's1', workId: `w${i}` }, { mediaIndex: i, pageOffsetRatio: 0, updatedAt: i * 100 },
+      storage, 3)
   }
   assert.equal(readStripProgress({ source: 's1', workId: 'w1' }, storage), null)
   assert.equal(readStripProgress({ source: 's1', workId: 'w2' }, storage), null)
@@ -139,11 +108,8 @@ test('LRU eviction drops oldest updatedAt entries when exceeding maxEntries', ()
   assert.equal(readStripProgress({ source: 's1', workId: 'w5' }, storage)?.mediaIndex, 5)
 
   const pruned = pruneProgressEntries(
-    {
-      a: { mediaIndex: 1, pageOffsetRatio: 0, updatedAt: 10 },
-      b: { mediaIndex: 2, pageOffsetRatio: 0, updatedAt: 30 },
-      c: { mediaIndex: 3, pageOffsetRatio: 0, updatedAt: 20 },
-    },
+    { a: { mediaIndex: 1, pageOffsetRatio: 0, updatedAt: 10 }, b: { mediaIndex: 2, pageOffsetRatio: 0, updatedAt: 30 },
+      c: { mediaIndex: 3, pageOffsetRatio: 0, updatedAt: 20 } },
     2,
   )
   assert.deepEqual(Object.keys(pruned).sort(), ['b', 'c'])
@@ -160,14 +126,9 @@ test('fault injection 1: corrupted JSON, non-object payloads, missing fields, an
     JSON.stringify({ version: 1, entries: [] }),
     JSON.stringify({
       version: 1,
-      entries: {
-        bad1: null,
-        bad2: 'oops',
-        bad3: { pageOffsetRatio: 0.5 },
-        bad4: { mediaIndex: '3' },
+      entries: { bad1: null, bad2: 'oops', bad3: { pageOffsetRatio: 0.5 }, bad4: { mediaIndex: '3' },
         __proto__: { mediaIndex: 99, pageOffsetRatio: 1, updatedAt: 1 },
-        good: { mediaIndex: 4, pageOffsetRatio: 0.25, updatedAt: 50 },
-      },
+        good: { mediaIndex: 4, pageOffsetRatio: 0.25, updatedAt: 50 } },
     }),
   ]
   for (const raw of badPayloads) {
@@ -209,12 +170,8 @@ test('fault injection 2: QuotaExceededError triggers prune-and-retry; unavailabl
   }
   backing.set(STRIP_PROGRESS_STORAGE_KEY, JSON.stringify({ version: 1, entries: seed }))
 
-  const ok = writeStripProgress(
-    { source: 's1', workId: 'fresh' },
-    { mediaIndex: 6, pageOffsetRatio: 0.6, updatedAt: 999 },
-    quotaStorage,
-    500,
-  )
+  const ok = writeStripProgress({ source: 's1', workId: 'fresh' },
+    { mediaIndex: 6, pageOffsetRatio: 0.6, updatedAt: 999 }, quotaStorage, 500)
   assert.equal(ok, true)
   assert.ok(attempts > 1, 'should retry after shrinking entries on QuotaExceededError')
   assert.equal(readStripProgress({ source: 's1', workId: 'fresh' }, quotaStorage)?.mediaIndex, 6)
@@ -233,25 +190,16 @@ test('fault injection 2: QuotaExceededError triggers prune-and-retry; unavailabl
 
 test('fault injection 3: out-of-bounds, negative, NaN mediaIndex and invalid ratios clamp safely', () => {
   const offsets = makeOffsets(5, 1000, 500)
-  const over = computeScrollTopFromProgress({
-    offsets,
-    inset: 100,
-    entry: { mediaIndex: 99, pageOffsetRatio: 2.5, updatedAt: 1 },
-  })
+  const over = computeScrollTopFromProgress({ offsets, inset: 100,
+    entry: { mediaIndex: 99, pageOffsetRatio: 2.5, updatedAt: 1 } })
   assert.deepEqual(over, { pageIndex: 4, scrollTop: 5100 })
 
-  const neg = computeScrollTopFromProgress({
-    offsets,
-    inset: 100,
-    entry: { mediaIndex: -5, pageOffsetRatio: -0.8, updatedAt: 1 },
-  })
+  const neg = computeScrollTopFromProgress({ offsets, inset: 100,
+    entry: { mediaIndex: -5, pageOffsetRatio: -0.8, updatedAt: 1 } })
   assert.deepEqual(neg, { pageIndex: 0, scrollTop: 0 })
 
-  const nan = computeScrollTopFromProgress({
-    offsets,
-    inset: 100,
-    entry: { mediaIndex: Number.NaN, pageOffsetRatio: Number.NaN, updatedAt: 1 },
-  })
+  const nan = computeScrollTopFromProgress({ offsets, inset: 100,
+    entry: { mediaIndex: Number.NaN, pageOffsetRatio: Number.NaN, updatedAt: 1 } })
   assert.deepEqual(nan, { pageIndex: 0, scrollTop: 0 })
 })
 
@@ -261,13 +209,8 @@ test('actively scrolling back to top overwrites old progress and restore lock pr
   writeStripProgress(target, { mediaIndex: 8, pageOffsetRatio: 0.75, updatedAt: 100 }, storage)
 
   let now = 200
-  const saver = createStripProgressSaver({
-    getTarget: () => target,
-    storage,
-    saveDelayMs: 40,
-    restoreLockMs: 50,
-    now: () => now,
-  })
+  const saver = createStripProgressSaver({ getTarget: () => target, storage, saveDelayMs: 40, restoreLockMs: 50,
+    now: () => now })
 
   // 恢复锁期间：record 和 flush 都不得覆写旧进度
   saver.beginRestore()

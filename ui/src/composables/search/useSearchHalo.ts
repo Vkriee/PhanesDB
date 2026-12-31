@@ -19,10 +19,7 @@ function isReducedMotionPreferred(el: HTMLElement): boolean {
   return false
 }
 
-export function useSearchHalo(
-  targetRef: Ref<HTMLElement | null>,
-  options: UseSearchHaloOptions = {},
-) {
+export function useSearchHalo(targetRef: Ref<HTMLElement | null>, options: UseSearchHaloOptions = {}) {
   const falloffPx = Math.max(12, options.falloffPx ?? DEFAULT_FALLOFF_PX)
   let rafId: number | null = null
   let pendingClientX = 0
@@ -118,10 +115,5 @@ export function useSearchHalo(
     cancelPendingFrame()
   })
 
-  return {
-    onPointerEnter,
-    onPointerMove,
-    onPointerLeave,
-    resetHalo,
-  }
+  return { onPointerEnter, onPointerMove, onPointerLeave, resetHalo }
 }

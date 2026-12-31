@@ -1,35 +1,14 @@
 // @role: 沉浸空间大图页底部搜索坞自动下沉状态机纯函数单测
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  DOCK_BOTTOM_MARGIN_PX,
-  DOCK_DETAIL_SAFE_BOTTOM_PX,
-  DOCK_MAX_HIDDEN_OFFSET_PX,
-  DOCK_MIN_PEEK_VISIBLE_PX,
-  DOCK_PEEK_VISIBLE_PX,
-  DOCK_REVEAL_HOTZONE_PX,
-  computeDockHiddenOffsetPx,
-  createDockAutoHideController,
-  evaluateDockAutoHideState,
-  isDockInteractionLocked,
-  isPointerInDockRevealHotzone,
-  resolveDockAutoHideCollapseTimeout,
-  resolveDockAutoHideEnterDetail,
-  shouldDockStayRevealed,
-  type DockAutoHideInputs,
-} from '../searchDockAutoHide.ts'
+import { DOCK_BOTTOM_MARGIN_PX, DOCK_DETAIL_SAFE_BOTTOM_PX, DOCK_MAX_HIDDEN_OFFSET_PX, DOCK_MIN_PEEK_VISIBLE_PX,
+  DOCK_PEEK_VISIBLE_PX, DOCK_REVEAL_HOTZONE_PX, computeDockHiddenOffsetPx, createDockAutoHideController,
+  evaluateDockAutoHideState, isDockInteractionLocked, isPointerInDockRevealHotzone, resolveDockAutoHideCollapseTimeout,
+  resolveDockAutoHideEnterDetail, shouldDockStayRevealed, type DockAutoHideInputs } from '../searchDockAutoHide.ts'
 
 function baseInputs(overrides: Partial<DockAutoHideInputs> = {}): DockAutoHideInputs {
-  return {
-    detailOpen: true,
-    pointerInHotzone: false,
-    hovered: false,
-    focused: false,
-    dropdownOpen: false,
-    aiBusy: false,
-    overlayOpen: false,
-    ...overrides,
-  }
+  return { detailOpen: true, pointerInHotzone: false, hovered: false, focused: false, dropdownOpen: false,
+    aiBusy: false, overlayOpen: false, ...overrides }
 }
 
 test('computeDockHiddenOffsetPx keeps exact peek height across heights and DPI', () => {
@@ -40,14 +19,9 @@ test('computeDockHiddenOffsetPx keeps exact peek height across heights and DPI',
   // Fractional DPI height rounds cleanly
   assert.equal(computeDockHiddenOffsetPx(91.6), 92)
   // Custom bottomOffset and peek inside 14~18px window
-  assert.equal(
-    computeDockHiddenOffsetPx(100, { bottomOffsetPx: 16, peekPx: 18 }),
-    98,
-  )
-  assert.equal(
-    computeDockHiddenOffsetPx(100, { bottomOffsetPx: DOCK_BOTTOM_MARGIN_PX, peekPx: DOCK_PEEK_VISIBLE_PX }),
-    100,
-  )
+  assert.equal(computeDockHiddenOffsetPx(100, { bottomOffsetPx: 16, peekPx: 18 }), 98)
+  assert.equal(computeDockHiddenOffsetPx(100, { bottomOffsetPx: DOCK_BOTTOM_MARGIN_PX, peekPx: DOCK_PEEK_VISIBLE_PX }),
+    100)
 })
 
 test('computeDockHiddenOffsetPx clamps invalid, zero, tiny, and oversized values', () => {
@@ -86,12 +60,8 @@ test('isPointerInDockRevealHotzone detects bottom hotzone accurately and rejects
 })
 
 test('entering detail view sinks dock to peek mode unless locked or pointer in hotzone', () => {
-  assert.deepEqual(resolveDockAutoHideEnterDetail(baseInputs()), {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
+  assert.deepEqual(resolveDockAutoHideEnterDetail(baseInputs()), { revealed: false, autoHidden: true,
+    shouldScheduleCollapse: false, shouldCancelCollapse: true })
   assert.equal(resolveDockAutoHideEnterDetail(baseInputs({ pointerInHotzone: true })).revealed, true)
   assert.equal(resolveDockAutoHideEnterDetail(baseInputs({ hovered: true })).revealed, true)
   assert.equal(resolveDockAutoHideEnterDetail(baseInputs({ focused: true })).revealed, true)
@@ -101,47 +71,25 @@ test('entering detail view sinks dock to peek mode unless locked or pointer in h
 
 test('hovering bottom hotzone reveals dock; overlay suppresses passive hotzone reveal', () => {
   const revealed = evaluateDockAutoHideState(baseInputs({ pointerInHotzone: true }), false)
-  assert.deepEqual(revealed, {
-    revealed: true,
-    autoHidden: false,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
+  assert.deepEqual(revealed, { revealed: true, autoHidden: false, shouldScheduleCollapse: false,
+    shouldCancelCollapse: true })
 
   // Modal overlay open suppresses passive bottom hotzone trigger
-  const suppressed = evaluateDockAutoHideState(
-    baseInputs({ pointerInHotzone: true, overlayOpen: true }),
-    false,
-  )
-  assert.deepEqual(suppressed, {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
+  const suppressed = evaluateDockAutoHideState(baseInputs({ pointerInHotzone: true, overlayOpen: true }), false)
+  assert.deepEqual(suppressed, { revealed: false, autoHidden: true, shouldScheduleCollapse: false,
+    shouldCancelCollapse: true })
 })
 
 test('hover, focus, open dropdown, and aiBusy each keep dock locked open', () => {
-  const lockCases: Array<Partial<DockAutoHideInputs>> = [
-    { hovered: true },
-    { focused: true },
-    { dropdownOpen: true },
-    { aiBusy: true },
-    { hovered: true, overlayOpen: true },
-    { focused: true, overlayOpen: true },
-    { dropdownOpen: true, overlayOpen: true },
-    { aiBusy: true, overlayOpen: true },
-  ]
+  const lockCases: Array<Partial<DockAutoHideInputs>> = [{ hovered: true }, { focused: true }, { dropdownOpen: true },
+    { aiBusy: true }, { hovered: true, overlayOpen: true }, { focused: true, overlayOpen: true },
+    { dropdownOpen: true, overlayOpen: true }, { aiBusy: true, overlayOpen: true }]
   for (const patch of lockCases) {
     const inputs = baseInputs(patch)
     assert.equal(isDockInteractionLocked(inputs), true)
     assert.equal(shouldDockStayRevealed(inputs), true)
-    assert.deepEqual(evaluateDockAutoHideState(inputs, true), {
-      revealed: true,
-      autoHidden: false,
-      shouldScheduleCollapse: false,
-      shouldCancelCollapse: true,
-    })
+    assert.deepEqual(evaluateDockAutoHideState(inputs, true), { revealed: true, autoHidden: false,
+      shouldScheduleCollapse: false, shouldCancelCollapse: true })
     // Stale collapse timer must not hide a locked dock
     assert.equal(resolveDockAutoHideCollapseTimeout(inputs).revealed, true)
   }
@@ -150,47 +98,23 @@ test('hover, focus, open dropdown, and aiBusy each keep dock locked open', () =>
 test('leaving dock, blurring, and closing dropdowns schedule debounced collapse then hide', () => {
   const idle = baseInputs()
   // Was revealed -> schedule debounce collapse
-  assert.deepEqual(evaluateDockAutoHideState(idle, true), {
-    revealed: true,
-    autoHidden: false,
-    shouldScheduleCollapse: true,
-    shouldCancelCollapse: false,
-  })
+  assert.deepEqual(evaluateDockAutoHideState(idle, true), { revealed: true, autoHidden: false,
+    shouldScheduleCollapse: true, shouldCancelCollapse: false })
   // Timer fires while still idle -> collapses to peek state
-  assert.deepEqual(resolveDockAutoHideCollapseTimeout(idle), {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: false,
-  })
+  assert.deepEqual(resolveDockAutoHideCollapseTimeout(idle), { revealed: false, autoHidden: true,
+    shouldScheduleCollapse: false, shouldCancelCollapse: false })
   // Already hidden -> stays hidden without rescheduling timer
-  assert.deepEqual(evaluateDockAutoHideState(idle, false), {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
+  assert.deepEqual(evaluateDockAutoHideState(idle, false), { revealed: false, autoHidden: true,
+    shouldScheduleCollapse: false, shouldCancelCollapse: true })
 })
 
 test('exiting detail view immediately resets dock to permanently visible and cancels timers', () => {
-  assert.deepEqual(evaluateDockAutoHideState(baseInputs({ detailOpen: false }), false), {
-    revealed: true,
-    autoHidden: false,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
-  assert.deepEqual(evaluateDockAutoHideState(baseInputs({ detailOpen: false }), true), {
-    revealed: true,
-    autoHidden: false,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
-  assert.deepEqual(resolveDockAutoHideCollapseTimeout(baseInputs({ detailOpen: false })), {
-    revealed: true,
-    autoHidden: false,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  })
+  assert.deepEqual(evaluateDockAutoHideState(baseInputs({ detailOpen: false }), false), { revealed: true,
+    autoHidden: false, shouldScheduleCollapse: false, shouldCancelCollapse: true })
+  assert.deepEqual(evaluateDockAutoHideState(baseInputs({ detailOpen: false }), true), { revealed: true,
+    autoHidden: false, shouldScheduleCollapse: false, shouldCancelCollapse: true })
+  assert.deepEqual(resolveDockAutoHideCollapseTimeout(baseInputs({ detailOpen: false })), { revealed: true,
+    autoHidden: false, shouldScheduleCollapse: false, shouldCancelCollapse: true })
 })
 
 test('createDockAutoHideController manages debounce timer, re-entry cancel, and exit reset', () => {

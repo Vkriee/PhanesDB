@@ -66,19 +66,12 @@ export function computeCompositeScrimOpacity(baseOpacity: number, overlayOpacity
 /**
  * 计算顶栏遮罩透明度与最终合成暗度（顶栏自身遮罩已全局取消，始终保持完全透明）。
  */
-export function computeTopBarScrim(
-  rawWallpaperDim: number,
-  options: TopBarScrimOptions = {},
-): TopBarScrimResult {
+export function computeTopBarScrim(rawWallpaperDim: number, options: TopBarScrimOptions = {}): TopBarScrimResult {
   const maxWallpaperDim = clampFinite(options.maxWallpaperDim ?? 1, 0, 1, 1)
   const normalizedDim = clampWallpaperDim(rawWallpaperDim, maxWallpaperDim)
   const wallpaperDim = options.mode === 'light' || options.suppressScrim ? 0 : round4(normalizedDim)
 
-  return {
-    wallpaperDim,
-    overlayOpacity: 0,
-    compositeOpacity: computeCompositeScrimOpacity(wallpaperDim, 0),
-  }
+  return { wallpaperDim, overlayOpacity: 0, compositeOpacity: computeCompositeScrimOpacity(wallpaperDim, 0) }
 }
 
 /** 默认顶栏叠加遮罩透明度（已取消遮罩，固定为 0） */

@@ -2,23 +2,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { formatDuration } from '../../api'
-import {
-  DEFAULT_MOSAIC_EDGE_PADDING,
-  workIdentityKey,
-} from '../../composables/spatial/freeRectPackCore'
-import {
-  buildSpatialLruKey,
-  SPATIAL_PRIORITY,
-  useSpatialLruQueue,
-  type SpatialLruQueueController,
-} from '../../composables/spatial/useSpatialLruQueue'
-import {
-  useSpatialMosaicShuffle,
-  type MosaicSlotView,
-} from '../../composables/spatial/useSpatialMosaicShuffle'
+import { isMediaClearInProgress, onMediaClear } from '../../composables/app/mediaClearSignal'
+import { DEFAULT_MOSAIC_EDGE_PADDING, workIdentityKey } from '../../composables/spatial/freeRectPackCore'
+import { buildSpatialLruKey, SPATIAL_PRIORITY, useSpatialLruQueue,
+  type SpatialLruQueueController } from '../../composables/spatial/useSpatialLruQueue'
+import { useSpatialMosaicShuffle, type MosaicSlotView } from '../../composables/spatial/useSpatialMosaicShuffle'
+import { clampHomeFavoritesOpacity, DEFAULT_HOME_FAVORITES_EDGE_SPAN,
+  DEFAULT_HOME_FAVORITES_OPACITY } from '../../composables/spatial/wallpaperPrefs'
 import { useWorkActionBus } from '../../composables/workActionBus'
 import { ICONS } from '../../icons'
-import type { WorkItem } from '../../types'
+import type { HomeFavoritesEdge, WorkItem } from '../../types'
 import GridHoverPreview, { hasHoverPreviewContent, type HoverAnchorRect } from '../grid/GridHoverPreview.vue'
 import WorkContextMenu from '../grid/WorkContextMenu.vue'
 
@@ -35,21 +28,17 @@ const props = withDefaults(
     paddingBottom?: number
     paddingLeft?: number
     paddingRight?: number
+    layoutEdges?: ReadonlyArray<HomeFavoritesEdge>
+    layoutEdgeSpan?: number
+    imgOpacity?: number
+    enableAnimations?: boolean
     enableTooltips?: boolean
     paused?: boolean
     lruQueue?: SpatialLruQueueController<string>
   }>(),
-  {
-    gapX: 10,
-    gapY: 10,
-    edgePadding: DEFAULT_MOSAIC_EDGE_PADDING,
-    paddingTop: 0,
-    paddingBottom: 0,
-    paddingLeft: 0,
-    paddingRight: 0,
-    enableTooltips: true,
-    paused: false,
-  },
+  { gapX: 10, gapY: 10, edgePadding: DEFAULT_MOSAIC_EDGE_PADDING, paddingTop: 0, paddingBottom: 0, paddingLeft: 0,
+    paddingRight: 0, layoutEdges: () => [], layoutEdgeSpan: DEFAULT_HOME_FAVORITES_EDGE_SPAN,
+    imgOpacity: DEFAULT_HOME_FAVORITES_OPACITY, enableAnimations: true, enableTooltips: true, paused: false },
 )
 
 const emit = defineEmits<{
@@ -77,6 +66,8 @@ const padTopRef = computed(() => props.paddingTop)
 const padBottomRef = computed(() => props.paddingBottom)
 const padLeftRef = computed(() => props.paddingLeft)
 const padRightRef = computed(() => props.paddingRight)
+const layoutEdgesRef = computed(() => props.layoutEdges)
+const layoutEdgeSpanRef = computed(() => props.layoutEdgeSpan)
 
 const indexByIdentity = computed(() => {
   const map = new Map<string, number>()
@@ -94,10 +85,8 @@ const lruQueue = useSpatialLruQueue({
   maxEntries: 96,
   maxConcurrency: 4,
   onEvict: (evictedKey) => {
-    if (pausedRef.value) return
-    const slot = mosaic.slots.value.find(
-      (s) => buildSpatialLruKey(s.work, s.thumbUrl) === evictedKey,
-    )
+    if (pausedRef.value || isMediaClearInProgress()) return
+    const slot = mosaic.slots.value.find((s) => buildSpatialLruKey(s.work, s.thumbUrl) === evictedKey)
     if (slot && !mosaic.failedUrls.value.has(slot.thumbUrl)) {
       ensureSlotQueued(slot)
     }
@@ -135,6 +124,8 @@ const mosaic = useSpatialMosaicShuffle({
   paddingBottom: padBottomRef,
   paddingLeft: padLeftRef,
   paddingRight: padRightRef,
+  edges: layoutEdgesRef,
+  edgeSpan: layoutEdgeSpanRef,
   preloadImage: (url, work, slotId) =>
     lruQueue.preloadImage(url, work, slotId, SPATIAL_PRIORITY.NEAR),
   onNeedMore: () => emit('needMore'),
@@ -200,14 +191,8 @@ function onSlotMouseEnter(ev: MouseEvent, slot: MosaicSlotView): void {
     hoverTimer = null
     if (!targetEl.isConnected) return
     const r = targetEl.getBoundingClientRect()
-    hoverAnchorRect.value = {
-      left: r.left,
-      top: r.top,
-      right: r.right,
-      bottom: r.bottom,
-      width: r.width,
-      height: r.height,
-    }
+    hoverAnchorRect.value = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width,
+      height: r.height }
     hoverItem.value = item
   }, HOVER_DELAY_MS)
 }
@@ -241,71 +226,49 @@ function onHeartClick(item: WorkItem): void {
   void workActions.toggleFavorite(item)
 }
 
+const mosaicWallStyle = computed<Record<string, string>>(() => ({
+  '--mosaic-slot-opacity': String(clampHomeFavoritesOpacity(props.imgOpacity)),
+}))
+
 function slotStyle(slot: MosaicSlotView): Record<string, string> {
-  return {
-    transform: `translate3d(${slot.rect.x}px, ${slot.rect.y}px, 0)`,
-    width: `${slot.rect.width}px`,
-    height: `${slot.rect.height}px`,
-  }
+  return { transform: `translate3d(${slot.rect.x}px, ${slot.rect.y}px, 0)`, width: `${slot.rect.width}px`,
+    height: `${slot.rect.height}px` }
 }
 
+const offMediaClear = onMediaClear(() => {
+  dismissHover()
+  ctxMenuItem.value = null
+  mosaic.resetAndRandomize()
+})
+
 onBeforeUnmount(() => {
+  offMediaClear()
   mosaic.clearHoveredSlots()
   dismissHover()
   for (const timer of bounceTimers.values()) clearTimeout(timer)
   bounceTimers.clear()
 })
 
-defineExpose({
-  slots: mosaic.slots,
-  triggerShuffleNow: mosaic.triggerShuffleNow,
-  lruQueue,
-})
+defineExpose({ slots: mosaic.slots, triggerShuffleNow: mosaic.triggerShuffleNow, lruQueue })
 </script>
 
 <template>
-  <div
-    ref="rootEl"
-    class="mosaic-wall"
-    aria-label="收藏夹自由拼图墙"
-    @mouseleave="onWallMouseLeave"
-  >
-    <div
-      v-for="slot in mosaic.slots.value"
-      :key="slot.slotId"
-      class="mosaic-slot"
-      :class="`phase-${slot.phase}`"
-      :style="slotStyle(slot)"
-      :data-slot-id="slot.slotId"
-      :data-item-key="slot.itemKey"
-      @click="onSlotClick(slot)"
-      @contextmenu.prevent="onSlotContextMenu($event, slot)"
-      @dragstart.prevent
-      @mouseenter="onSlotMouseEnter($event, slot)"
-      @mouseleave="onSlotMouseLeave(slot)"
-    >
+  <div ref="rootEl" class="mosaic-wall" :class="{ 'is-no-motion': !enableAnimations }" :style="mosaicWallStyle" aria-label="收藏夹自由拼图墙" @mouseleave="onWallMouseLeave">
+    <div v-for="slot in mosaic.slots.value" :key="slot.slotId" class="mosaic-slot" :class="`phase-${slot.phase}`"
+      :style="slotStyle(slot)" :data-slot-id="slot.slotId" :data-item-key="slot.itemKey" @click="onSlotClick(slot)"
+      @contextmenu.prevent="onSlotContextMenu($event, slot)" @dragstart.prevent
+      @mouseenter="onSlotMouseEnter($event, slot)" @mouseleave="onSlotMouseLeave(slot)">
       <div class="mosaic-slot-inner">
-        <img
-          v-if="getSlotSrc(slot) && !mosaic.failedUrls.value.has(slot.thumbUrl)"
-          :key="slot.thumbUrl"
+        <img v-if="getSlotSrc(slot) && !mosaic.failedUrls.value.has(slot.thumbUrl)" :key="slot.thumbUrl"
           class="mosaic-img"
           :class="{
             'is-fading-out': slot.phase === 'fading-out',
             'is-fading-in': slot.phase === 'fading-in',
           }"
-          :src="getSlotSrc(slot)!"
-          decoding="async"
-          draggable="false"
-          :alt="slot.work.title || slot.work.work_id"
-          @load="onSlotImgLoad(slot, $event)"
-          @error="mosaic.reportSlotImageError(slot)"
-        />
+          :src="getSlotSrc(slot)!" decoding="async" draggable="false" :alt="slot.work.title || slot.work.work_id"
+          @load="onSlotImgLoad(slot, $event)" @error="mosaic.reportSlotImageError(slot)" />
 
-        <div
-          v-if="slot.work.series_id"
-          class="media-badge series-badge"
-          :data-tip="slot.work.series_title"
-        >
+        <div v-if="slot.work.series_id" class="media-badge series-badge" :data-tip="slot.work.series_title">
           <span>系列 · {{ slot.work.series_work_count ?? '' }}话</span>
         </div>
         <div v-else-if="slot.work.has_video" class="media-badge">
@@ -317,44 +280,25 @@ defineExpose({
           <span>{{ slot.work.media_count }}</span>
         </div>
 
-        <button
-          type="button"
-          class="heart-btn"
+        <button type="button" class="heart-btn"
           :class="{
             liked: slot.work.is_favorite,
             bouncing: bouncingKeys.has(`${slot.work.source}:${slot.work.id}`),
           }"
-          :data-tip="slot.work.is_favorite ? '取消整条作品收藏' : '收藏整条作品'"
-          @click.stop="onHeartClick(slot.work)"
-          v-html="slot.work.is_favorite ? ICONS.heartFill : ICONS.heartOutline"
-        ></button>
+          :data-tip="slot.work.is_favorite ? '取消整条作品收藏' : '收藏整条作品'" @click.stop="onHeartClick(slot.work)"
+          v-html="slot.work.is_favorite ? ICONS.heartFill : ICONS.heartOutline"></button>
       </div>
     </div>
 
     <GridHoverPreview :item="hoverItem" :anchor-rect="hoverAnchorRect" />
 
-    <WorkContextMenu
-      :item="ctxMenuItem"
-      :x="ctxMenuPos.x"
-      :y="ctxMenuPos.y"
-      @close="ctxMenuItem = null"
-    />
+    <WorkContextMenu :item="ctxMenuItem" :x="ctxMenuPos.x" :y="ctxMenuPos.y" @close="ctxMenuItem = null" />
   </div>
 </template>
 
 <style scoped>
-.mosaic-wall {
-  --mosaic-img-opacity: 0.88;
-  position: relative;
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--surface-transparent);
-  border: none;
-}
+.mosaic-wall { --mosaic-slot-opacity: 0.88; position: relative; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  overflow: hidden; background: var(--surface-transparent); border: none; }
 
 .mosaic-slot {
   position: absolute;
@@ -371,87 +315,45 @@ defineExpose({
     height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mosaic-slot:hover {
-  z-index: 8;
-}
+.mosaic-slot:hover { z-index: 8; }
 
-.mosaic-slot-inner {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--surface-transparent);
-  border: none;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
-}
+.mosaic-slot-inner { position: relative; width: 100%; height: 100%; border-radius: 8px; overflow: hidden;
+  background: var(--surface-transparent); border: none; opacity: var(--mosaic-slot-opacity);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease; }
 
-.mosaic-slot:hover .mosaic-slot-inner {
-  transform: scale(1.015);
-}
+.mosaic-slot:hover .mosaic-slot-inner { transform: scale(1.015); opacity: 1;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease; }
 
-.mosaic-img {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  opacity: var(--mosaic-img-opacity);
-  transition: opacity 0.24s ease;
-  -webkit-user-drag: none;
-}
+.mosaic-img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 1;
+  transition: opacity 0.24s ease; -webkit-user-drag: none; }
 
-.mosaic-slot:hover .mosaic-img {
-  opacity: 1;
-  transition: opacity 0.2s ease;
-}
+.mosaic-slot:hover .mosaic-img { opacity: 1; transition: opacity 0.2s ease; }
 
-.mosaic-slot .mosaic-img.is-fading-out {
-  opacity: 0;
-  transition: opacity 0.48s ease;
-}
+.mosaic-slot .mosaic-img.is-fading-out { opacity: 0; transition: opacity 0.48s ease; }
 
-.mosaic-slot .mosaic-img.is-fading-in {
-  animation: mosaicFadeIn 0.56s ease both;
-}
+.mosaic-slot .mosaic-img.is-fading-in { animation: mosaicFadeIn 0.56s ease both; }
 
-.mosaic-slot:hover .mosaic-img.is-fading-in {
-  animation: none;
-  opacity: 1;
-}
+.mosaic-slot:hover .mosaic-img.is-fading-in { animation: none; opacity: 1; }
 
 @keyframes mosaicFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: var(--mosaic-img-opacity);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.badge-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 11px;
-  height: 11px;
-}
+.badge-icon { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; }
 
-.badge-icon :deep(svg) {
-  width: 11px;
-  height: 11px;
-}
+.badge-icon :deep(svg) { width: 11px; height: 11px; }
 
 @media (prefers-reduced-motion: reduce) {
   .mosaic-slot,
   .mosaic-slot-inner,
-  .mosaic-img {
-    transition: none;
-  }
+  .mosaic-img { transition: none; }
 
-  .mosaic-img.is-fading-in {
-    animation: none;
-    opacity: var(--mosaic-img-opacity);
-  }
+  .mosaic-img.is-fading-in { animation: none; opacity: 1; }
 }
+
+.mosaic-wall.is-no-motion .mosaic-slot,
+.mosaic-wall.is-no-motion .mosaic-slot-inner,
+.mosaic-wall.is-no-motion .mosaic-img { transition: none; }
+.mosaic-wall.is-no-motion .mosaic-img.is-fading-in { animation: none; opacity: 1; }
 </style>

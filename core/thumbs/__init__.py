@@ -5,24 +5,10 @@
 """
 
 from .blob_cache import _CACHE_SCHEMA_SQL, _SqliteBlobCache
-from .encoders import (
-    FFMPEG_BIN,
-    _encode_image_thumb_bytes_sync,
-    _encode_square_avatar_bytes_sync,
-    _encode_video_fallback_poster_bytes,
-    _encode_video_thumb_bytes_sync,
-    _thumb_cache_key,
-)
+from .encoders import (FFMPEG_BIN, _encode_image_thumb_bytes_sync, _encode_square_avatar_bytes_sync,
+  _encode_video_fallback_poster_bytes, _encode_video_thumb_bytes_sync, _thumb_cache_key)
 from .service import ThumbnailService
 
-__all__ = [
-    "FFMPEG_BIN",
-    "ThumbnailService",
-    "_CACHE_SCHEMA_SQL",
-    "_SqliteBlobCache",
-    "_encode_image_thumb_bytes_sync",
-    "_encode_square_avatar_bytes_sync",
-    "_encode_video_fallback_poster_bytes",
-    "_encode_video_thumb_bytes_sync",
-    "_thumb_cache_key",
-]
+__all__ = ["FFMPEG_BIN", "ThumbnailService", "_CACHE_SCHEMA_SQL", "_SqliteBlobCache", "_encode_image_thumb_bytes_sync",
+  "_encode_square_avatar_bytes_sync", "_encode_video_fallback_poster_bytes", "_encode_video_thumb_bytes_sync",
+  "_thumb_cache_key"]

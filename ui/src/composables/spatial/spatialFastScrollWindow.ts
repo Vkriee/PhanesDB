@@ -43,26 +43,12 @@ export interface FastScrollConfig {
 
 export const BACKWARD_DIRECTION_RANK_OFFSET = 1_000_000
 
-export const DEFAULT_FAST_SCROLL_CONFIG: Readonly<FastScrollConfig> = {
-  fastVelocityPxPerSec: 2600,
-  slowExitVelocityPxPerSec: 1100,
-  fastExitHoldMs: 90,
-  jumpDeltaMinPx: 240,
-  jumpViewportRatio: 0.45,
-  directionEpsilonPx: 0.5,
-  velocitySmoothing: 0.5,
-  settleDelayMs: 110,
-  forwardBufferRatio: 1.35,
-  forwardBufferMinPx: 760,
-  forwardBufferMaxPx: 3400,
-  backwardBufferRatio: 0.35,
-  backwardBufferMinPx: 220,
-  backwardBufferMaxPx: 600,
-  neutralOverscanPx: 960,
-  fastBufferMultiplier: 1.25,
-  prefetchAheadCards: 120,
-  reachEndThresholdPx: 520,
-}
+export const DEFAULT_FAST_SCROLL_CONFIG: Readonly<FastScrollConfig> = { fastVelocityPxPerSec: 2600,
+  slowExitVelocityPxPerSec: 1100, fastExitHoldMs: 90, jumpDeltaMinPx: 240, jumpViewportRatio: 0.45,
+  directionEpsilonPx: 0.5, velocitySmoothing: 0.5, settleDelayMs: 110, forwardBufferRatio: 1.35,
+  forwardBufferMinPx: 760, forwardBufferMaxPx: 3400, backwardBufferRatio: 0.35, backwardBufferMinPx: 220,
+  backwardBufferMaxPx: 600, neutralOverscanPx: 960, fastBufferMultiplier: 1.25, prefetchAheadCards: 120,
+  reachEndThresholdPx: 520 }
 
 export interface DirectionalBufferWindow {
   direction: SpatialScrollDirection
@@ -102,87 +88,28 @@ function normalizeDirection(value: unknown): SpatialScrollDirection {
 
 export function resolveFastScrollConfig(overrides?: Partial<FastScrollConfig>): FastScrollConfig {
   if (!overrides) return { ...DEFAULT_FAST_SCROLL_CONFIG }
-  const fastVelocityPxPerSec = Math.max(
-    100,
-    finiteNonNeg(overrides.fastVelocityPxPerSec, DEFAULT_FAST_SCROLL_CONFIG.fastVelocityPxPerSec),
-  )
-  const rawExitVelocity = finiteNonNeg(
-    overrides.slowExitVelocityPxPerSec,
-    DEFAULT_FAST_SCROLL_CONFIG.slowExitVelocityPxPerSec,
-  )
-  return {
-    fastVelocityPxPerSec,
+  const fastVelocityPxPerSec = Math.max(100,
+    finiteNonNeg(overrides.fastVelocityPxPerSec, DEFAULT_FAST_SCROLL_CONFIG.fastVelocityPxPerSec))
+  const rawExitVelocity = finiteNonNeg(overrides.slowExitVelocityPxPerSec,
+    DEFAULT_FAST_SCROLL_CONFIG.slowExitVelocityPxPerSec)
+  return { fastVelocityPxPerSec,
     slowExitVelocityPxPerSec: Math.min(rawExitVelocity, Math.round(fastVelocityPxPerSec * 0.85)),
-    fastExitHoldMs: Math.max(
-      16,
-      Math.round(finiteNonNeg(overrides.fastExitHoldMs, DEFAULT_FAST_SCROLL_CONFIG.fastExitHoldMs)),
-    ),
-    jumpDeltaMinPx: Math.max(
-      32,
-      finiteNonNeg(overrides.jumpDeltaMinPx, DEFAULT_FAST_SCROLL_CONFIG.jumpDeltaMinPx),
-    ),
-    jumpViewportRatio: clamp(
-      finiteNonNeg(overrides.jumpViewportRatio, DEFAULT_FAST_SCROLL_CONFIG.jumpViewportRatio),
-      0.05,
-      2,
-    ),
-    directionEpsilonPx: finiteNonNeg(
-      overrides.directionEpsilonPx,
-      DEFAULT_FAST_SCROLL_CONFIG.directionEpsilonPx,
-    ),
-    velocitySmoothing: clamp(
-      finiteNonNeg(overrides.velocitySmoothing, DEFAULT_FAST_SCROLL_CONFIG.velocitySmoothing),
-      0.05,
-      1,
-    ),
-    settleDelayMs: Math.max(
-      16,
-      Math.round(finiteNonNeg(overrides.settleDelayMs, DEFAULT_FAST_SCROLL_CONFIG.settleDelayMs)),
-    ),
-    forwardBufferRatio: finiteNonNeg(
-      overrides.forwardBufferRatio,
-      DEFAULT_FAST_SCROLL_CONFIG.forwardBufferRatio,
-    ),
-    forwardBufferMinPx: finiteNonNeg(
-      overrides.forwardBufferMinPx,
-      DEFAULT_FAST_SCROLL_CONFIG.forwardBufferMinPx,
-    ),
-    forwardBufferMaxPx: Math.max(
-      finiteNonNeg(overrides.forwardBufferMinPx, DEFAULT_FAST_SCROLL_CONFIG.forwardBufferMinPx),
-      finiteNonNeg(overrides.forwardBufferMaxPx, DEFAULT_FAST_SCROLL_CONFIG.forwardBufferMaxPx),
-    ),
-    backwardBufferRatio: finiteNonNeg(
-      overrides.backwardBufferRatio,
-      DEFAULT_FAST_SCROLL_CONFIG.backwardBufferRatio,
-    ),
-    backwardBufferMinPx: finiteNonNeg(
-      overrides.backwardBufferMinPx,
-      DEFAULT_FAST_SCROLL_CONFIG.backwardBufferMinPx,
-    ),
-    backwardBufferMaxPx: Math.max(
-      finiteNonNeg(overrides.backwardBufferMinPx, DEFAULT_FAST_SCROLL_CONFIG.backwardBufferMinPx),
-      finiteNonNeg(overrides.backwardBufferMaxPx, DEFAULT_FAST_SCROLL_CONFIG.backwardBufferMaxPx),
-    ),
-    neutralOverscanPx: finiteNonNeg(
-      overrides.neutralOverscanPx,
-      DEFAULT_FAST_SCROLL_CONFIG.neutralOverscanPx,
-    ),
-    fastBufferMultiplier: clamp(
-      finiteNonNeg(overrides.fastBufferMultiplier, DEFAULT_FAST_SCROLL_CONFIG.fastBufferMultiplier),
-      1,
-      2.5,
-    ),
-    prefetchAheadCards: Math.max(
-      1,
-      Math.round(
-        finiteNonNeg(overrides.prefetchAheadCards, DEFAULT_FAST_SCROLL_CONFIG.prefetchAheadCards),
-      ),
-    ),
-    reachEndThresholdPx: finiteNonNeg(
-      overrides.reachEndThresholdPx,
-      DEFAULT_FAST_SCROLL_CONFIG.reachEndThresholdPx,
-    ),
-  }
+    fastExitHoldMs: Math.max(16, Math.round(finiteNonNeg(overrides.fastExitHoldMs, DEFAULT_FAST_SCROLL_CONFIG.fastExitHoldMs))),
+    jumpDeltaMinPx: Math.max(32, finiteNonNeg(overrides.jumpDeltaMinPx, DEFAULT_FAST_SCROLL_CONFIG.jumpDeltaMinPx)),
+    jumpViewportRatio: clamp(finiteNonNeg(overrides.jumpViewportRatio, DEFAULT_FAST_SCROLL_CONFIG.jumpViewportRatio), 0.05, 2),
+    directionEpsilonPx: finiteNonNeg(overrides.directionEpsilonPx, DEFAULT_FAST_SCROLL_CONFIG.directionEpsilonPx),
+    velocitySmoothing: clamp(finiteNonNeg(overrides.velocitySmoothing, DEFAULT_FAST_SCROLL_CONFIG.velocitySmoothing), 0.05, 1),
+    settleDelayMs: Math.max(16, Math.round(finiteNonNeg(overrides.settleDelayMs, DEFAULT_FAST_SCROLL_CONFIG.settleDelayMs))),
+    forwardBufferRatio: finiteNonNeg(overrides.forwardBufferRatio, DEFAULT_FAST_SCROLL_CONFIG.forwardBufferRatio),
+    forwardBufferMinPx: finiteNonNeg(overrides.forwardBufferMinPx, DEFAULT_FAST_SCROLL_CONFIG.forwardBufferMinPx),
+    forwardBufferMaxPx: Math.max(finiteNonNeg(overrides.forwardBufferMinPx, DEFAULT_FAST_SCROLL_CONFIG.forwardBufferMinPx), finiteNonNeg(overrides.forwardBufferMaxPx, DEFAULT_FAST_SCROLL_CONFIG.forwardBufferMaxPx)),
+    backwardBufferRatio: finiteNonNeg(overrides.backwardBufferRatio, DEFAULT_FAST_SCROLL_CONFIG.backwardBufferRatio),
+    backwardBufferMinPx: finiteNonNeg(overrides.backwardBufferMinPx, DEFAULT_FAST_SCROLL_CONFIG.backwardBufferMinPx),
+    backwardBufferMaxPx: Math.max(finiteNonNeg(overrides.backwardBufferMinPx, DEFAULT_FAST_SCROLL_CONFIG.backwardBufferMinPx), finiteNonNeg(overrides.backwardBufferMaxPx, DEFAULT_FAST_SCROLL_CONFIG.backwardBufferMaxPx)),
+    neutralOverscanPx: finiteNonNeg(overrides.neutralOverscanPx, DEFAULT_FAST_SCROLL_CONFIG.neutralOverscanPx),
+    fastBufferMultiplier: clamp(finiteNonNeg(overrides.fastBufferMultiplier, DEFAULT_FAST_SCROLL_CONFIG.fastBufferMultiplier), 1, 2.5),
+    prefetchAheadCards: Math.max(1, Math.round(finiteNonNeg(overrides.prefetchAheadCards, DEFAULT_FAST_SCROLL_CONFIG.prefetchAheadCards))),
+    reachEndThresholdPx: finiteNonNeg(overrides.reachEndThresholdPx, DEFAULT_FAST_SCROLL_CONFIG.reachEndThresholdPx) }
 }
 
 /** 计算沿滑动方向非对称扩展的前瞻缓冲窗口（前方明显宽于反方向） */
@@ -201,37 +128,21 @@ export function computeDirectionalBufferWindow(params: {
 
   if (dir === 0) {
     const pad = Math.round(cfg.neutralOverscanPx)
-    return {
-      direction: 0,
-      leftPx: pad,
-      rightPx: pad,
-      minX: viewportLeft - pad,
-      maxX: viewportRight + pad,
-      viewportLeft,
-      viewportRight,
-    }
+    return { direction: 0, leftPx: pad, rightPx: pad, minX: viewportLeft - pad, maxX: viewportRight + pad, viewportLeft,
+      viewportRight }
   }
 
   const mult = params.isFastScrolling ? cfg.fastBufferMultiplier : 1
   const forwardPx = Math.round(
-    clamp(viewportWidth * cfg.forwardBufferRatio * mult, cfg.forwardBufferMinPx, cfg.forwardBufferMaxPx),
-  )
+    clamp(viewportWidth * cfg.forwardBufferRatio * mult, cfg.forwardBufferMinPx, cfg.forwardBufferMaxPx))
   const backwardPx = Math.round(
-    clamp(viewportWidth * cfg.backwardBufferRatio, cfg.backwardBufferMinPx, cfg.backwardBufferMaxPx),
-  )
+    clamp(viewportWidth * cfg.backwardBufferRatio, cfg.backwardBufferMinPx, cfg.backwardBufferMaxPx))
 
   const leftPx = dir < 0 ? forwardPx : backwardPx
   const rightPx = dir > 0 ? forwardPx : backwardPx
 
-  return {
-    direction: dir,
-    leftPx,
-    rightPx,
-    minX: viewportLeft - leftPx,
-    maxX: viewportRight + rightPx,
-    viewportLeft,
-    viewportRight,
-  }
+  return { direction: dir, leftPx, rightPx, minX: viewportLeft - leftPx, maxX: viewportRight + rightPx, viewportLeft,
+    viewportRight }
 }
 
 /** 计算缓冲区卡片的方向优先级 rank：沿滑动方向越近越小，反方向统一排在前方之后 */
@@ -259,10 +170,8 @@ export function computeCardDirectionRank(params: {
 }
 
 /** 按非对称方向窗口对行道进行二分切片（O(L log(N/L) + V)） */
-export function sliceDirectionalRailCards(
-  layout: SpatialRailLayoutResult,
-  window: DirectionalBufferWindow,
-): SpatialRailCard[] {
+export function sliceDirectionalRailCards(layout: SpatialRailLayoutResult,
+  window: DirectionalBufferWindow): SpatialRailCard[] {
   if (!layout.lanes || layout.lanes.length === 0) return []
   const result: SpatialRailCard[] = []
   for (let r = 0; r < layout.lanes.length; r++) {
@@ -297,13 +206,8 @@ export function partitionDirectionalCards(params: {
   config?: Partial<FastScrollConfig>
 }): PartitionedDirectionalCards {
   const effectiveDirection = normalizeDirection(params.direction)
-  const win = computeDirectionalBufferWindow({
-    scrollLeft: params.scrollLeft,
-    viewportWidth: params.viewportWidth,
-    direction: effectiveDirection,
-    isFastScrolling: params.isFastScrolling,
-    config: params.config,
-  })
+  const win = computeDirectionalBufferWindow({ scrollLeft: params.scrollLeft, viewportWidth: params.viewportWidth,
+    direction: effectiveDirection, isFastScrolling: params.isFastScrolling, config: params.config })
   const sliced = sliceDirectionalRailCards(params.layout, win)
   const viewportKeys: string[] = []
   const viewportCards: SpatialRailCard[] = []
@@ -318,12 +222,8 @@ export function partitionDirectionalCards(params: {
     } else {
       bufferCards.push({
         card,
-        directionRank: computeCardDirectionRank({
-          card,
-          viewportLeft: win.viewportLeft,
-          viewportWidth: win.viewportRight - win.viewportLeft,
-          direction: effectiveDirection,
-        }),
+        directionRank: computeCardDirectionRank({ card, viewportLeft: win.viewportLeft,
+          viewportWidth: win.viewportRight - win.viewportLeft, direction: effectiveDirection }),
       })
     }
   }
@@ -331,14 +231,7 @@ export function partitionDirectionalCards(params: {
   bufferCards.sort((a, b) => a.directionRank - b.directionRank || a.card.index - b.card.index)
   const directionalBufferKeys = bufferCards.map((entry) => entry.card.key)
 
-  return {
-    viewportKeys,
-    directionalBufferKeys,
-    viewportCards,
-    bufferCards,
-    window: win,
-    effectiveDirection,
-  }
+  return { viewportKeys, directionalBufferKeys, viewportCards, bufferCards, window: win, effectiveDirection }
 }
 
 /** 估算时间轴跳转比例对应的目标加载索引（超出已加载数量时返回补页目标） */
@@ -353,12 +246,8 @@ export function estimateTargetIndexForRatio(params: {
   if (total <= 0 || loaded >= total) return null
 
   const safeRatio = clamp(Number.isFinite(params.ratio) ? params.ratio : 0, 0, 1)
-  const ahead = Math.max(
-    0,
-    Math.round(
-      finiteNonNeg(params.prefetchAheadCards, DEFAULT_FAST_SCROLL_CONFIG.prefetchAheadCards),
-    ),
-  )
+  const ahead = Math.max(0,
+    Math.round(finiteNonNeg(params.prefetchAheadCards, DEFAULT_FAST_SCROLL_CONFIG.prefetchAheadCards)))
   const estimated = Math.min(total, Math.round(safeRatio * total) + ahead)
   return estimated > loaded ? estimated : null
 }

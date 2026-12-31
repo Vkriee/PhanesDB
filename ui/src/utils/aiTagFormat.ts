@@ -30,11 +30,8 @@ export interface ResolvedActiveAiTags {
   scope: ActiveAiTagsScope
 }
 
-export function resolveActiveAiTagsWithScope(
-  detail: Pick<WorkDetail, 'ai_tags'>,
-  currentMedia?: Pick<MediaFileItem, 'ai_tags'> | null,
-  options?: ResolveActiveAiTagsOptions,
-): ResolvedActiveAiTags {
+export function resolveActiveAiTagsWithScope(detail: Pick<WorkDetail, 'ai_tags'>, currentMedia?: Pick<MediaFileItem,
+  'ai_tags'> | null, options?: ResolveActiveAiTagsOptions): ResolvedActiveAiTags {
   const workTags = detail?.ai_tags || []
   const mediaTags = currentMedia?.ai_tags || []
   if (options?.preferWorkTags === true && workTags.length > 0) {
@@ -46,19 +43,12 @@ export function resolveActiveAiTagsWithScope(
   return { tags: workTags, scope: 'work' }
 }
 
-export function resolveActiveAiTags(
-  detail: Pick<WorkDetail, 'ai_tags'>,
-  currentMedia?: Pick<MediaFileItem, 'ai_tags'> | null,
-  options?: ResolveActiveAiTagsOptions,
-): TagItem[] {
+export function resolveActiveAiTags(detail: Pick<WorkDetail, 'ai_tags'>, currentMedia?: Pick<MediaFileItem,
+  'ai_tags'> | null, options?: ResolveActiveAiTagsOptions): TagItem[] {
   return resolveActiveAiTagsWithScope(detail, currentMedia, options).tags
 }
 
-export function formatAiTagChip(
-  tag: TagItem,
-  language: AiTagLanguage,
-  showConfidence: boolean,
-): string {
+export function formatAiTagChip(tag: TagItem, language: AiTagLanguage, showConfidence: boolean): string {
   const translated = (tag.translated_name || '').trim()
   const label = language === 'zh' ? (translated || tag.name) : tag.name
   const sub =
@@ -93,11 +83,8 @@ function buildAiTagTooltip(tag: TagItem, language: AiTagLanguage): string {
   return parts.join(' · ')
 }
 
-export function groupAiTagsByCategory(
-  tags: TagItem[],
-  language: AiTagLanguage,
-  showConfidence: boolean,
-): AiTagCategoryRow[] {
+export function groupAiTagsByCategory(tags: TagItem[], language: AiTagLanguage,
+  showConfidence: boolean): AiTagCategoryRow[] {
   const fallbackTitle = language === 'zh' ? '其他' : 'other'
   const buckets = new Map<string, { title: string; order: number; items: AiTagChipItem[] }>()
 
@@ -123,13 +110,8 @@ export function groupAiTagsByCategory(
     }
 
     const searchValue = (tag.name || '').trim()
-    bucket.items.push({
-      key: `${title}:${idx}:${searchValue}`,
-      label: formatAiTagChip(tag, language, showConfidence),
-      searchValue,
-      tooltip: buildAiTagTooltip(tag, language),
-      score,
-    })
+    bucket.items.push({ key: `${title}:${idx}:${searchValue}`, label: formatAiTagChip(tag, language, showConfidence),
+      searchValue, tooltip: buildAiTagTooltip(tag, language), score })
   })
 
   const rows: AiTagCategoryRow[] = Array.from(buckets.entries()).map(([title, bucket]) => {
@@ -137,12 +119,7 @@ export function groupAiTagsByCategory(
       if (b.score !== a.score) return b.score - a.score
       return a.searchValue.localeCompare(b.searchValue)
     })
-    return {
-      key: `${language}:${title}`,
-      title,
-      order: bucket.order,
-      items: bucket.items,
-    }
+    return { key: `${language}:${title}`, title, order: bucket.order, items: bucket.items }
   })
 
   rows.sort((a, b) => {

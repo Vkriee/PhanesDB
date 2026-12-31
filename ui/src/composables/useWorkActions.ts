@@ -89,12 +89,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
   let moveFoldersLoadSeq = 0
 
   function syncFavoriteAcrossMemory(source: string, workId: string, isFav: boolean) {
-    favoriteSync.value = {
-      source,
-      work_id: workId,
-      is_favorite: isFav,
-      seq: (favoriteSync.value?.seq || 0) + 1,
-    }
+    favoriteSync.value = { source, work_id: workId, is_favorite: isFav, seq: (favoriteSync.value?.seq || 0) + 1 }
     if (detailContext.value) {
       for (const it of detailContext.value.items) {
         if (it.source === source && it.work_id === workId) {
@@ -182,29 +177,17 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     const activeView = settings.value.ui_state.active_view
 
     // 先用已有列表秒开大图，markRaw 避免 Vue 对上万条作品进行深层响应式代理造成卡顿
-    detailContext.value = {
-      listTitle: payload.listTitle,
-      items: markRaw(payload.items),
-      currentIndex: payload.index,
-      initialMediaIndex: clicked?.media_index ?? 0,
-      originView: activeView,
-      loadingFull: Boolean(payload.asyncLoadFull),
-      workFolderMode: payload.workFolderMode,
-      seriesChapters: payload.seriesChapters,
-      seriesTitle: payload.seriesTitle,
-    }
+    detailContext.value = { listTitle: payload.listTitle, items: markRaw(payload.items), currentIndex: payload.index,
+      initialMediaIndex: clicked?.media_index ?? 0, originView: activeView, loadingFull: Boolean(payload.asyncLoadFull),
+      workFolderMode: payload.workFolderMode, seriesChapters: payload.seriesChapters, seriesTitle: payload.seriesTitle }
     if (!payload.skipHistory) pushNavSnapshot()
 
     const loadTarget = payload.asyncLoadFull || null
     if (!loadTarget) return
 
     try {
-      const res = await api.works({
-        creator_id: loadTarget.creatorId,
-        source: loadTarget.source,
-        sort_by: loadTarget.sortBy,
-        limit: 20000,
-      })
+      const res = await api.works({ creator_id: loadTarget.creatorId, source: loadTarget.source,
+        sort_by: loadTarget.sortBy, limit: 20000 })
       if (reqSeq !== detailFullLoadSeq || !detailContext.value) return
       if (res.items && res.items.length > 0) {
         const curViewing = detailContext.value.items[detailContext.value.currentIndex]
@@ -212,12 +195,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
         const matchIdx = res.items.findIndex((it) => it.id === anchorId)
         const rawItems = markRaw(res.items)
         const nextIdx = matchIdx >= 0 ? matchIdx : 0
-        detailContext.value = {
-          ...detailContext.value,
-          items: rawItems,
-          currentIndex: nextIdx,
-          loadingFull: false,
-        }
+        detailContext.value = { ...detailContext.value, items: rawItems, currentIndex: nextIdx, loadingFull: false }
         const curNav = navHistory.value[navCursor.value]
         if (curNav && curNav.detail) {
           curNav.detail.items = rawItems
@@ -246,11 +224,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
 
   function restoreDetailSilent(ctx: DetailContext) {
     detailFullLoadSeq++
-    detailContext.value = {
-      ...ctx,
-      items: markRaw(ctx.items),
-      loadingFull: false,
-    }
+    detailContext.value = { ...ctx, items: markRaw(ctx.items), loadingFull: false }
   }
 
   function onChangeDetailIndex(newIndex: number, mediaIdx = 0) {
@@ -268,13 +242,8 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
   // 大图内切话：用目标章节的页列表重建上下文并从第 0 页开始（历史栈由调用方随后原地替换）
   function onSwitchDetailChapter(payload: { listTitle: string; items: WorkItem[] }) {
     if (!detailContext.value || payload.items.length === 0) return
-    detailContext.value = {
-      ...detailContext.value,
-      listTitle: payload.listTitle,
-      items: markRaw(payload.items),
-      currentIndex: 0,
-      initialMediaIndex: payload.items[0]?.media_index ?? 0,
-    }
+    detailContext.value = { ...detailContext.value, listTitle: payload.listTitle, items: markRaw(payload.items),
+      currentIndex: 0, initialMediaIndex: payload.items[0]?.media_index ?? 0 }
   }
 
   function onChangeDetailMediaIndex(mediaIdx: number) {
@@ -295,38 +264,24 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
         if (remaining.length === 0) {
           detailContext.value = null
         } else {
-          detailContext.value = {
-            ...detailContext.value,
-            items: markRaw(remaining),
-            currentIndex: Math.min(detailContext.value.currentIndex, remaining.length - 1),
-          }
+          detailContext.value = { ...detailContext.value, items: markRaw(remaining),
+            currentIndex: Math.min(detailContext.value.currentIndex, remaining.length - 1) }
         }
       }
     }
     const ui = settings.value.ui_state
-    if (
-      ui.active_view === 'work_folder' &&
-      ui.active_work_id === id &&
-      (!source || ui.active_work_source === source)
-    ) {
+    if (ui.active_view === 'work_folder' && ui.active_work_id === id && (!source || ui.active_work_source === source)) {
       onLeaveWorkFolder()
     }
   }
 
-  async function _moveTargetsToTrash(
-    actionType: 'delete' | 'blacklist' | 'unfavorite',
-    items: Array<{ id: number; source: string; series_id?: number }>,
-    extra?: { actions?: string[]; reason?: string },
-  ) {
+  async function _moveTargetsToTrash(actionType: 'delete' | 'blacklist' | 'unfavorite',
+    items: Array<{ id: number; source: string; series_id?: number }>, extra?: { actions?: string[]; reason?: string }) {
     const clean = items.filter((it) => (it.id > 0 || Boolean(it.series_id)) && Boolean(it.source))
     if (clean.length === 0) return
     try {
-      const res = await api.moveToTrash({
-        action_type: actionType,
-        items: clean,
-        ...(extra?.actions ? { actions: extra.actions } : {}),
-        ...(extra?.reason ? { reason: extra.reason } : {}),
-      })
+      const res = await api.moveToTrash({ action_type: actionType, items: clean,
+        ...(extra?.actions ? { actions: extra.actions } : {}), ...(extra?.reason ? { reason: extra.reason } : {}) })
       for (const item of res.trashed_items || []) {
         removeWorkFromDetail(item.id, item.source)
       }
@@ -346,10 +301,8 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     }
   }
 
-  function onRequestDeleteWorks(
-    targetsOrIds: number[] | Array<{ id: number; source: string; series_id?: number }>,
-    defaultSource?: string,
-  ) {
+  function onRequestDeleteWorks(targetsOrIds: number[] | Array<{ id: number; source: string; series_id?: number }>,
+    defaultSource?: string) {
     if (!Array.isArray(targetsOrIds) || targetsOrIds.length === 0) return
     const items: Array<{ id: number; source: string; series_id?: number }> = []
     for (const entry of targetsOrIds) {
@@ -357,11 +310,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
         const src = String(defaultSource || '').trim()
         if (entry > 0 && src) items.push({ id: entry, source: src })
       } else if (entry && entry.id > 0 && entry.source) {
-        items.push({
-          id: entry.id,
-          source: entry.source,
-          ...(entry.series_id ? { series_id: entry.series_id } : {}),
-        })
+        items.push({ id: entry.id, source: entry.source, ...(entry.series_id ? { series_id: entry.series_id } : {}) })
       }
     }
     void _moveTargetsToTrash('delete', items)
@@ -385,11 +334,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
   }
 
   function seriesAwareTarget(item: WorkItem): { id: number; source: string; series_id?: number } {
-    return {
-      id: item.id,
-      source: item.source,
-      ...(item.series_id ? { series_id: item.series_id } : {}),
-    }
+    return { id: item.id, source: item.source, ...(item.series_id ? { series_id: item.series_id } : {}) }
   }
 
   function onRequestBatchOnlineUnfavorite(ids: number[], source: string, seriesIds: number[] = []) {
@@ -404,29 +349,18 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
   function onRequestOnlineUnfavorite(item: WorkItem) {
     if (!item || !item.source) return
     const defaultActions = getPluginDefaultUnfavActions(item.source)
-    void _moveTargetsToTrash(
-      'unfavorite',
-      [seriesAwareTarget(item)],
-      defaultActions ? { actions: defaultActions } : undefined,
-    )
+    void _moveTargetsToTrash('unfavorite', [seriesAwareTarget(item)],
+      defaultActions ? { actions: defaultActions } : undefined)
   }
 
-  async function onRequestMoveFavoriteWorks(
-    ids: number[],
-    source: string,
-    currentCreatorId?: number | null,
-    seriesIds: number[] = [],
-  ) {
+  async function onRequestMoveFavoriteWorks(ids: number[], source: string, currentCreatorId?: number | null,
+    seriesIds: number[] = []) {
     const cleanIds = ids.filter((id) => Number(id) > 0)
     const cleanSeriesIds = seriesIds.filter((id) => Number(id) > 0)
     const src = String(source || '').trim()
     if ((cleanIds.length === 0 && cleanSeriesIds.length === 0) || !src) return
-    pendingMoveFavorite.value = {
-      ids: cleanIds,
-      seriesIds: cleanSeriesIds,
-      source: src,
-      currentCreatorId: currentCreatorId ?? null,
-    }
+    pendingMoveFavorite.value = { ids: cleanIds, seriesIds: cleanSeriesIds, source: src,
+      currentCreatorId: currentCreatorId ?? null }
     moveFavoriteFolders.value = []
     moveFavoriteLoading.value = true
     const seq = ++moveFoldersLoadSeq
@@ -472,13 +406,8 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
       while (moveFavoriteQueue.length > 0) {
         const task = moveFavoriteQueue.shift()!
         try {
-          const res = await api.moveFavoriteWorks(
-            task.ids,
-            task.source,
-            task.folder.folder_id,
-            undefined,
-            task.seriesIds,
-          )
+          const res = await api.moveFavoriteWorks(task.ids, task.source, task.folder.folder_id, undefined,
+            task.seriesIds)
           const movedIds = (res.moved || []).map((m) => m.id)
           for (const wid of movedIds) {
             invalidateWorkFolderCache(wid, task.source)
@@ -501,8 +430,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
             showToast(`已移动 ${res.moved_count} 项至「${targetName}」${queueNote}`)
           } else if (res.moved_count > 0 && res.failed.length > 0) {
             showToast(
-              `已移动 ${res.moved_count} 项至「${targetName}」，失败 ${res.failed.length} 项: ${res.failed[0]?.error || ''}`,
-            )
+              `已移动 ${res.moved_count} 项至「${targetName}」，失败 ${res.failed.length} 项: ${res.failed[0]?.error || ''}`)
           } else if (res.failed.length > 0) {
             showToast(`移动失败: ${res.failed[0]?.error || '未知错误'}`)
           } else if (res.skipped.length > 0) {
@@ -527,13 +455,8 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     moveFavoriteLoading.value = false
 
     const wasBusy = drainingMoveFavoriteQueue
-    moveFavoriteQueue.push({
-      ids: [...pending.ids],
-      seriesIds: [...pending.seriesIds],
-      source: pending.source,
-      currentCreatorId: pending.currentCreatorId,
-      folder,
-    })
+    moveFavoriteQueue.push({ ids: [...pending.ids], seriesIds: [...pending.seriesIds], source: pending.source,
+      currentCreatorId: pending.currentCreatorId, folder })
     const totalMoveCount = pending.ids.length + pending.seriesIds.length
     if (wasBusy) {
       showToast(`已加入后台移动队列（${totalMoveCount} 项 →「${folder.name}」）`)
@@ -570,10 +493,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     void executePurgeTrashItems([...items], false)
   }
 
-  async function executePurgeTrashItems(
-    items: Array<{ id: number; source: string }>,
-    forceLocal = false,
-  ) {
+  async function executePurgeTrashItems(items: Array<{ id: number; source: string }>, forceLocal = false) {
     if (items.length === 0 || trashActionBusy.value) return
     trashActionBusy.value = true
     showToast(`已在后台开始彻底清除 ${items.length} 条作品...`)
@@ -587,9 +507,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
       if (failCnt === 0) {
         showToast(`已彻底清除 ${res.purged_count || items.length} 条作品`)
       } else {
-        showToast(
-          `已清除 ${res.purged_count} 条，${failCnt} 条在线取消收藏失败已保留（${res.failed[0]?.error || '请检查登录态'}）`,
-        )
+        showToast(`已清除 ${res.purged_count} 条，${failCnt} 条在线取消收藏失败已保留（${res.failed[0]?.error || '请检查登录态'}）`)
       }
     } catch (e: any) {
       showToast(`彻底清除失败: ${e?.message || e}`)
@@ -617,9 +535,7 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
       if (failCnt === 0) {
         showToast(`已清空回收站（共清除 ${res.purged_count} 条作品）`)
       } else {
-        showToast(
-          `已清除 ${res.purged_count} 条，${failCnt} 条在线取消收藏失败已保留（${res.failed[0]?.error || '请检查登录态'}）`,
-        )
+        showToast(`已清除 ${res.purged_count} 条，${failCnt} 条在线取消收藏失败已保留（${res.failed[0]?.error || '请检查登录态'}）`)
       }
     } catch (e: any) {
       showToast(`清空回收站失败: ${e?.message || e}`)
@@ -678,44 +594,12 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     }
   }
 
-  return {
-    favoriteSync,
-    pendingTrashEmpty,
-    trashActionBusy,
-    pendingMoveFavorite,
-    moveFavoriteFolders,
-    moveFavoriteLoading,
-    moveFavoriteBusy,
-    pendingUpdateConfirm,
-    checkingUpdate,
-    applyingUpdate,
-    syncFavoriteAcrossMemory,
-    onToggleFavorite,
-    onOpenWorkInList,
-    onCloseDetail,
-    suspendDetailSilent,
-    restoreDetailSilent,
-    onChangeDetailIndex,
-    onChangeDetailMediaIndex,
-  onSwitchDetailChapter,
-    onRequestDeleteWorks,
-    onRequestDeleteSingleWork,
-    onRequestBlacklistWorks,
-    onRequestBlacklistSingleWork,
-    onRequestBatchOnlineUnfavorite,
-    onRequestOnlineUnfavorite,
-    onRequestMoveFavoriteWorks,
-    onRequestMoveFavoriteSingle,
-    cancelMoveFavorite,
-    executeMoveFavorite,
-    onRestoreTrashItems,
-    onRequestPurgeTrashItems,
-    executePurgeTrashItems,
-    onRequestEmptyTrash,
-    executeEmptyTrash,
-    onTriggerScan,
-    onCheckUpdate,
-    onRequestApplyUpdate,
-    executeApplyUpdate,
-  }
+  return { favoriteSync, pendingTrashEmpty, trashActionBusy, pendingMoveFavorite, moveFavoriteFolders,
+    moveFavoriteLoading, moveFavoriteBusy, pendingUpdateConfirm, checkingUpdate, applyingUpdate,
+    syncFavoriteAcrossMemory, onToggleFavorite, onOpenWorkInList, onCloseDetail, suspendDetailSilent,
+    restoreDetailSilent, onChangeDetailIndex, onChangeDetailMediaIndex, onSwitchDetailChapter, onRequestDeleteWorks,
+    onRequestDeleteSingleWork, onRequestBlacklistWorks, onRequestBlacklistSingleWork, onRequestBatchOnlineUnfavorite,
+    onRequestOnlineUnfavorite, onRequestMoveFavoriteWorks, onRequestMoveFavoriteSingle, cancelMoveFavorite,
+    executeMoveFavorite, onRestoreTrashItems, onRequestPurgeTrashItems, executePurgeTrashItems, onRequestEmptyTrash,
+    executeEmptyTrash, onTriggerScan, onCheckUpdate, onRequestApplyUpdate, executeApplyUpdate }
 }

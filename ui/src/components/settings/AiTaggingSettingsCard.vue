@@ -4,10 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, formatNumber } from '../../api'
 import { useAiRealtimeSignals } from '../../composables/useAiTagging'
 import { setAiTagLanguage } from '../../composables/useAiTagPreferences'
-import {
-  aiCoverageSyncTick,
-  aiLibraryRunningProgressTick,
-} from '../../composables/useRealtimeSync'
+import { aiCoverageSyncTick, aiLibraryRunningProgressTick } from '../../composables/useRealtimeSync'
 import { ICONS } from '../../icons'
 import type {
   AiModelsCoverageResponse,
@@ -40,14 +37,10 @@ const applyingThresh = ref(false)
 const generalThresh = ref(0.45)
 const charThresh = ref(0.85)
 
-const tagLanguageOptions: Array<{ value: AiTagLanguage; label: string }> = [
-  { value: 'zh', label: '中文' },
-  { value: 'en', label: 'English' },
-]
+const tagLanguageOptions: Array<{ value: AiTagLanguage; label: string }> = [{ value: 'zh', label: '中文' },
+  { value: 'en', label: 'English' }]
 
-const currentTagLanguage = computed<AiTagLanguage>(() =>
-  runtime.value?.config.tag_language === 'en' ? 'en' : 'zh',
-)
+const currentTagLanguage = computed<AiTagLanguage>(() => runtime.value?.config.tag_language === 'en' ? 'en' : 'zh')
 
 const installedMap = computed(() => {
   const m = new Map<string, ModelProfileInfo>()
@@ -65,19 +58,13 @@ function formatProfileOption(p: ModelProfileInfo, recId?: string): string {
 const wdSelectOptions = computed(() =>
   (runtime.value?.profiles || [])
     .filter((p) => p.family === 'tagger_danbooru')
-    .map((p) => ({
-      value: p.model_id,
-      label: formatProfileOption(p, runtime.value?.hardware.recommended_wd_model),
-    })),
+    .map((p) => ({ value: p.model_id, label: formatProfileOption(p, runtime.value?.hardware.recommended_wd_model) })),
 )
 
 const faceSelectOptions = computed(() =>
   (runtime.value?.profiles || [])
     .filter((p) => p.family === 'face_detector')
-    .map((p) => ({
-      value: p.model_id,
-      label: formatProfileOption(p, runtime.value?.hardware.recommended_face_model),
-    })),
+    .map((p) => ({ value: p.model_id, label: formatProfileOption(p, runtime.value?.hardware.recommended_face_model) })),
 )
 
 const hardwareSummary = computed(() => {
@@ -96,9 +83,8 @@ const hardwareDetail = computed(() => {
   return `执行后端 ${hw.provider} · 档位门槛 ${threshold}`
 })
 
-const hardwareTooltip = computed(() =>
-  hardwareDetail.value ? `${hardwareSummary.value} · ${hardwareDetail.value}` : hardwareSummary.value,
-)
+const hardwareTooltip = computed(
+  () => hardwareDetail.value ? `${hardwareSummary.value} · ${hardwareDetail.value}` : hardwareSummary.value)
 
 const coverageSummary = computed(() => {
   const g = coverage.value?.global
@@ -152,8 +138,7 @@ function scheduleThrottledCoverageRefresh() {
 }
 
 const dataPurgeBusy = computed(
-  () => checking.value || switching.value || applyingThresh.value || (runtime.value?.active_jobs_count ?? 0) > 0,
-)
+  () => checking.value || switching.value || applyingThresh.value || (runtime.value?.active_jobs_count ?? 0) > 0)
 
 async function onDataPurged() {
   const gen = ++coverageReqGen
@@ -202,10 +187,7 @@ async function patchAiConfig(patch: Partial<AiTaggingConfig>, toastMsg?: string)
   try {
     const res = await api.saveSettings({ ai_tagging: patch })
     if (runtime.value) {
-      runtime.value.config = {
-        ...runtime.value.config,
-        ...(res?.ai_tagging || patch),
-      }
+      runtime.value.config = { ...runtime.value.config, ...(res?.ai_tagging || patch) }
     }
     if (patch.tag_language) {
       setAiTagLanguage(res?.ai_tagging?.tag_language || patch.tag_language)
@@ -222,10 +204,7 @@ async function patchAiConfig(patch: Partial<AiTaggingConfig>, toastMsg?: string)
 function selectTagLanguage(lang: AiTagLanguage) {
   if (switching.value || currentTagLanguage.value === lang) return
   setAiTagLanguage(lang)
-  void patchAiConfig(
-    { tag_language: lang },
-    lang === 'zh' ? '已更新 AI 标签语言为中文' : '已更新 AI 标签语言为 English',
-  )
+  void patchAiConfig({ tag_language: lang }, lang === 'zh' ? '已更新 AI 标签语言为中文' : '已更新 AI 标签语言为 English')
 }
 
 function onPacingModeChanged(mode: AiPacingMode) {
@@ -256,10 +235,7 @@ async function patchSwitch(payload: Parameters<typeof api.aiTagSwitchModels>[0],
 function toggleFp16() {
   if (switching.value || !runtime.value) return
   const nextVal = !Boolean(runtime.value.config.fp16_enabled)
-  void patchSwitch(
-    { fp16_enabled: nextVal },
-    nextVal ? '已开启 FP16 半精度加速，首次运行将自动校验缓存' : '已切换回原版 FP32 精度',
-  )
+  void patchSwitch({ fp16_enabled: nextVal }, nextVal ? '已开启 FP16 半精度加速，首次运行将自动校验缓存' : '已切换回原版 FP32 精度')
 }
 
 async function startDownload(modelId: string) {
@@ -284,11 +260,8 @@ async function cancelDownload(modelId: string) {
 async function applyThresholds() {
   applyingThresh.value = true
   try {
-    const res = await api.aiTagApplyThresholds({
-      general: generalThresh.value,
-      character: charThresh.value,
-      refresh_fts: true,
-    })
+    const res = await api.aiTagApplyThresholds({ general: generalThresh.value, character: charThresh.value,
+      refresh_fts: true })
     if (runtime.value) runtime.value.config.tag_thresholds = res.tag_thresholds
     emit('notify', '展示阈值已生效，无需重新运行模型')
   } catch (e: any) {
@@ -351,21 +324,16 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <AiLibraryTaggingPanel
-        :auto-tag-on-ingest="Boolean(runtime?.config.auto_tag_on_ingest)"
-        :pacing-mode="runtime?.config.pacing_mode || 'balanced'"
-        :runtime-ready="Boolean(runtime?.ai_venv_ready)"
-        :busy-disabled="(loading && !runtime) || switching"
-        @pacing-mode-change="onPacingModeChanged"
+      <AiLibraryTaggingPanel :auto-tag-on-ingest="Boolean(runtime?.config.auto_tag_on_ingest)"
+        :pacing-mode="runtime?.config.pacing_mode || 'balanced'" :runtime-ready="Boolean(runtime?.ai_venv_ready)"
+        :busy-disabled="(loading && !runtime) || switching" @pacing-mode-change="onPacingModeChanged"
         @toggle-auto-tag="
           patchAiConfig(
             { auto_tag_on_ingest: $event },
             $event ? '已开启新入库自动打标' : '已关闭新入库自动打标',
           )
         "
-        @open-failed-works-folder="emit('openFailedWorksFolder')"
-        @notify="emit('notify', $event)"
-      />
+        @open-failed-works-folder="emit('openFailedWorksFolder')" @notify="emit('notify', $event)" />
 
       <div class="s-card" data-tip="切换作品详情页等处的 AI 标签展示语言，实时生效">
         <div class="s-left">
@@ -376,17 +344,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="ai-seg" role="tablist" aria-label="AI 标签语言">
-          <button
-            v-for="opt in tagLanguageOptions"
-            :key="opt.value"
-            type="button"
-            class="ai-seg-btn"
-            :class="{ active: currentTagLanguage === opt.value }"
-            :disabled="switching"
-            role="tab"
-            :aria-selected="currentTagLanguage === opt.value"
-            @click="selectTagLanguage(opt.value)"
-          >
+          <button v-for="opt in tagLanguageOptions" :key="opt.value" type="button" class="ai-seg-btn"
+            :class="{ active: currentTagLanguage === opt.value }" :disabled="switching" role="tab"
+            :aria-selected="currentTagLanguage === opt.value" @click="selectTagLanguage(opt.value)">
             {{ opt.label }}
           </button>
         </div>
@@ -404,17 +364,9 @@ onBeforeUnmount(() => {
         </div>
         <div class="s-ctrl">
           <span>{{ runtime?.config.fp16_enabled ? '开' : '关' }}</span>
-          <div
-            class="fluent-switch"
-            role="switch"
-            tabindex="0"
-            :aria-checked="Boolean(runtime?.config.fp16_enabled)"
-            aria-label="FP16 半精度加速"
-            :class="{ on: Boolean(runtime?.config.fp16_enabled) }"
-            @click="toggleFp16"
-            @keydown.enter.prevent="toggleFp16"
-            @keydown.space.prevent="toggleFp16"
-          ></div>
+          <div class="fluent-switch" role="switch" tabindex="0" :aria-checked="Boolean(runtime?.config.fp16_enabled)"
+            aria-label="FP16 半精度加速" :class="{ on: Boolean(runtime?.config.fp16_enabled) }" @click="toggleFp16"
+            @keydown.enter.prevent="toggleFp16" @keydown.space.prevent="toggleFp16"></div>
         </div>
       </div>
 
@@ -431,27 +383,15 @@ onBeforeUnmount(() => {
           <div class="ai-row spread">
             <span class="ai-label">打标模型</span>
             <div class="ai-ctrl-inline">
-              <FluentSelect
-                :model-value="runtime?.config.active_wd_model || ''"
-                :options="wdSelectOptions"
-                min-width="240px"
-                @update:model-value="patchSwitch({ active_wd_model: String($event) }, '已切换打标模型')"
-              />
+              <FluentSelect :model-value="runtime?.config.active_wd_model || ''" :options="wdSelectOptions"
+                min-width="240px" @update:model-value="patchSwitch({ active_wd_model: String($event) }, '已切换打标模型')" />
               <template v-if="runtime && modelDownloads[runtime.config.active_wd_model]?.status === 'downloading'">
-                <button
-                  type="button"
-                  class="act-btn"
-                  @click="cancelDownload(runtime.config.active_wd_model)"
-                >
+                <button type="button" class="act-btn" @click="cancelDownload(runtime.config.active_wd_model)">
                   取消 {{ Math.round(modelDownloads[runtime.config.active_wd_model]?.percent || 0) }}%
                 </button>
               </template>
-              <button
-                v-else-if="runtime && !installedMap.get(runtime.config.active_wd_model)?.installed"
-                type="button"
-                class="act-btn act-btn-primary"
-                @click="startDownload(runtime.config.active_wd_model)"
-              >
+              <button v-else-if="runtime && !installedMap.get(runtime.config.active_wd_model)?.installed" type="button"
+                class="act-btn act-btn-primary" @click="startDownload(runtime.config.active_wd_model)">
                 下载模型
               </button>
             </div>
@@ -459,27 +399,16 @@ onBeforeUnmount(() => {
           <div class="ai-row spread">
             <span class="ai-label">人脸检测模型</span>
             <div class="ai-ctrl-inline">
-              <FluentSelect
-                :model-value="runtime?.config.active_face_model || ''"
-                :options="faceSelectOptions"
+              <FluentSelect :model-value="runtime?.config.active_face_model || ''" :options="faceSelectOptions"
                 min-width="240px"
-                @update:model-value="patchSwitch({ active_face_model: String($event) }, '已切换人脸检测模型')"
-              />
+                @update:model-value="patchSwitch({ active_face_model: String($event) }, '已切换人脸检测模型')" />
               <template v-if="runtime && modelDownloads[runtime.config.active_face_model]?.status === 'downloading'">
-                <button
-                  type="button"
-                  class="act-btn"
-                  @click="cancelDownload(runtime.config.active_face_model)"
-                >
+                <button type="button" class="act-btn" @click="cancelDownload(runtime.config.active_face_model)">
                   取消 {{ Math.round(modelDownloads[runtime.config.active_face_model]?.percent || 0) }}%
                 </button>
               </template>
-              <button
-                v-else-if="runtime && !installedMap.get(runtime.config.active_face_model)?.installed"
-                type="button"
-                class="act-btn act-btn-primary"
-                @click="startDownload(runtime.config.active_face_model)"
-              >
+              <button v-else-if="runtime && !installedMap.get(runtime.config.active_face_model)?.installed"
+                type="button" class="act-btn act-btn-primary" @click="startDownload(runtime.config.active_face_model)">
                 下载模型
               </button>
             </div>
@@ -487,14 +416,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <AiTagDataPurgeSection
-        :coverage="coverage"
-        :profiles="runtime?.profiles || []"
-        :busy="dataPurgeBusy"
-        :loading="loading"
-        @purged="onDataPurged"
-        @notify="emit('notify', $event)"
-      />
+      <AiTagDataPurgeSection :coverage="coverage" :profiles="runtime?.profiles || []" :busy="dataPurgeBusy"
+        :loading="loading" @purged="onDataPurged" @notify="emit('notify', $event)" />
 
       <div class="s-card s-card-col">
         <div class="s-row-top" data-tip="拖动即时调整标签显示门槛，无需重新运行模型">
@@ -545,11 +468,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="s-ctrl">
           <span>{{ runtime?.config.questionable_as_r18 ? '开' : '关' }}</span>
-          <div
-            class="fluent-switch"
-            :class="{ on: Boolean(runtime?.config.questionable_as_r18) }"
-            @click="patchSwitch({ questionable_as_r18: !runtime?.config.questionable_as_r18 }, '已更新分级策略')"
-          ></div>
+          <div class="fluent-switch" :class="{ on: Boolean(runtime?.config.questionable_as_r18) }"
+            @click="patchSwitch({ questionable_as_r18: !runtime?.config.questionable_as_r18 }, '已更新分级策略')"></div>
         </div>
       </div>
 
@@ -561,17 +481,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .s-group-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; }
 .s-list { display: flex; flex-direction: column; gap: 5px; }
-.s-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  min-height: 52px;
-  padding: 11px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
+.s-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; min-height: 52px; padding: 11px 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .s-card-col { flex-direction: column; align-items: stretch; gap: 12px; }
 .s-row-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .s-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -588,41 +499,18 @@ onBeforeUnmount(() => {
 .ai-row.spread { justify-content: space-between; }
 .ai-ctrl-inline { display: flex; align-items: center; gap: 8px; }
 .ai-label { font-size: 12.5px; color: var(--text-secondary); min-width: 140px; flex-shrink: 0; }
-.ai-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--dialog-seg-track-bg);
-  border: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-.ai-seg-btn {
-  border: 1px solid var(--border-transparent);
-  background: var(--surface-transparent);
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 4px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
-}
+.ai-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 6px; background: var(--dialog-seg-track-bg);
+  border: 1px solid var(--border-subtle); flex-shrink: 0; }
+.ai-seg-btn { border: 1px solid var(--border-transparent); background: var(--surface-transparent); color: var(--text-secondary);
+  font-size: 12px; padding: 4px 12px; border-radius: 4px; cursor: pointer; transition: background 0.14s ease, color 0.14s ease; }
 .ai-seg-btn:hover:not(:disabled):not(.active) { color: var(--text-primary); background: var(--bg-hover); }
-.ai-seg-btn.active {
-  background: var(--dialog-seg-active-bg);
-  color: var(--text-primary);
-  border-color: var(--border-subtle);
-  font-weight: 600;
-}
+.ai-seg-btn.active { background: var(--dialog-seg-active-bg); color: var(--text-primary); border-color: var(--border-subtle);
+  font-weight: 600; }
 .ai-seg-btn:disabled { opacity: 0.6; cursor: default; }
 .ai-range { flex: 1; accent-color: var(--accent); }
 .ai-val { min-width: 38px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-.act-btn {
-  background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px;
-  padding: 6px 12px; font-size: 12px; color: var(--text-primary); cursor: pointer;
-  white-space: nowrap; flex-shrink: 0; transition: background 0.14s ease;
-}
+.act-btn { background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px; padding: 6px 12px; font-size: 12px;
+  color: var(--text-primary); cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.14s ease; }
 .act-btn:hover:not(:disabled) { background: var(--bg-hover); }
 .act-btn:disabled { opacity: 0.55; cursor: default; }
 .act-btn-primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }

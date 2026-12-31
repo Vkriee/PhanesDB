@@ -1,33 +1,12 @@
 // @role: 主页默认收藏夹自由矩形装箱布局与定时淡化轮播 Vue Composable
-import {
-  computed,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  watch,
-  type Ref,
-} from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { thumbUrl } from '../../api'
-import type { WorkItem } from '../../types'
-import {
-  computeFreeRectPackLayout,
-  DEFAULT_MOSAIC_EDGE_PADDING,
-  workIdentityKey,
-  type PackedRectSlot,
-} from './freeRectPackCore'
-import {
-  createMosaicShuffleController,
-  DEFAULT_FADE_IN_MS,
-  DEFAULT_FADE_OUT_MS,
-  SHUFFLE_MAX_BATCH,
-  SHUFFLE_MAX_INTERVAL_MS,
-  SHUFFLE_MIN_BATCH,
-  SHUFFLE_MIN_INTERVAL_MS,
-  type MosaicShuffleController,
-  type MosaicSlotPhase,
-  type MosaicSlotState,
-} from './mosaicShuffleCore'
+import type { HomeFavoritesEdge, WorkItem } from '../../types'
+import { computeFreeRectPackLayout, DEFAULT_MOSAIC_EDGE_PADDING, workIdentityKey,
+  type PackedRectSlot } from './freeRectPackCore'
+import { createMosaicShuffleController, DEFAULT_FADE_IN_MS, DEFAULT_FADE_OUT_MS, SHUFFLE_MAX_BATCH,
+  SHUFFLE_MAX_INTERVAL_MS, SHUFFLE_MIN_BATCH, SHUFFLE_MIN_INTERVAL_MS, type MosaicShuffleController,
+  type MosaicSlotPhase, type MosaicSlotState } from './mosaicShuffleCore'
 
 export type { MosaicSlotPhase, MosaicSlotState, PackedRectSlot }
 
@@ -47,6 +26,8 @@ export interface UseSpatialMosaicShuffleOptions {
   paddingBottom?: Ref<number | undefined>
   paddingLeft?: Ref<number | undefined>
   paddingRight?: Ref<number | undefined>
+  edges?: Ref<ReadonlyArray<HomeFavoritesEdge> | undefined>
+  edgeSpan?: Ref<number | undefined>
   thumbHeight?: number
   seed?: number
   minIntervalMs?: number
@@ -92,6 +73,7 @@ export function useSpatialMosaicShuffle(options: UseSpatialMosaicShuffleOptions)
   const slotStates = shallowRef<ReadonlyArray<MosaicSlotState>>([])
   const failedUrls = shallowRef<Set<string>>(new Set())
   const layoutSeedItems = shallowRef<WorkItem[]>([])
+  const activeSeed = ref(options.seed ?? DEFAULT_SEED)
   const ratios: Record<string, number> = {}
   const prefersReducedMotion = ref(false)
 
@@ -107,21 +89,14 @@ export function useSpatialMosaicShuffle(options: UseSpatialMosaicShuffleOptions)
     ((work: WorkItem) => thumbUrl(work.id, work.media_index ?? 0, thumbHeight, work.source))
 
   const layout = computed(() =>
-    computeFreeRectPackLayout({
-      containerWidth: containerWidth.value,
-      containerHeight: containerHeight.value,
-      itemCount: layoutSeedItems.value.length,
-      items: layoutSeedItems.value,
-      ratios,
-      gapX: options.gapX?.value ?? DEFAULT_GAP,
-      gapY: options.gapY?.value ?? DEFAULT_GAP,
+    computeFreeRectPackLayout({ containerWidth: containerWidth.value, containerHeight: containerHeight.value,
+      itemCount: layoutSeedItems.value.length, items: layoutSeedItems.value, ratios,
+      gapX: options.gapX?.value ?? DEFAULT_GAP, gapY: options.gapY?.value ?? DEFAULT_GAP,
       edgePadding: options.edgePadding?.value ?? DEFAULT_MOSAIC_EDGE_PADDING,
-      paddingTop: options.paddingTop?.value ?? 0,
-      paddingBottom: options.paddingBottom?.value ?? 0,
-      paddingLeft: options.paddingLeft?.value ?? 0,
-      paddingRight: options.paddingRight?.value ?? 0,
-      seed: options.seed ?? DEFAULT_SEED,
-    }),
+      paddingTop: options.paddingTop?.value ?? 0, paddingBottom: options.paddingBottom?.value ?? 0,
+      paddingLeft: options.paddingLeft?.value ?? 0, paddingRight: options.paddingRight?.value ?? 0,
+      edges: options.edges?.value, edgeSpan: options.edgeSpan?.value,
+      seed: activeSeed.value }),
   )
 
   const rectById = computed(() => {
@@ -262,17 +237,10 @@ export function useSpatialMosaicShuffle(options: UseSpatialMosaicShuffleOptions)
     { immediate: true },
   )
 
-  watch(
-    () => Boolean(options.paused?.value),
-    (isPaused) => controller.setPaused(isPaused),
-    { immediate: true },
-  )
+  watch(() => Boolean(options.paused?.value), (isPaused) => controller.setPaused(isPaused), { immediate: true })
 
-  watch(
-    () => (options.enabled ? Boolean(options.enabled.value) : true),
-    (isEnabled) => controller.setEnabled(isEnabled),
-    { immediate: true },
-  )
+  watch(() => (options.enabled ? Boolean(options.enabled.value) : true),
+    (isEnabled) => controller.setEnabled(isEnabled), { immediate: true })
 
   onMounted(() => {
     measureContainer()
@@ -316,15 +284,18 @@ export function useSpatialMosaicShuffle(options: UseSpatialMosaicShuffleOptions)
     controller.dispose()
   })
 
-  return {
-    layout,
-    slots: slotViews,
-    failedUrls,
-    prefersReducedMotion,
-    reportSlotImageLoad,
-    reportSlotImageError,
-    setSlotHovered: (slotId: string, hovered: boolean) => controller.setSlotHovered(slotId, hovered),
-    clearHoveredSlots: () => controller.clearHoveredSlots(),
-    triggerShuffleNow: () => controller.triggerNow(),
+  function resetAndRandomize(): void {
+    lastPoolSize = 0
+    layoutSeedItems.value = []
+    if (failedUrls.value.size > 0) failedUrls.value = new Set()
+    controller.clearHoveredSlots()
+    controller.syncLayout([], [], ratios)
+    slotStates.value = []
+    activeSeed.value = Math.floor(Math.random() * 1_000_000_000) + 1
   }
+
+  return { layout, slots: slotViews, failedUrls, prefersReducedMotion, reportSlotImageLoad, reportSlotImageError,
+    setSlotHovered: (slotId: string, hovered: boolean) => controller.setSlotHovered(slotId, hovered),
+    clearHoveredSlots: () => controller.clearHoveredSlots(), triggerShuffleNow: () => controller.triggerNow(),
+    resetAndRandomize }
 }

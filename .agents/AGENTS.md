@@ -8,25 +8,26 @@ description: 项目核心开发与协作约束
 > **定位**：`PhanesDB` — 去容器化深色无边界沉浸式画廊（Spatial 主线）与多站点媒体库工作台（Windows 10；Python 3.14 Async + SQLite WAL/FTS5 + Vue 3/TS + C# WebView2；Classic Fluent 为兼容分支）。
 > **总则**：严控上下文、先审方案再改代码、改完跑通验证。
 > **面向用户严禁堆砌术语**：所有向用户输出的内容，除非用户明确要求否则一律使用通俗语言，禁止输出大量文件名、变量名。
-
+> **隐私安全**：绝对禁止将任何有关用户的个人信息写进项目文件。
 ## 一、上下文控制
 - **禁读**：`data/`、`ui/dist/`、`plugins/*/data/`、`*.db`、`*.sqlite`、`*.exe`、`*.ico`、`*.riv`、`docs/generated/file_index.md`（查文件归属/行数/巨石一律用 `tools/ctx.py file`，禁 `read_file` 直读）。
 - **检索分流与委派**：
-  - 有具体线索（界面文案/报错/符号/组件名）→ 直接用 `tools/ctx.py`（`ui-text`/`symbol`/`component`，多词 `--regex` 合并，严禁全仓遍历及 `Select-String` 复扫）一步拿精确行号。
+  - 有具体线索（界面文案/**样式**/报错/符号/组件名）→ 直接用 `tools/ctx.py`（`ui-text`/`symbol`/`component`/`grep`，多词 `--regex` 合并，**多文件用 `--file "A,B"` 或 `"A|B"`**，严禁全仓遍历及 `Select-String` 复扫）一步拿精确行号。
   - 只有模糊功能/业务模块 → 先用 `tools/ctx.py file` 查文件归属与巨石状态（查路由/插件能力/组件接线/契约行号按需看 `docs/generated/` 对应小索引）。
   - 预计读 ≥6 个源码文件或查跨模块影响面时，委派只读 `research` 子代理（轻量模型，同走 `ctx.py`，禁贴源码，≤25 行简报）。
 - **精确与局部读取**：
-  - 拿到检索结果后，只看路径和单行简介并排除明显无关的文件（例如测试文件、历史迁移脚本、旧版兼容界面、无关站点）；重复此操作：*先只打开最核心的 1~3 个文件，不缺上下文就停止重复，确实缺上下文再按需补读 1~3 个文件*，严禁把命中列表里的文件一次性全读完。
-  - 代码文件超过 150 行时，不知目标函数行号先用 `tools/ctx.py outline <文件>` 拿到函数起止行号，读取必须显式指定 `StartLine` / `EndLine` 只读目标函数或命中行前后 40~60 行！严禁从头分段通读或分段读取整个大文件，仅在确需整体重构该文件时才允许全文读取。
-  - 若需继续追踪已读取函数内部的关键字或下游调用：属于**当前文件内部**的，直接在本文件内定位行号（函数优先看大纲或对当前文件按关键词拉大纲，普通关键字只搜当前单文件）后局部读取，文件内部追踪关键字时禁止全仓检索；发现属于**跨文件下游调用**的，能从导入路径确定文件的直接定位该文件按大纲/行号局部读，否则再回到「检索分流 → 筛最核心 1~3 个文件 → 拿大纲/行号局部读取」流程循环推进，严禁在追踪下游时退回全文件读取。
+  - 拿到检索结果后，只看路径和单行简介并排除明显无关的文件（例如测试文件、历史迁移脚本、旧版兼容界面、无关站点）；重复此操作：**先同轮并行打开最核心的 1~4 个文件，不缺上下文就停止重复，确实缺上下文再按需补读 1~4 个文件**，严禁把命中列表里的文件一次性全读完。
+  - 代码文件超过 **150 行**时，不知目标行号先用 `tools/ctx.py outline <文件>` **或 `grep <文件> "<词>"`** 拿起止行号，读取必须显式指定 `StartLine` / `EndLine` 只读目标区块或命中行前后 **0~50 行**！严禁从头分段通读整个文件，仅在确需整体重构该文件时才允许全文读取。
+  - 若需继续追踪已读取函数内部的关键字或下游调用：属于**当前文件内部**的，直接在本文件内定位行号（函数优先看大纲，**非函数关键字用 `tools/ctx.py grep <文件> "<词>"`，横向盘点 2~5 个已知文件可逗号传多文件加 `-C 2` 直接预览**）后局部读取，文件内部追踪关键字时禁止全仓检索；发现属于**跨文件下游调用**的，能从导入路径确定文件的直接定位该文件按大纲/行号局部读，否则再回到「检索分流 → 筛最核心 1~4 个文件 → 拿大纲/行号局部读取」流程循环推进，严禁在追踪下游时退回全文件读取。
 
 ### ctx.py 精准检索（优先单条覆盖，禁止使用 Select-String 复扫已查词或通配 **\* 目录）
 - .\.venv\Scripts\python.exe tools\ctx.py file "trash|回收站" --regex --scope ui,core            # 查文件归属/行数/巨石（--red 仅🔴，--warn 🟡+🔴）
-- .\.venv\Scripts\python.exe tools\ctx.py ui-text "最近更新|回收站|作品数" --regex --template-only  # 多词合并搜 ui/src 文案（-i 忽略大小写）
-- .\.venv\Scripts\python.exe tools\ctx.py symbol "localStorage" --scope ui --substring            # 查符号定义与引用（scope 可逗号组合如 core,plugins）
-- .\.venv\Scripts\python.exe tools\ctx.py component "GalleryView" --file "spatial"                # 查 Vue 组件挂载 props/events/slots
+- .\.venv\Scripts\python.exe tools\ctx.py ui-text "最近更新|回收站|作品数" --regex --template-only  # 搜文案/模板/样式（默认 ui；--scope all 全仓；--file 支持逗号/正则）
+- .\.venv\Scripts\python.exe tools\ctx.py symbol "localStorage" --scope ui --substring            # 查符号定义与引用（含 CSS；--file 支持逗号/正则）
+- .\.venv\Scripts\python.exe tools\ctx.py component "GalleryView" --file "spatial|App.vue"        # 查 Vue 组件挂载 props/events/slots
+- .\.venv\Scripts\python.exe tools\ctx.py grep "ui/src/components/artist/ArtistFolderHeader.vue" "transition|@keyframes" -r --section style -C 2  # 单/多文件查行号与预览
+- .\.venv\Scripts\python.exe tools\ctx.py outline "ui/src/styles/motion.css"                      # 拉大文件函数/区块起止行号与地标（py/vue/ts/js/cs/css/md）
 - .\.venv\Scripts\python.exe tools\ctx.py probe-role twitter -f handle=likes --work               # 探针验证站点角色/能力（-f 免 PS 引号转义，--json 输出结构化）
-.\.venv\Scripts\python.exe tools\ctx.py outline "core/db/hub.py" -f "favorite"                  # 拉大文件函数/区块起止行号（支持 py/vue/ts/js/cs/md）
 
 ## 二、执行指纹（PowerShell 5.1，`;` 分隔查 `$LASTEXITCODE`）
 

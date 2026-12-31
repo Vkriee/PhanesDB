@@ -1,22 +1,11 @@
 // @role: 沉浸空间三态视图解析与文件夹展开动效控制器单测（node --test）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  CLUSTER_FOLDER_PICKER_SOURCE,
-  DEFAULT_FOLDER_PICKER_SOURCE,
-  makeSpatialFolderEntryKey,
-  normalizeFolderPickerSource,
-  planSpatialLibraryToggle,
-  resolveSpatialBackAction,
-  resolveSpatialLibraryToggleAction,
-  resolveSpatialStageView,
-  resolveSpatialStageVisibility,
-} from '../spatialStageState.ts'
-import {
-  computeFolderExpandClip,
-  createFolderExpandController,
-  FOLDER_EXPAND_DURATION_MS,
-} from '../folderExpandTransition.ts'
+import { CLUSTER_FOLDER_PICKER_SOURCE, DEFAULT_FOLDER_PICKER_SOURCE, makeSpatialFolderEntryKey,
+  normalizeFolderPickerSource, planSpatialLibraryToggle, resolveSpatialBackAction, resolveSpatialLibraryToggleAction,
+  resolveSpatialStageView, resolveSpatialStageVisibility } from '../spatialStageState.ts'
+import { computeFolderExpandClip, createFolderExpandController,
+  FOLDER_EXPAND_DURATION_MS } from '../folderExpandTransition.ts'
 
 test('resolveSpatialStageView resolves home, library, and folder states', () => {
   assert.equal(resolveSpatialStageView({ activeView: 'favorites', libraryOpen: false }), 'home')
@@ -26,16 +15,14 @@ test('resolveSpatialStageView resolves home, library, and folder states', () => 
   assert.equal(resolveSpatialStageView({ activeView: 'work_folder', libraryOpen: true }), 'library')
   assert.equal(resolveSpatialStageView({ activeView: 'artist', libraryOpen: false }), 'folder')
   assert.equal(resolveSpatialStageView({ activeView: 'work_folder', libraryOpen: false }), 'folder')
+  assert.equal(resolveSpatialStageView({ activeView: 'favorites_folder', libraryOpen: false }), 'folder')
+  assert.equal(resolveSpatialStageView({ activeView: 'favorites_folder', libraryOpen: true }), 'library')
+  assert.equal(makeSpatialFolderEntryKey({ activeView: 'favorites_folder' }), 'favorites_folder')
 })
 
 test('resolveSpatialStageVisibility computes active/visible/paused signals consistently', () => {
-  const home = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: false,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const home = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: false, trashOpen: false,
+    detailOpen: false, wallpaperPaused: false })
   assert.equal(home.stageView, 'home')
   assert.equal(home.homeStageVisible, true)
   assert.equal(home.homeStageActive, true)
@@ -47,13 +34,8 @@ test('resolveSpatialStageVisibility computes active/visible/paused signals consi
   assert.equal(home.folderPaused, true)
   assert.equal(home.trashPaused, true)
 
-  const library = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: true,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const library = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: true, trashOpen: false,
+    detailOpen: false, wallpaperPaused: false })
   assert.equal(library.stageView, 'library')
   assert.equal(library.homeStageVisible, false)
   assert.equal(library.homeStageActive, false)
@@ -64,13 +46,8 @@ test('resolveSpatialStageVisibility computes active/visible/paused signals consi
   assert.equal(library.folderPaused, true)
   assert.equal(library.trashPaused, true)
 
-  const folder = resolveSpatialStageVisibility({
-    activeView: 'artist',
-    libraryOpen: false,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const folder = resolveSpatialStageVisibility({ activeView: 'artist', libraryOpen: false, trashOpen: false,
+    detailOpen: false, wallpaperPaused: false })
   assert.equal(folder.stageView, 'folder')
   assert.equal(folder.homeStageVisible, false)
   assert.equal(folder.homeStageActive, false)
@@ -81,48 +58,28 @@ test('resolveSpatialStageVisibility computes active/visible/paused signals consi
   assert.equal(folder.folderPaused, false)
   assert.equal(folder.trashPaused, true)
 
-  const detailInFolder = resolveSpatialStageVisibility({
-    activeView: 'work_folder',
-    libraryOpen: false,
-    trashOpen: false,
-    detailOpen: true,
-    wallpaperPaused: false,
-  })
+  const detailInFolder = resolveSpatialStageVisibility({ activeView: 'work_folder', libraryOpen: false,
+    trashOpen: false, detailOpen: true, wallpaperPaused: false })
   assert.equal(detailInFolder.folderStageVisible, true)
   assert.equal(detailInFolder.folderPaused, true)
   assert.equal(detailInFolder.homePaused, true)
   assert.equal(detailInFolder.trashPaused, true)
 
-  const wallpaperPausedInFolder = resolveSpatialStageVisibility({
-    activeView: 'artist',
-    libraryOpen: false,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: true,
-  })
+  const wallpaperPausedInFolder = resolveSpatialStageVisibility({ activeView: 'artist', libraryOpen: false,
+    trashOpen: false, detailOpen: false, wallpaperPaused: true })
   assert.equal(wallpaperPausedInFolder.folderPaused, true)
   assert.equal(wallpaperPausedInFolder.homePaused, true)
   assert.equal(wallpaperPausedInFolder.trashPaused, true)
 
-  const trashOverFolder = resolveSpatialStageVisibility({
-    activeView: 'artist',
-    libraryOpen: false,
-    trashOpen: true,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const trashOverFolder = resolveSpatialStageVisibility({ activeView: 'artist', libraryOpen: false, trashOpen: true,
+    detailOpen: false, wallpaperPaused: false })
   assert.equal(trashOverFolder.folderStageVisible, false)
   assert.equal(trashOverFolder.folderPaused, true)
   assert.equal(trashOverFolder.homePaused, true)
   assert.equal(trashOverFolder.trashPaused, false)
 
-  const detailOnHome = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: false,
-    trashOpen: false,
-    detailOpen: true,
-    wallpaperPaused: false,
-  })
+  const detailOnHome = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: false, trashOpen: false,
+    detailOpen: true, wallpaperPaused: false })
   assert.equal(detailOnHome.homeStageVisible, true)
   assert.equal(detailOnHome.homeStageActive, false)
   assert.equal(detailOnHome.showOrbs, false)
@@ -131,13 +88,8 @@ test('resolveSpatialStageVisibility computes active/visible/paused signals consi
   assert.equal(detailOnHome.folderPaused, true)
   assert.equal(detailOnHome.trashPaused, true)
 
-  const trashOnHome = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: false,
-    trashOpen: true,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const trashOnHome = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: false, trashOpen: true,
+    detailOpen: false, wallpaperPaused: false })
   assert.equal(trashOnHome.homeStageVisible, false)
   assert.equal(trashOnHome.homeStageActive, false)
   assert.equal(trashOnHome.showOrbs, false)
@@ -145,13 +97,8 @@ test('resolveSpatialStageVisibility computes active/visible/paused signals consi
   assert.equal(trashOnHome.folderPaused, true)
   assert.equal(trashOnHome.trashPaused, false)
 
-  const detailOverTrash = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: false,
-    trashOpen: true,
-    detailOpen: true,
-    wallpaperPaused: false,
-  })
+  const detailOverTrash = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: false, trashOpen: true,
+    detailOpen: true, wallpaperPaused: false })
   assert.equal(detailOverTrash.trashPaused, true)
   assert.equal(detailOverTrash.homePaused, true)
   assert.equal(detailOverTrash.folderPaused, true)
@@ -160,24 +107,14 @@ test('resolveSpatialStageVisibility computes active/visible/paused signals consi
 test('computeFolderExpandClip produces valid clip-path insets and handles fault inputs', () => {
   assert.equal(computeFolderExpandClip(null, { left: 0, top: 0, width: 1000, height: 800 }), null)
   assert.equal(
-    computeFolderExpandClip(
-      { left: 256, top: 300, width: 0, height: 48 },
-      { left: 0, top: 44, width: 1200, height: 800 },
-    ),
-    null,
-  )
+    computeFolderExpandClip({ left: 256, top: 300, width: 0, height: 48 }, { left: 0, top: 44, width: 1200, height: 800 }),
+    null)
   assert.equal(
-    computeFolderExpandClip(
-      { left: Number.NaN, top: 300, width: 300, height: 48 },
-      { left: 0, top: 44, width: 1200, height: 800 },
-    ),
-    null,
-  )
+    computeFolderExpandClip({ left: Number.NaN, top: 300, width: 300, height: 48 }, { left: 0, top: 44, width: 1200, height: 800 }),
+    null)
 
-  const kf = computeFolderExpandClip(
-    { left: 256, top: 300, width: 340, height: 48 },
-    { left: 0, top: 44, width: 1200, height: 800 },
-  )
+  const kf = computeFolderExpandClip({ left: 256, top: 300, width: 340, height: 48 },
+    { left: 0, top: 44, width: 1200, height: 800 })
   assert.ok(kf)
   assert.equal(kf.fromClipPath, 'inset(256px 604px 496px 256px round 10px)')
   assert.equal(kf.toClipPath, 'inset(0px 0px 0px 0px round 0px)')
@@ -185,10 +122,8 @@ test('computeFolderExpandClip produces valid clip-path insets and handles fault 
   assert.ok(kf.fromOpacity < kf.toOpacity)
 
   // Origin completely outside target degrades safely to horizontal slide + fade
-  const outside = computeFolderExpandClip(
-    { left: -400, top: 100, width: 200, height: 48 },
-    { left: 0, top: 44, width: 1200, height: 800 },
-  )
+  const outside = computeFolderExpandClip({ left: -400, top: 100, width: 200, height: 48 },
+    { left: 0, top: 44, width: 1200, height: 800 })
   assert.ok(outside)
   assert.equal(outside.fromClipPath, 'inset(0px 0px 0px 0px round 0px)')
   assert.ok(outside.fromTransform.includes('translate3d(-18px'))
@@ -234,12 +169,9 @@ function simulateLibraryToggle(state: {
   const plan = planSpatialLibraryToggle(state)
   return {
     plan,
-    nextState: {
-      activeView: plan.shouldGoHome ? 'favorites' : state.activeView,
-      libraryOpen: plan.nextLibraryOpen,
+    nextState: { activeView: plan.shouldGoHome ? 'favorites' : state.activeView, libraryOpen: plan.nextLibraryOpen,
       trashOpen: plan.shouldCloseTrash ? false : state.trashOpen,
-      detailOpen: plan.shouldCloseDetail ? false : Boolean(state.detailOpen),
-    },
+      detailOpen: plan.shouldCloseDetail ? false : Boolean(state.detailOpen) },
   }
 }
 
@@ -282,11 +214,7 @@ test('toggle library from artist or work_folder returns to home instead of origi
 
 test('toggle library from trash opens library cleanly and second click returns home', () => {
   // Trash opened over a folder
-  const fromTrashOverFolder = simulateLibraryToggle({
-    activeView: 'artist',
-    libraryOpen: false,
-    trashOpen: true,
-  })
+  const fromTrashOverFolder = simulateLibraryToggle({ activeView: 'artist', libraryOpen: false, trashOpen: true })
   assert.equal(fromTrashOverFolder.plan.action, 'open_library')
   assert.equal(fromTrashOverFolder.plan.shouldCloseTrash, true)
   assert.equal(fromTrashOverFolder.nextState.trashOpen, false)
@@ -299,15 +227,9 @@ test('toggle library from trash opens library cleanly and second click returns h
   assert.equal(resolveSpatialStageView(secondFromTrashOverFolder.nextState), 'home')
 
   // Trash opened while libraryOpen was still true underneath: clicking gallery reveals library first
-  const fromTrashOverLibrary = simulateLibraryToggle({
-    activeView: 'artist',
-    libraryOpen: true,
-    trashOpen: true,
-  })
-  assert.equal(
-    resolveSpatialLibraryToggleAction({ activeView: 'artist', libraryOpen: true, trashOpen: true }),
-    'open_library',
-  )
+  const fromTrashOverLibrary = simulateLibraryToggle({ activeView: 'artist', libraryOpen: true, trashOpen: true })
+  assert.equal(resolveSpatialLibraryToggleAction({ activeView: 'artist', libraryOpen: true, trashOpen: true }),
+    'open_library')
   assert.equal(fromTrashOverLibrary.plan.shouldCloseTrash, true)
   assert.equal(fromTrashOverLibrary.nextState.libraryOpen, true)
   assert.equal(fromTrashOverLibrary.nextState.trashOpen, false)
@@ -320,12 +242,8 @@ test('toggle library from trash opens library cleanly and second click returns h
 })
 
 test('toggle library from detail closes detail before opening library and second click goes home', () => {
-  const fromDetail = simulateLibraryToggle({
-    activeView: 'artist',
-    libraryOpen: false,
-    trashOpen: false,
-    detailOpen: true,
-  })
+  const fromDetail = simulateLibraryToggle({ activeView: 'artist', libraryOpen: false, trashOpen: false,
+    detailOpen: true })
   assert.equal(fromDetail.plan.action, 'open_library')
   assert.equal(fromDetail.plan.shouldCloseDetail, true)
   assert.equal(fromDetail.nextState.detailOpen, false)
@@ -357,57 +275,33 @@ test('resolveSpatialBackAction preserves Esc/back layering without changing unde
 
 test('resolveSpatialBackAction returns return_to_picker only when no higher layer is open', () => {
   assert.equal(
-    resolveSpatialBackAction({
-      detailOpen: false,
-      trashOpen: false,
-      libraryOpen: false,
-      folderReturnPickerSource: 'mindmap',
-    }),
+    resolveSpatialBackAction({ detailOpen: false, trashOpen: false, libraryOpen: false,
+      folderReturnPickerSource: 'mindmap' }),
     'return_to_picker',
   )
   assert.equal(
-    resolveSpatialBackAction({
-      detailOpen: false,
-      trashOpen: false,
-      libraryOpen: false,
-      folderReturnPickerSource: 'cluster',
-    }),
+    resolveSpatialBackAction({ detailOpen: false, trashOpen: false, libraryOpen: false,
+      folderReturnPickerSource: 'cluster' }),
     'return_to_picker',
   )
   assert.equal(
-    resolveSpatialBackAction({
-      detailOpen: true,
-      trashOpen: false,
-      libraryOpen: false,
-      folderReturnPickerSource: 'mindmap',
-    }),
+    resolveSpatialBackAction({ detailOpen: true, trashOpen: false, libraryOpen: false,
+      folderReturnPickerSource: 'mindmap' }),
     'history_back',
   )
   assert.equal(
-    resolveSpatialBackAction({
-      detailOpen: false,
-      trashOpen: true,
-      libraryOpen: false,
-      folderReturnPickerSource: 'mindmap',
-    }),
+    resolveSpatialBackAction({ detailOpen: false, trashOpen: true, libraryOpen: false,
+      folderReturnPickerSource: 'mindmap' }),
     'close_trash',
   )
   assert.equal(
-    resolveSpatialBackAction({
-      detailOpen: false,
-      trashOpen: false,
-      libraryOpen: true,
-      folderReturnPickerSource: 'mindmap',
-    }),
+    resolveSpatialBackAction({ detailOpen: false, trashOpen: false, libraryOpen: true,
+      folderReturnPickerSource: 'mindmap' }),
     'close_library',
   )
   assert.equal(
-    resolveSpatialBackAction({
-      detailOpen: false,
-      trashOpen: false,
-      libraryOpen: false,
-      folderReturnPickerSource: null,
-    }),
+    resolveSpatialBackAction({ detailOpen: false, trashOpen: false, libraryOpen: false,
+      folderReturnPickerSource: null }),
     'history_back',
   )
 })
@@ -418,23 +312,12 @@ test('folder picker source helpers default to mindmap and key artist/work_folder
   assert.equal(normalizeFolderPickerSource('   '), 'mindmap')
   assert.equal(normalizeFolderPickerSource('cluster'), 'cluster')
 
-  assert.equal(
-    makeSpatialFolderEntryKey({ activeView: 'artist', creatorId: 42, creatorSource: 'twitter' }),
-    'artist:twitter:42',
-  )
-  assert.equal(
-    makeSpatialFolderEntryKey({ activeView: 'work_folder', workId: 100, workSource: 'pixiv' }),
-    'work_folder:pixiv:100',
-  )
-  assert.equal(
-    makeSpatialFolderEntryKey({
-      activeView: 'work_folder',
-      workId: 100,
-      workSource: 'pixiv',
-      seriesId: 9,
-    }),
-    'work_folder:pixiv:100:s9',
-  )
+  assert.equal(makeSpatialFolderEntryKey({ activeView: 'artist', creatorId: 42, creatorSource: 'twitter' }),
+    'artist:twitter:42')
+  assert.equal(makeSpatialFolderEntryKey({ activeView: 'work_folder', workId: 100, workSource: 'pixiv' }),
+    'work_folder:pixiv:100')
+  assert.equal(makeSpatialFolderEntryKey({ activeView: 'work_folder', workId: 100, workSource: 'pixiv', seriesId: 9 }),
+    'work_folder:pixiv:100:s9')
   // Fault inputs return null safely
   assert.equal(makeSpatialFolderEntryKey({ activeView: 'favorites', creatorId: 1, creatorSource: 'twitter' }), null)
   assert.equal(makeSpatialFolderEntryKey({ activeView: 'artist', creatorId: null, creatorSource: 'twitter' }), null)
@@ -452,38 +335,21 @@ function simulateOverlayToggle(
   },
   pickerSource: string,
 ) {
-  const plan = planSpatialLibraryToggle({
-    activeView: state.activeView,
-    libraryOpen: state.mindMapOpen || state.clusterOpen,
-    mindMapOpen: state.mindMapOpen,
-    clusterOpen: state.clusterOpen,
-    trashOpen: state.trashOpen,
-    detailOpen: state.detailOpen,
-    pickerSource,
-  })
+  const plan = planSpatialLibraryToggle({ activeView: state.activeView,
+    libraryOpen: state.mindMapOpen || state.clusterOpen, mindMapOpen: state.mindMapOpen, clusterOpen: state.clusterOpen,
+    trashOpen: state.trashOpen, detailOpen: state.detailOpen, pickerSource })
   return {
     plan,
-    nextState: {
-      activeView: plan.shouldGoHome ? 'favorites' : state.activeView,
-      mindMapOpen: plan.nextMindMapOpen,
-      clusterOpen: plan.nextClusterOpen,
-      trashOpen: plan.shouldCloseTrash ? false : state.trashOpen,
-      detailOpen: plan.shouldCloseDetail ? false : Boolean(state.detailOpen),
-    },
+    nextState: { activeView: plan.shouldGoHome ? 'favorites' : state.activeView, mindMapOpen: plan.nextMindMapOpen,
+      clusterOpen: plan.nextClusterOpen, trashOpen: plan.shouldCloseTrash ? false : state.trashOpen,
+      detailOpen: plan.shouldCloseDetail ? false : Boolean(state.detailOpen) },
   }
 }
 
 test('mindmap overlay preserves underlying home, folder, trash, and cluster stages without unmounting', () => {
   // Home
-  const overHome = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: true,
-    clusterOpen: false,
-    mindMapOpen: true,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const overHome = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: true, clusterOpen: false,
+    mindMapOpen: true, trashOpen: false, detailOpen: false, wallpaperPaused: false })
   assert.equal(overHome.stageView, 'home')
   assert.equal(overHome.mindMapOpen, true)
   assert.equal(overHome.clusterOpen, false)
@@ -493,44 +359,23 @@ test('mindmap overlay preserves underlying home, folder, trash, and cluster stag
   assert.equal(overHome.homePaused, true)
 
   // Folder
-  const overFolder = resolveSpatialStageVisibility({
-    activeView: 'artist',
-    libraryOpen: true,
-    clusterOpen: false,
-    mindMapOpen: true,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const overFolder = resolveSpatialStageVisibility({ activeView: 'artist', libraryOpen: true, clusterOpen: false,
+    mindMapOpen: true, trashOpen: false, detailOpen: false, wallpaperPaused: false })
   assert.equal(overFolder.stageView, 'folder')
   assert.equal(overFolder.folderStageVisible, true)
   assert.equal(overFolder.folderPaused, true)
   assert.equal(overFolder.homeStageVisible, false)
 
   // Trash
-  const overTrash = resolveSpatialStageVisibility({
-    activeView: 'favorites',
-    libraryOpen: true,
-    clusterOpen: false,
-    mindMapOpen: true,
-    trashOpen: true,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const overTrash = resolveSpatialStageVisibility({ activeView: 'favorites', libraryOpen: true, clusterOpen: false,
+    mindMapOpen: true, trashOpen: true, detailOpen: false, wallpaperPaused: false })
   assert.equal(overTrash.mindMapOpen, true)
   assert.equal(overTrash.trashPaused, true)
   assert.equal(overTrash.homeStageVisible, false)
 
   // Cluster library
-  const overCluster = resolveSpatialStageVisibility({
-    activeView: 'artist',
-    libraryOpen: true,
-    clusterOpen: true,
-    mindMapOpen: true,
-    trashOpen: false,
-    detailOpen: false,
-    wallpaperPaused: false,
-  })
+  const overCluster = resolveSpatialStageVisibility({ activeView: 'artist', libraryOpen: true, clusterOpen: true,
+    mindMapOpen: true, trashOpen: false, detailOpen: false, wallpaperPaused: false })
   assert.equal(overCluster.stageView, 'library')
   assert.equal(overCluster.libraryStageVisible, true)
   assert.equal(overCluster.clusterOpen, true)
@@ -539,13 +384,11 @@ test('mindmap overlay preserves underlying home, folder, trash, and cluster stag
 })
 
 test('mindmap toggle opens overlay and second click returns to original stage instead of home', () => {
-  const cases = [
-    { activeView: 'search', clusterOpen: false, trashOpen: false },
+  const cases = [{ activeView: 'search', clusterOpen: false, trashOpen: false },
     { activeView: 'artist', clusterOpen: false, trashOpen: false },
     { activeView: 'work_folder', clusterOpen: false, trashOpen: false },
     { activeView: 'artist', clusterOpen: false, trashOpen: true },
-    { activeView: 'favorites', clusterOpen: true, trashOpen: false },
-  ]
+    { activeView: 'favorites', clusterOpen: true, trashOpen: false }]
   for (const base of cases) {
     const opened = simulateOverlayToggle({ ...base, mindMapOpen: false }, DEFAULT_FOLDER_PICKER_SOURCE)
     assert.equal(opened.plan.action, 'open_mindmap')
@@ -570,9 +413,7 @@ test('mindmap toggle opens overlay and second click returns to original stage in
 test('clicking cluster button while mindmap overlay is open dismisses overlay and reveals cluster', () => {
   // From home + mindmap overlay -> cluster
   const toCluster = simulateOverlayToggle(
-    { activeView: 'artist', mindMapOpen: true, clusterOpen: false, trashOpen: false },
-    CLUSTER_FOLDER_PICKER_SOURCE,
-  )
+    { activeView: 'artist', mindMapOpen: true, clusterOpen: false, trashOpen: false }, CLUSTER_FOLDER_PICKER_SOURCE)
   assert.equal(toCluster.plan.action, 'open_library')
   assert.equal(toCluster.plan.shouldGoHome, false)
   assert.equal(toCluster.nextState.mindMapOpen, false)
@@ -580,9 +421,7 @@ test('clicking cluster button while mindmap overlay is open dismisses overlay an
 
   // From trash + mindmap overlay -> closes trash and mindmap, enters cluster
   const fromTrashToCluster = simulateOverlayToggle(
-    { activeView: 'artist', mindMapOpen: true, clusterOpen: false, trashOpen: true },
-    CLUSTER_FOLDER_PICKER_SOURCE,
-  )
+    { activeView: 'artist', mindMapOpen: true, clusterOpen: false, trashOpen: true }, CLUSTER_FOLDER_PICKER_SOURCE)
   assert.equal(fromTrashToCluster.plan.action, 'open_library')
   assert.equal(fromTrashToCluster.plan.shouldCloseTrash, true)
   assert.equal(fromTrashToCluster.nextState.mindMapOpen, false)
@@ -591,9 +430,7 @@ test('clicking cluster button while mindmap overlay is open dismisses overlay an
 
   // From cluster + mindmap overlay -> dismisses mindmap and keeps cluster visible
   const revealCluster = simulateOverlayToggle(
-    { activeView: 'favorites', mindMapOpen: true, clusterOpen: true, trashOpen: false },
-    CLUSTER_FOLDER_PICKER_SOURCE,
-  )
+    { activeView: 'favorites', mindMapOpen: true, clusterOpen: true, trashOpen: false }, CLUSTER_FOLDER_PICKER_SOURCE)
   assert.equal(revealCluster.plan.action, 'open_library')
   assert.equal(revealCluster.plan.shouldGoHome, false)
   assert.equal(revealCluster.nextState.mindMapOpen, false)
@@ -607,24 +444,14 @@ test('clicking cluster button while mindmap overlay is open dismisses overlay an
 })
 
 test('resolveSpatialBackAction prioritizes detail over mindmap overlay over trash over cluster', () => {
-  assert.equal(
-    resolveSpatialBackAction({ detailOpen: true, mindMapOpen: true, trashOpen: true, libraryOpen: true }),
-    'history_back',
-  )
-  assert.equal(
-    resolveSpatialBackAction({ detailOpen: false, mindMapOpen: true, trashOpen: true, libraryOpen: true }),
-    'close_library',
-  )
-  assert.equal(
-    resolveSpatialBackAction({ detailOpen: false, mindMapOpen: true, trashOpen: false, libraryOpen: true }),
-    'close_library',
-  )
-  assert.equal(
-    resolveSpatialBackAction({ detailOpen: false, mindMapOpen: false, trashOpen: true, libraryOpen: true }),
-    'close_trash',
-  )
-  assert.equal(
-    resolveSpatialBackAction({ detailOpen: false, mindMapOpen: false, trashOpen: false, libraryOpen: true }),
-    'close_library',
-  )
+  assert.equal(resolveSpatialBackAction({ detailOpen: true, mindMapOpen: true, trashOpen: true, libraryOpen: true }),
+    'history_back')
+  assert.equal(resolveSpatialBackAction({ detailOpen: false, mindMapOpen: true, trashOpen: true, libraryOpen: true }),
+    'close_library')
+  assert.equal(resolveSpatialBackAction({ detailOpen: false, mindMapOpen: true, trashOpen: false, libraryOpen: true }),
+    'close_library')
+  assert.equal(resolveSpatialBackAction({ detailOpen: false, mindMapOpen: false, trashOpen: true, libraryOpen: true }),
+    'close_trash')
+  assert.equal(resolveSpatialBackAction({ detailOpen: false, mindMapOpen: false, trashOpen: false, libraryOpen: true }),
+    'close_library')
 })

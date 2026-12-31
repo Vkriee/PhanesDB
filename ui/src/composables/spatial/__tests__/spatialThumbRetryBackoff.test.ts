@@ -2,14 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { computed, ref } from 'vue'
-import {
-  AUTO_THUMB_RETRY_COOLDOWN_MS,
-  AUTO_THUMB_RETRY_DELAYS_MS,
-  createSpatialCardCooldownRetry,
-  createSpatialThumbFailureTracker,
-  MAX_AUTO_THUMB_RETRIES,
-  MAX_COOLDOWN_RETRY_CYCLES,
-} from '../useSpatialThumbRetry.ts'
+import { AUTO_THUMB_RETRY_COOLDOWN_MS, AUTO_THUMB_RETRY_DELAYS_MS, createSpatialCardCooldownRetry,
+  createSpatialThumbFailureTracker, MAX_AUTO_THUMB_RETRIES,
+  MAX_COOLDOWN_RETRY_CYCLES } from '../useSpatialThumbRetry.ts'
 import { computeSpatialRailLayout, type SpatialRailCard } from '../spatialRailLayoutCore.ts'
 import { useRailFastScrollBridge } from '../useRailFastScrollBridge.ts'
 import { useSpatialLruQueue } from '../useSpatialLruQueue.ts'
@@ -25,29 +20,10 @@ function makeCard(index: number, source = 'twitter'): SpatialRailCard {
     y: 0,
     width: 280,
     height: 420,
-    item: {
-      id,
-      source,
-      work_id: `w_${id}`,
-      creator_id: 1,
-      title: `Work ${id}`,
-      content_text: '',
-      is_favorite: false,
-      published_at: 1700000000 + index,
-      media_count: 1,
-      has_video: false,
-      cover_rel_path: `covers/${id}.jpg`,
-      cover_type: 'image',
-      cover_width: 800,
-      cover_height: 1200,
-      cover_duration_ms: 0,
-      tags: [],
-      author_handle: '@artist',
-      author_name: 'Artist',
-      like_count: 0,
-      retweet_count: 0,
-      view_count: 0,
-    },
+    item: { id, source, work_id: `w_${id}`, creator_id: 1, title: `Work ${id}`, content_text: '', is_favorite: false,
+      published_at: 1700000000 + index, media_count: 1, has_video: false, cover_rel_path: `covers/${id}.jpg`,
+      cover_type: 'image', cover_width: 800, cover_height: 1200, cover_duration_ms: 0, tags: [],
+      author_handle: '@artist', author_name: 'Artist', like_count: 0, retweet_count: 0, view_count: 0 },
   }
 }
 
@@ -344,11 +320,8 @@ test('retrying one broken card via healViewportCards without allowClearFailed do
   const viewportWidth = ref(1_200)
   const paused = ref(false)
   const layout = computed(() =>
-    computeSpatialRailLayout(items.value, {}, {
-      viewportWidth: viewportWidth.value,
-      viewportHeight: 600,
-      density: 'active',
-    }),
+    computeSpatialRailLayout(items.value, {}, { viewportWidth: viewportWidth.value, viewportHeight: 600,
+      density: 'active' }),
   )
   const maxScrollLeft = computed(() => Math.max(0, layout.value.totalWidth - viewportWidth.value))
   const [cardA, cardB] = layout.value.cards
@@ -377,29 +350,14 @@ test('retrying one broken card via healViewportCards without allowClearFailed do
     },
   })
 
-  const bridge = useRailFastScrollBridge({
-    scrollLeft,
-    viewportWidth,
-    maxScrollLeft,
-    layout,
-    items,
-    paused,
-    resolveThumbUrl,
-    lruQueue,
-    isThumbFailed: tracker.isFailed,
-    getThumbRetryToken: tracker.getRetryToken,
-    onThumbRetryCooldown: tracker.tryConsumeCooldownRetry,
-    onThumbLoadFailed: tracker.markFailed,
-    onThumbLoadSuccess: tracker.clearFailedFlag,
-  })
+  const bridge = useRailFastScrollBridge({ scrollLeft, viewportWidth, maxScrollLeft, layout, items, paused,
+    resolveThumbUrl, lruQueue, isThumbFailed: tracker.isFailed, getThumbRetryToken: tracker.getRetryToken,
+    onThumbRetryCooldown: tracker.tryConsumeCooldownRetry, onThumbLoadFailed: tracker.markFailed,
+    onThumbLoadSuccess: tracker.clearFailedFlag })
 
   // 仅对卡片 A 执行单卡重试，不传 allowClearFailed
   assert.equal(tracker.consumeRetry(keyA), true)
-  bridge.healViewportCards({
-    forceIndices: [cardA.index],
-    currentScrollLeft: scrollLeft.value,
-    reason: 'probe',
-  })
+  bridge.healViewportCards({ forceIndices: [cardA.index], currentScrollLeft: scrollLeft.value, reason: 'probe' })
   for (let i = 0; i < 12; i++) await Promise.resolve()
 
   assert.deepEqual(fetchedUrls, [resolveThumbUrl(cardA.item)])
@@ -448,10 +406,8 @@ test('sweepVisible clears stale failedKeys when retry is already in-flight/queue
   assert.equal(retryBrokenCalls, 0)
 
   // 同理验证 queued 与 cached 场景
-  for (const state of [
-    { inFlight: false, queued: true, cached: false },
-    { inFlight: false, queued: false, cached: true },
-  ]) {
+  for (const state of [{ inFlight: false, queued: true, cached: false },
+    { inFlight: false, queued: false, cached: true }]) {
     retryState = state
     cardRetry.onError(card)
     assert.equal(cardRetry.isFailed(card.key), true)

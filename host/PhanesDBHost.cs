@@ -546,7 +546,7 @@ namespace PhanesDB
                     Color trayBg = hasNeutral ? MixRgb(elevated, 0.97, windowBg) : ThemeDefaults.TrayBg;
                     Color trayBorder = hasNeutral ? MixRgb(ink, 0.14, trayBg) : ThemeDefaults.TrayBorder;
                     Color trayHover = hasNeutral ? MixRgb(ink, 0.08, trayBg) : ThemeDefaults.TrayHover;
-                    Color trayFg = hasNeutral ? MixRgb(ink, 0.95, neutralSeed) : ThemeDefaults.TrayFg;
+                    Color trayFg = hasNeutral ? (isDark ? ThemeDefaults.DarkInk : MixRgb(ink, 0.95, neutralSeed)) : ThemeDefaults.TrayFg;
                     Color trayDanger = danger;
 
                     string overridesBlock;

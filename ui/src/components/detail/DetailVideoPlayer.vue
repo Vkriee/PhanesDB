@@ -41,9 +41,7 @@ let didToggleForFirstClick = false
 let progressRafId: number | null = null
 
 const isExternallyControlled = computed(() => props.externalPaused !== undefined)
-const isPaused = computed(() =>
-  isExternallyControlled.value ? Boolean(props.externalPaused) : localPaused.value,
-)
+const isPaused = computed(() => isExternallyControlled.value ? Boolean(props.externalPaused) : localPaused.value)
 
 const effectiveVideoDurationSec = computed(() => {
   if (vidDurationSec.value > 0 && Number.isFinite(vidDurationSec.value)) {
@@ -313,37 +311,18 @@ defineExpose({ togglePlay, seekToRatio, setExternalScrubbing })
 </script>
 
 <template>
-  <div
-    class="stage-video-viewport"
-    :class="stageCursorClass"
-    :style="{ height: `${stageViewportHeight}px` }"
-    @mousemove="emit('stageMouseMove', $event)"
-    @click.stop="onVideoViewportClick"
-    @dblclick.prevent
-  >
-    <video
-      ref="videoEl"
-      :key="mediaKey"
-      :data-media-key="mediaKey"
-      class="stage-video-fit"
-      :class="{ dragging }"
+  <div class="stage-video-viewport" :class="stageCursorClass" :style="{ height: `${stageViewportHeight}px` }"
+    @mousemove="emit('stageMouseMove', $event)" @click.stop="onVideoViewportClick" @dblclick.prevent>
+    <video ref="videoEl" :key="mediaKey" :data-media-key="mediaKey" class="stage-video-fit" :class="{ dragging }"
       :src="src"
       :style="{
         width: `${scaledVideoBox.w}px`,
         height: `${scaledVideoBox.h}px`,
         transform: panX !== 0 || panY !== 0 ? `translate(${panX}px, ${panY}px)` : undefined,
       }"
-      :autoplay="!isPaused"
-      :muted="Boolean(defaultMuted)"
-      loop
-      playsinline
-      draggable="false"
-      @mousedown="emit('videoMouseDown', $event)"
-      @play="onVideoPlay"
-      @pause="onVideoPause"
-      @loadedmetadata="onVideoLoadedMetadata"
-      @timeupdate="onVideoTimeUpdate"
-    ></video>
+      :autoplay="!isPaused" :muted="Boolean(defaultMuted)" loop playsinline draggable="false"
+      @mousedown="emit('videoMouseDown', $event)" @play="onVideoPlay" @pause="onVideoPause"
+      @loadedmetadata="onVideoLoadedMetadata" @timeupdate="onVideoTimeUpdate"></video>
 
     <Transition name="pause-pop">
       <div v-if="isPaused" class="center-pause-indicator" aria-hidden="true">
@@ -351,19 +330,10 @@ defineExpose({ togglePlay, seekToRatio, setExternalScrubbing })
       </div>
     </Transition>
 
-    <div
-      v-if="!hideProgressBar"
-      class="vid-progress-hit"
-      :class="{ scrubbing }"
-      :style="{ width: `${progressBarWidthPx}px` }"
-      @pointerdown.stop.prevent="onProgressPointerDown"
-      @pointermove.stop="onProgressPointerMove"
-      @pointerup.stop="onProgressPointerUp"
-      @pointercancel.stop="onProgressPointerUp"
-      @click.stop
-      @dblclick.stop
-      @mousedown.stop
-    >
+    <div v-if="!hideProgressBar" class="vid-progress-hit" :class="{ scrubbing }"
+      :style="{ width: `${progressBarWidthPx}px` }" @pointerdown.stop.prevent="onProgressPointerDown"
+      @pointermove.stop="onProgressPointerMove" @pointerup.stop="onProgressPointerUp"
+      @pointercancel.stop="onProgressPointerUp" @click.stop @dblclick.stop @mousedown.stop>
       <div ref="progressTrackEl" class="vid-progress-track">
         <div class="vid-progress-fill" :style="{ width: `${progressPct}%` }"></div>
         <div class="vid-progress-thumb" :style="{ left: `${progressPct}%` }"></div>
@@ -373,123 +343,40 @@ defineExpose({ togglePlay, seekToRatio, setExternalScrubbing })
 </template>
 
 <style scoped>
-.stage-video-viewport {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--detail-viewport-bg);
-  cursor: pointer;
-  user-select: none;
-  transition: height 0.12s ease-out;
-}
+.stage-video-viewport { position: relative; width: 100%; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  background: var(--detail-viewport-bg); cursor: pointer; user-select: none; transition: height 0.12s ease-out; }
 .stage-video-viewport.zoomed { cursor: grab; }
 .stage-video-viewport.dragging { cursor: grabbing; }
 .stage-video-viewport.edge-nav { cursor: pointer; }
 
-.stage-video-fit {
-  display: block;
-  flex-shrink: 0;
-  object-fit: contain;
-  user-select: none;
-  -webkit-user-drag: none;
-  outline: none;
-  transition: width 0.1s ease-out, height 0.1s ease-out;
-}
+.stage-video-fit { display: block; flex-shrink: 0; object-fit: contain; user-select: none; -webkit-user-drag: none; outline: none;
+  transition: width 0.1s ease-out, height 0.1s ease-out; }
 .stage-video-fit.dragging { transition: none; }
 
-.center-pause-indicator {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 62px;
-  height: 62px;
-  border-radius: 50%;
-  background: var(--media-scrim);
-  border: none;
-  box-shadow: var(--shadow-card);
-  color: var(--media-fg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 22;
-}
-.center-pause-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transform: translateX(2px) scale(1.7);
-}
+.center-pause-indicator { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 62px; height: 62px;
+  border-radius: 50%; background: var(--media-scrim); border: none; box-shadow: var(--shadow-card); color: var(--media-fg); display: flex;
+  align-items: center; justify-content: center; pointer-events: none; z-index: 22; }
+.center-pause-glyph { display: inline-flex; align-items: center; justify-content: center; transform: translateX(2px) scale(1.7); }
 
 .pause-pop-enter-active,
-.pause-pop-leave-active {
-  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1.2, 0.36, 1);
-}
+.pause-pop-leave-active { transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1.2, 0.36, 1); }
 .pause-pop-enter-from,
-.pause-pop-leave-to {
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.84);
-}
+.pause-pop-leave-to { opacity: 0; transform: translate(-50%, -50%) scale(0.84); }
 
-.vid-progress-hit {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
-  height: 18px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  z-index: 25;
-  touch-action: none;
-}
+.vid-progress-hit { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); height: 18px; display: flex;
+  align-items: center; cursor: pointer; z-index: 25; touch-action: none; }
 
-.vid-progress-track {
-  position: relative;
-  width: 100%;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--media-track);
-  box-shadow: var(--shadow-media);
-  transition: height 0.14s ease, background 0.14s ease;
-}
+.vid-progress-track { position: relative; width: 100%; height: 3px; border-radius: 999px; background: var(--media-track);
+  box-shadow: var(--shadow-media); transition: height 0.14s ease, background 0.14s ease; }
 .vid-progress-hit:hover .vid-progress-track,
-.vid-progress-hit.scrubbing .vid-progress-track {
-  height: 5px;
-  background: color-mix(in srgb, var(--media-fg) 38%, transparent);
-}
+.vid-progress-hit.scrubbing .vid-progress-track { height: 5px; background: color-mix(in srgb, var(--media-fg) 38%, transparent); }
 
-.vid-progress-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: var(--media-fg);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--media-fg) 30%, transparent);
-  pointer-events: none;
-}
+.vid-progress-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--media-fg);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--media-fg) 30%, transparent); pointer-events: none; }
 
-.vid-progress-thumb {
-  position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--media-fg);
-  box-shadow: var(--shadow-media);
-  transform: translate(-50%, -50%) scale(0.5);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.14s ease, transform 0.14s ease;
-}
+.vid-progress-thumb { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--media-fg);
+  box-shadow: var(--shadow-media); transform: translate(-50%, -50%) scale(0.5); opacity: 0; pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease; }
 .vid-progress-hit:hover .vid-progress-thumb,
-.vid-progress-hit.scrubbing .vid-progress-thumb {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
-}
+.vid-progress-hit.scrubbing .vid-progress-thumb { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 </style>

@@ -1,37 +1,14 @@
 // @role: 沉浸空间快速拖动速度/方向跟踪与落点急载状态机核心（并重导出窗口纯函数）
 import type { SpatialScrollDirection } from './spatialLruCache.ts'
-import {
-  BACKWARD_DIRECTION_RANK_OFFSET,
-  computeCardDirectionRank,
-  computeDirectionalBufferWindow,
-  DEFAULT_FAST_SCROLL_CONFIG,
-  estimateLandingNeedMoreIndex,
-  estimateTargetIndexForRatio,
-  finiteNonNeg,
-  partitionDirectionalCards,
-  resolveFastScrollConfig,
-  sliceDirectionalRailCards,
-  type DirectionalBufferWindow,
-  type FastScrollConfig,
-  type PartitionedDirectionalCards,
-  type RankedBufferCard,
-} from './spatialFastScrollWindow.ts'
+import { BACKWARD_DIRECTION_RANK_OFFSET, computeCardDirectionRank, computeDirectionalBufferWindow,
+  DEFAULT_FAST_SCROLL_CONFIG, estimateLandingNeedMoreIndex, estimateTargetIndexForRatio, finiteNonNeg,
+  partitionDirectionalCards, resolveFastScrollConfig, sliceDirectionalRailCards, type DirectionalBufferWindow,
+  type FastScrollConfig, type PartitionedDirectionalCards, type RankedBufferCard } from './spatialFastScrollWindow.ts'
 
-export {
-  BACKWARD_DIRECTION_RANK_OFFSET,
-  computeCardDirectionRank,
-  computeDirectionalBufferWindow,
-  DEFAULT_FAST_SCROLL_CONFIG,
-  estimateLandingNeedMoreIndex,
-  estimateTargetIndexForRatio,
-  partitionDirectionalCards,
-  resolveFastScrollConfig,
-  sliceDirectionalRailCards,
-  type DirectionalBufferWindow,
-  type FastScrollConfig,
-  type PartitionedDirectionalCards,
-  type RankedBufferCard,
-}
+export { BACKWARD_DIRECTION_RANK_OFFSET, computeCardDirectionRank, computeDirectionalBufferWindow,
+  DEFAULT_FAST_SCROLL_CONFIG, estimateLandingNeedMoreIndex, estimateTargetIndexForRatio, partitionDirectionalCards,
+  resolveFastScrollConfig, sliceDirectionalRailCards, type DirectionalBufferWindow, type FastScrollConfig,
+  type PartitionedDirectionalCards, type RankedBufferCard }
 
 export type SpatialScrollSource = 'scroll' | 'drag' | 'inertia' | 'wheel' | 'timeline'
 export type SpatialLandingReason =
@@ -96,20 +73,8 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
   let hasSample = false
 
   function getSnapshot(): FastScrollSnapshot {
-    return {
-      scrollLeft,
-      direction,
-      lastDirection,
-      instantVelocityPxPerSec,
-      velocityPxPerSec,
-      fastScrolling,
-      source,
-      timelineScrubbing,
-      pointerDragging,
-      inertiaCoasting,
-      generation,
-      lastTimeMs,
-    }
+    return { scrollLeft, direction, lastDirection, instantVelocityPxPerSec, velocityPxPerSec, fastScrolling, source,
+      timelineScrubbing, pointerDragging, inertiaCoasting, generation, lastTimeMs }
   }
 
   function applyDirectionDelta(deltaRaw: number): void {
@@ -120,11 +85,8 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     }
   }
 
-  function recordScroll(
-    nextScrollLeft: number,
-    nowMs: number,
-    options?: { viewportWidth?: number; source?: SpatialScrollSource },
-  ): FastScrollUpdateResult {
+  function recordScroll(nextScrollLeft: number, nowMs: number,
+    options?: { viewportWidth?: number; source?: SpatialScrollSource }): FastScrollUpdateResult {
     const safeLeft = finiteNonNeg(nextScrollLeft, scrollLeft)
     const safeNow = Number.isFinite(nowMs) ? nowMs : lastTimeMs
     const deltaRaw = safeLeft - scrollLeft
@@ -176,13 +138,8 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     if (!isDuplicateSample || !hasSample) lastTimeMs = safeNow
     hasSample = true
 
-    return {
-      snapshot: getSnapshot(),
-      enteredFast: !wasFast && fastScrolling,
-      exitedFast: wasFast && !fastScrolling,
-      isJump,
-      deltaPx,
-    }
+    return { snapshot: getSnapshot(), enteredFast: !wasFast && fastScrolling, exitedFast: wasFast && !fastScrolling,
+      isJump, deltaPx }
   }
 
   function tryExitFastScrolling(nowMs: number): {
@@ -209,11 +166,7 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     return getSnapshot()
   }
 
-  function recordLanding(
-    reason: SpatialLandingReason,
-    landingScrollLeft?: number,
-    nowMs?: number,
-  ): LandingEvent {
+  function recordLanding(reason: SpatialLandingReason, landingScrollLeft?: number, nowMs?: number): LandingEvent {
     if (typeof landingScrollLeft === 'number' && Number.isFinite(landingScrollLeft)) {
       const nextLeft = Math.max(0, landingScrollLeft)
       applyDirectionDelta(nextLeft - scrollLeft)
@@ -230,20 +183,11 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     hasSample = false
     generation += 1
     const snapshot = getSnapshot()
-    return {
-      reason,
-      scrollLeft,
-      direction: lastDirection,
-      generation,
-      snapshot,
-    }
+    return { reason, scrollLeft, direction: lastDirection, generation, snapshot }
   }
 
-  function setTimelineScrubbing(
-    active: boolean,
-    nextScrollLeft?: number,
-    nowMs?: number,
-  ): { snapshot: FastScrollSnapshot; landing: LandingEvent | null } {
+  function setTimelineScrubbing(active: boolean, nextScrollLeft?: number,
+    nowMs?: number): { snapshot: FastScrollSnapshot; landing: LandingEvent | null } {
     const flag = Boolean(active)
     if (flag) {
       timelineScrubbing = true
@@ -268,11 +212,8 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     return { snapshot: landing.snapshot, landing }
   }
 
-  function setPointerDragging(
-    active: boolean,
-    nextScrollLeft?: number,
-    nowMs?: number,
-  ): { snapshot: FastScrollSnapshot; landing: LandingEvent | null } {
+  function setPointerDragging(active: boolean, nextScrollLeft?: number,
+    nowMs?: number): { snapshot: FastScrollSnapshot; landing: LandingEvent | null } {
     const flag = Boolean(active)
     pointerDragging = flag
     if (flag) {
@@ -287,11 +228,8 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     return { snapshot: getSnapshot(), landing: null }
   }
 
-  function setInertiaCoasting(
-    active: boolean,
-    nextScrollLeft?: number,
-    nowMs?: number,
-  ): { snapshot: FastScrollSnapshot; landing: LandingEvent | null } {
+  function setInertiaCoasting(active: boolean, nextScrollLeft?: number,
+    nowMs?: number): { snapshot: FastScrollSnapshot; landing: LandingEvent | null } {
     const flag = Boolean(active)
     if (flag) {
       inertiaCoasting = true
@@ -342,17 +280,6 @@ export function createFastScrollTracker(overrides?: Partial<FastScrollConfig>) {
     return getSnapshot()
   }
 
-  return {
-    config: cfg,
-    getSnapshot,
-    recordScroll,
-    tryExitFastScrolling,
-    setDirectionHint,
-    setTimelineScrubbing,
-    setPointerDragging,
-    setInertiaCoasting,
-    clearInteractionFlags,
-    recordLanding,
-    reset,
-  }
+  return { config: cfg, getSnapshot, recordScroll, tryExitFastScrolling, setDirectionHint, setTimelineScrubbing,
+    setPointerDragging, setInertiaCoasting, clearInteractionFlags, recordLanding, reset }
 }

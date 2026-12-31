@@ -6,13 +6,8 @@ import { runTeenModeHomeReset } from './app/teenModeReset'
 import { normalizeClusterGallerySortBy } from './spatial/folderClusterGalleryHelpers'
 import { resetFolderClusterGallerySession } from './spatial/useFolderClusterGallery'
 import { invalidateSeriesCache } from './useWorkFolderLoader'
-import {
-  clearWorksStreamCache,
-  getEffectiveRatingFilterKey,
-  isRatingAllowedByFilter,
-  resolveEffectiveAllowedRatings,
-  type ContentFilterRating,
-} from './useWorksStreamLoader'
+import { clearWorksStreamCache, getEffectiveRatingFilterKey, isRatingAllowedByFilter, resolveEffectiveAllowedRatings,
+  type ContentFilterRating } from './useWorksStreamLoader'
 import { buildCapabilitiesBySource, resolveDefaultSearchTab, type SearchResultTab } from './search/searchResultTabs'
 import type { NavHistoryEntry } from './useNavHistory'
 import type {
@@ -181,12 +176,8 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
         const remaining = dc.items.filter((it) => isRatingAllowedByFilter(it.rating_level, allowed))
         if (remaining.length !== dc.items.length) {
           const nextIdx = remaining.indexOf(cur)
-          detailContext.value = {
-            ...dc,
-            items: markRaw(remaining),
-            currentIndex:
-              nextIdx >= 0 ? nextIdx : Math.min(dc.currentIndex, Math.max(0, remaining.length - 1)),
-          }
+          detailContext.value = { ...dc, items: markRaw(remaining),
+            currentIndex: nextIdx >= 0 ? nextIdx : Math.min(dc.currentIndex, Math.max(0, remaining.length - 1)) }
         }
       }
     }
@@ -209,11 +200,8 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
       plugins.value[idx] = {
         ...updated,
         readiness: mergedReadiness,
-        status: {
-          ...(prev.status || {}),
-          ...(updated.status || {}),
-          ...(mergedReadiness ? { readiness: mergedReadiness } : {}),
-        },
+        status: { ...(prev.status || {}), ...(updated.status || {}),
+          ...(mergedReadiness ? { readiness: mergedReadiness } : {}) },
       }
     }
     syncPluginManifests(plugins.value)
@@ -231,7 +219,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
   function navigateTo(view: ActiveViewType) {
     detailContext.value = null
     if (view !== 'work_folder') { activeWorkSeriesId.value = null; activeWorkChapterKey.value = null }
-    if (view !== 'settings' && view !== 'search' && view !== 'ai_failed') {
+    if (view !== 'settings' && view !== 'search' && view !== 'ai_failed' && view !== 'favorites_folder') {
       previousNonSettingsView.value = view
     }
     settings.value.ui_state.active_view = view
@@ -247,6 +235,10 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
 
   function onSelectFavorites() {
     navigateTo('favorites')
+  }
+
+  function onOpenFavoritesFolder() {
+    navigateTo('favorites_folder')
   }
 
   function onSelectTrash() {
@@ -304,14 +296,36 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     const isDifferent =
       settings.value.ui_state.active_creator_id !== creatorId ||
       (settings.value.ui_state.active_creator_source || '') !== src ||
+      Boolean(settings.value.ui_state.active_author_handle) ||
       settings.value.ui_state.active_view !== 'artist'
     settings.value.ui_state.active_creator_id = creatorId
     settings.value.ui_state.active_creator_source = src
+    settings.value.ui_state.active_author_handle = ''
+    settings.value.ui_state.active_author_label = ''
     if (isDifferent) {
       scrollPositions.value[`artist:${src}:${creatorId}`] = 0
     }
     if (!settings.value.ui_state.artists_expanded) {
       settings.value.ui_state.artists_expanded = true
+    }
+    navigateTo('artist')
+  }
+
+  function onSelectAuthorFolder(handle: string, label: string, source: string) {
+    const src = (source || '').trim()
+    const cleanHandle = (handle || '').replace(/^@+/, '').trim()
+    if (!src || !cleanHandle) return
+    const isDifferent =
+      settings.value.ui_state.active_creator_id !== 0 ||
+      (settings.value.ui_state.active_creator_source || '') !== src ||
+      (settings.value.ui_state.active_author_handle || '').toLowerCase() !== cleanHandle.toLowerCase() ||
+      settings.value.ui_state.active_view !== 'artist'
+    settings.value.ui_state.active_creator_id = 0
+    settings.value.ui_state.active_creator_source = src
+    settings.value.ui_state.active_author_handle = cleanHandle
+    settings.value.ui_state.active_author_label = (label || cleanHandle).trim()
+    if (isDifferent) {
+      scrollPositions.value[`artist:${src}:author:${cleanHandle.toLowerCase()}`] = 0
     }
     navigateTo('artist')
   }
@@ -516,14 +530,8 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
       !galleryCache.value &&
       boot.initial_gallery.sort_by === (settings.value.ui_state.gallery_sort_by || 'works_desc')
     ) {
-      galleryCache.value = {
-        creators: boot.initial_gallery.items,
-        total: boot.initial_gallery.total,
-        filterText: '',
-        sortBy: boot.initial_gallery.sort_by,
-        scrollTop: 0,
-        refreshTick: refreshTick.value,
-      }
+      galleryCache.value = { creators: boot.initial_gallery.items, total: boot.initial_gallery.total, filterText: '',
+        sortBy: boot.initial_gallery.sort_by, scrollTop: 0, refreshTick: refreshTick.value }
     }
     const defaultHomeView = settings.value.preferences.ui_layout === 'spatial' ? 'favorites' : 'gallery'
     if (isSecondaryWindow || !settings.value.preferences.restore_last_session) {
@@ -535,7 +543,11 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     ) {
       settings.value.ui_state.active_view = settings.value.ui_state.active_creator_id ? 'artist' : defaultHomeView
     }
-    if (settings.value.ui_state.active_view === 'artist' && !settings.value.ui_state.active_creator_id) {
+    if (
+      settings.value.ui_state.active_view === 'artist' &&
+      !settings.value.ui_state.active_creator_id &&
+      !String(settings.value.ui_state.active_author_handle || '').trim()
+    ) {
       const firstList = Object.values(boot.creators_tree)[0]
       if (firstList?.length) {
         settings.value.ui_state.active_creator_id = firstList[0].id
@@ -546,7 +558,7 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     }
     if (
       settings.value.preferences.ui_layout === 'spatial' &&
-      !['favorites', 'search', 'artist', 'work_folder', 'ai_failed'].includes(settings.value.ui_state.active_view)
+      !['favorites', 'favorites_folder', 'search', 'artist', 'work_folder', 'ai_failed'].includes(settings.value.ui_state.active_view)
     ) {
       settings.value.ui_state.active_view = 'favorites'
     }
@@ -609,17 +621,9 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
 
   async function triggerTeenModeReload() {
     if (reloadingForTeenMode) return
-    await runTeenModeHomeReset({
-      settings,
-      galleryCache,
-      refreshTick,
-      isSecondaryWindow,
-      isDisposed: () => disposed,
-      setResetting: (active) => { reloadingForTeenMode = active },
-      forceReturnHomeForTeenMode,
-      refreshOverview,
-      onRegisterTimer: (t) => { teenReloadTimer = t },
-    })
+    await runTeenModeHomeReset({ settings, galleryCache, refreshTick, isSecondaryWindow, isDisposed: () => disposed,
+      setResetting: (active) => { reloadingForTeenMode = active }, forceReturnHomeForTeenMode, refreshOverview,
+      onRegisterTimer: (t) => { teenReloadTimer = t } })
   }
 
   watch(
@@ -633,16 +637,12 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
 
   watch(
     () =>
-      getEffectiveRatingFilterKey(
-        settings.value.preferences.teen_mode,
-        settings.value.preferences.content_filter_ratings,
-      ),
+      getEffectiveRatingFilterKey(settings.value.preferences.teen_mode,
+        settings.value.preferences.content_filter_ratings),
     (nextKey, prevKey) => {
       if (!ready.value || prevKey === nextKey) return
-      const allowed = resolveEffectiveAllowedRatings(
-        settings.value.preferences.teen_mode,
-        settings.value.preferences.content_filter_ratings,
-      )
+      const allowed = resolveEffectiveAllowedRatings(settings.value.preferences.teen_mode,
+        settings.value.preferences.content_filter_ratings)
       handleRatingFilterChanged(allowed)
     },
     { flush: 'sync' },
@@ -663,34 +663,9 @@ export function useAppBootstrapAndNav(deps: UseAppBootstrapAndNavDeps) {
     disconnectWebSocket()
   })
 
-  return {
-    scheduleRefreshOverview,
-    refreshOverview,
-    refreshPluginsList,
-    onPluginUpdated,
-    navigateTo,
-    onSelectGallery,
-    onSelectFavorites,
-    onSelectTrash,
-    onSelectCatsGlobal,
-    onSelectCatsGlobalPage,
-    onSelectPlugin,
-    openPluginConfig,
-    onSelectPluginPage,
-    onSelectCreator,
-    onOpenAiFailedFolder,
-    onOpenWorkFolder,
-    onOpenWorkSeries,
-    onSelectWorkChapter,
-    onBackFromWorkFolder,
-    onLeaveWorkFolder,
-    onToggleSettings,
-    resolveSearchTab,
-    onUpdateSearchTab,
-    onSubmitSearch,
-    onSearchAuthor,
-    onClearSearch,
-    onSearchTag,
-    onOpenNewWindow,
-  }
+  return { scheduleRefreshOverview, refreshOverview, refreshPluginsList, onPluginUpdated, navigateTo, onSelectGallery,
+    onSelectFavorites, onOpenFavoritesFolder, onSelectTrash, onSelectCatsGlobal, onSelectCatsGlobalPage, onSelectPlugin, openPluginConfig,
+    onSelectPluginPage, onSelectCreator, onSelectAuthorFolder, onOpenAiFailedFolder, onOpenWorkFolder, onOpenWorkSeries, onSelectWorkChapter,
+    onBackFromWorkFolder, onLeaveWorkFolder, onToggleSettings, resolveSearchTab, onUpdateSearchTab, onSubmitSearch,
+    onSearchAuthor, onClearSearch, onSearchTag, onOpenNewWindow }
 }

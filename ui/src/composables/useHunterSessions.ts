@@ -120,19 +120,7 @@ export function useHunterSessions(deps: UseHunterSessionsDeps) {
     }
   }
 
-  return {
-    hunterSessions,
-    latestHuntChatDelta,
-    latestHuntCandidate,
-    autoFocusHunterSessionId,
-    activeHunterSession,
-    loadHunterSessions,
-    onSelectHunterSession,
-    onCreateHunterSession,
-    onHuntSessionUpdated,
-    onHuntMascotState,
-    onHuntChatDelta,
-    onHuntCandidateAdded,
-    onDeleteHunterSession,
-  }
+  return { hunterSessions, latestHuntChatDelta, latestHuntCandidate, autoFocusHunterSessionId, activeHunterSession,
+    loadHunterSessions, onSelectHunterSession, onCreateHunterSession, onHuntSessionUpdated, onHuntMascotState,
+    onHuntChatDelta, onHuntCandidateAdded, onDeleteHunterSession }
 }

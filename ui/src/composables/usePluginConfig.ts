@@ -134,14 +134,9 @@ export function usePluginConfig(options: {
   async function pickFolderField(field: Record<string, any>, cardId?: string) {
     const curVal = String(getNested(options.getPlugin().config, field.key) || '').trim()
     try {
-      const resp = await fetch('/api/system/pick-folder', {
-        method: 'POST',
+      const resp = await fetch('/api/system/pick-folder', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          initial_dir: curVal,
-          title: parseFieldLabel(field).title || '选择文件夹',
-        }),
-      })
+        body: JSON.stringify({ initial_dir: curVal, title: parseFieldLabel(field).title || '选择文件夹' }) })
       const data = await resp.json()
       if (data?.ok && data?.path) {
         await updateConfigField(field.key, String(data.path), cardId)
@@ -166,11 +161,5 @@ export function usePluginConfig(options: {
     saveTimers.clear()
   })
 
-  return {
-    cardSaveState,
-    savePatch,
-    updateConfigField,
-    pickFolderField,
-    openFolderPath,
-  }
+  return { cardSaveState, savePatch, updateConfigField, pickFolderField, openFolderPath }
 }

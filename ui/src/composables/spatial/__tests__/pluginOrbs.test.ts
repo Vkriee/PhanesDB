@@ -1,91 +1,31 @@
 // @role: 悬浮球分布、进度计算与状态文案纯函数单测
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  DEFAULT_ORB_FLOAT_METRICS,
-  applyOrbRepulsion,
-  clampDraggedAnchorOnResize,
-  clampOrbPoint,
-  computeDefaultOrbAnchors,
-  computeOrbLocalDriftRect,
-  computeOrbSideSafeRect,
-  computeOrbViewportSafeRect,
-  computePluginProgressRatio,
-  exceedsOrbDragThreshold,
-  filterVisibleOrbPlugins,
-  formatPluginOrbStatusText,
-  getPluginOrbQueueCount,
-  isPluginOrbRunning,
-  pickNextOrbTarget,
-  resolveOrbDisplaySide,
-  resolvePluginBadgeTone,
-  selectRunningCrawlerPills,
-  splitPluginsBalanced,
-  stepOrbPosition,
-} from '../pluginOrbsCore.ts'
+import { DEFAULT_ORB_FLOAT_METRICS, applyOrbRepulsion, clampDraggedAnchorOnResize, clampOrbPoint,
+  computeDefaultOrbAnchors, computeOrbLocalDriftRect, computeOrbSideSafeRect, computeOrbViewportSafeRect,
+  computePluginProgressRatio, exceedsOrbDragThreshold, filterVisibleOrbPlugins, formatPluginOrbStatusText,
+  getPluginOrbQueueCount, isPluginOrbRunning, pickNextOrbTarget, resolveOrbDisplaySide, resolvePluginBadgeTone,
+  selectRunningCrawlerPills, splitPluginsBalanced, stepOrbPosition } from '../pluginOrbsCore.ts'
 import type { PluginBadgeTone, PluginCrawlTask, PluginItem, PluginStatus } from '../../../types/plugin.ts'
 
 function makeTask(overrides: Partial<PluginCrawlTask> = {}): PluginCrawlTask {
-  return {
-    task_id: 'task_1',
-    plugin_id: 'alpha',
-    is_single: false,
-    mode: 'default',
-    cli_token: null,
-    dedup_key: 'alpha:task_1',
-    display_label: 'Alice',
-    target_kind: 'creator',
-    trigger: 'manual',
-    enqueued_at: 1700000000,
-    started_at: 1700000001,
-    ...overrides,
-  }
+  return { task_id: 'task_1', plugin_id: 'alpha', is_single: false, mode: 'default', cli_token: null,
+    dedup_key: 'alpha:task_1', display_label: 'Alice', target_kind: 'creator', trigger: 'manual',
+    enqueued_at: 1700000000, started_at: 1700000001, ...overrides }
 }
 
-function makePlugin(
-  id: string,
-  manifestOverrides: Partial<PluginItem['manifest']> = {},
-  statusOverrides: Partial<PluginStatus> = {},
-): PluginItem {
+function makePlugin(id: string, manifestOverrides: Partial<PluginItem['manifest']> = {},
+  statusOverrides: Partial<PluginStatus> = {}): PluginItem {
   return {
     id,
     source: id,
-    manifest: {
-      id,
-      source: id,
-      name: `${id} Name`,
-      short_name: `${id} Short`,
-      badge: id.slice(0, 1).toUpperCase(),
-      version: '1.0.0',
-      description: '',
-      modes: [],
-      ...manifestOverrides,
-    },
+    manifest: { id, source: id, name: `${id} Name`, short_name: `${id} Short`, badge: id.slice(0, 1).toUpperCase(),
+      version: '1.0.0', description: '', modes: [], ...manifestOverrides },
     schema: { plugin_id: id, title: id, pages: [] },
     config: {},
-    status: {
-      state: 'stopped',
-      mode: 'default',
-      round: 0,
-      users: 0,
-      completed_users: 0,
-      active_target: '',
-      active_page: 0,
-      tweets: 0,
-      tags: 0,
-      db_works_saved: 0,
-      db_tags_saved: 0,
-      downloaded: 0,
-      copied: 0,
-      skipped: 0,
-      failed: 0,
-      bytes: 0,
-      speed_mb_s: 0,
-      stubbed_images: 0,
-      elapsed: 0,
-      single_creator: null,
-      ...statusOverrides,
-    },
+    status: { state: 'stopped', mode: 'default', round: 0, users: 0, completed_users: 0, active_target: '',
+      active_page: 0, tweets: 0, tags: 0, db_works_saved: 0, db_tags_saved: 0, downloaded: 0, copied: 0, skipped: 0,
+      failed: 0, bytes: 0, speed_mb_s: 0, stubbed_images: 0, elapsed: 0, single_creator: null, ...statusOverrides },
     env: { ready: true, addr: '', mode: '' },
     logs: [],
   }
@@ -95,18 +35,9 @@ test('filterVisibleOrbPlugins handles empty lists, hides subset, and preserves o
   assert.deepEqual(filterVisibleOrbPlugins([], ['a']), [])
 
   const list = [makePlugin('p1'), makePlugin('p2'), makePlugin('p3'), makePlugin('p4')]
-  assert.deepEqual(
-    filterVisibleOrbPlugins(list).map((p) => p.id),
-    ['p1', 'p2', 'p3', 'p4'],
-  )
-  assert.deepEqual(
-    filterVisibleOrbPlugins(list, []).map((p) => p.id),
-    ['p1', 'p2', 'p3', 'p4'],
-  )
-  assert.deepEqual(
-    filterVisibleOrbPlugins(list, ['p2', 'p4', 'missing']).map((p) => p.id),
-    ['p1', 'p3'],
-  )
+  assert.deepEqual(filterVisibleOrbPlugins(list).map((p) => p.id), ['p1', 'p2', 'p3', 'p4'])
+  assert.deepEqual(filterVisibleOrbPlugins(list, []).map((p) => p.id), ['p1', 'p2', 'p3', 'p4'])
+  assert.deepEqual(filterVisibleOrbPlugins(list, ['p2', 'p4', 'missing']).map((p) => p.id), ['p1', 'p3'])
   const copy = filterVisibleOrbPlugins(list)
   assert.notEqual(copy, list)
 })
@@ -142,10 +73,7 @@ test('resolvePluginBadgeTone accepts valid tones and falls back to accent', () =
   }
 
   assert.equal(resolvePluginBadgeTone(makePlugin('a', { badge_tone: undefined })), 'accent')
-  assert.equal(
-    resolvePluginBadgeTone(makePlugin('a', { badge_tone: 'unknown' as PluginBadgeTone })),
-    'accent',
-  )
+  assert.equal(resolvePluginBadgeTone(makePlugin('a', { badge_tone: 'unknown' as PluginBadgeTone })), 'accent')
 })
 
 test('isPluginOrbRunning handles regular plugins and hunter delegation', () => {
@@ -158,54 +86,29 @@ test('isPluginOrbRunning handles regular plugins and hunter delegation', () => {
   assert.equal(isPluginOrbRunning(hunter, false), false)
   assert.equal(isPluginOrbRunning(hunter, true), true)
 
-  const hunterRunningStatus = makePlugin(
-    'hunter',
-    { hide_generic_controls: true },
-    { state: 'running' },
-  )
+  const hunterRunningStatus = makePlugin('hunter', { hide_generic_controls: true }, { state: 'running' })
   assert.equal(isPluginOrbRunning(hunterRunningStatus, false), false)
 
-  const hunterWithoutFlag = makePlugin(
-    'hunter',
-    { hide_generic_controls: false },
-    { state: 'stopped' },
-  )
+  const hunterWithoutFlag = makePlugin('hunter', { hide_generic_controls: false }, { state: 'stopped' })
   assert.equal(isPluginOrbRunning(hunterWithoutFlag, true), false)
 })
 
 test('computePluginProgressRatio guards stopped/zero/non-finite and clamps to [0, 1]', () => {
+  assert.equal(computePluginProgressRatio(makePlugin('a', {}, { state: 'stopped', users: 10, completed_users: 3 })),
+    null)
+  assert.equal(computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 0, completed_users: 0 })),
+    null)
+  assert.equal(computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: -5, completed_users: 2 })),
+    null)
   assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'stopped', users: 10, completed_users: 3 })),
-    null,
-  )
-  assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 0, completed_users: 0 })),
-    null,
-  )
-  assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: -5, completed_users: 2 })),
-    null,
-  )
-  assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: Number.NaN, completed_users: 2 })),
-    null,
-  )
+    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: Number.NaN, completed_users: 2 })), null)
   assert.equal(
     computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: Number.POSITIVE_INFINITY })),
-    null,
-  )
-  assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: 3 })),
-    0.3,
-  )
-  assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: 15 })),
-    1,
-  )
-  assert.equal(
-    computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: -4 })),
-    0,
-  )
+    null)
+  assert.equal(computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: 3 })),
+    0.3)
+  assert.equal(computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: 15 })), 1)
+  assert.equal(computePluginProgressRatio(makePlugin('a', {}, { state: 'running', users: 10, completed_users: -4 })), 0)
 })
 
 test('getPluginOrbQueueCount reads queue_size, falls back to queue.length, and clamps invalid values', () => {
@@ -231,24 +134,16 @@ test('formatPluginOrbStatusText formats idle, queued, indeterminate, determinate
   const singleSync = makePlugin(
     'a',
     {},
-    {
-      state: 'running',
-      users: 10,
-      completed_users: 5,
-      active_task: makeTask({ is_single: true, display_label: 'Alice' }),
-    },
+    { state: 'running', users: 10, completed_users: 5,
+      active_task: makeTask({ is_single: true, display_label: 'Alice' }) },
   )
   assert.equal(formatPluginOrbStatusText(singleSync, true, 0), '同步中 · Alice')
 
   const singleBlankLabel = makePlugin(
     'a',
     {},
-    {
-      state: 'running',
-      users: 10,
-      completed_users: 5,
-      active_task: makeTask({ is_single: true, display_label: '   ' }),
-    },
+    { state: 'running', users: 10, completed_users: 5,
+      active_task: makeTask({ is_single: true, display_label: '   ' }) },
   )
   assert.equal(formatPluginOrbStatusText(singleBlankLabel, true, 0), '运行中 · 50%')
 })
@@ -340,30 +235,14 @@ test('stepOrbPosition eases smoothly and guards invalid or huge frame deltas', (
 
 test('applyOrbRepulsion separates overlapping orbs, respects pinned orb, and clamps to bounds', () => {
   const bounds = computeOrbSideSafeRect('left', 1280, 720)
-  const res = applyOrbRepulsion(
-    [{ x: 20, y: 200 }, { x: 20, y: 200 }],
-    [bounds, bounds],
-    60,
-    1,
-  )
+  const res = applyOrbRepulsion([{ x: 20, y: 200 }, { x: 20, y: 200 }], [bounds, bounds], 60, 1)
   assert.ok(Math.hypot(res[1].x - res[0].x, res[1].y - res[0].y) >= 59.9)
 
-  const pinnedRes = applyOrbRepulsion(
-    [{ x: 20, y: 200 }, { x: 20, y: 210 }],
-    [bounds, bounds],
-    60,
-    1,
-    new Set([0]),
-  )
+  const pinnedRes = applyOrbRepulsion([{ x: 20, y: 200 }, { x: 20, y: 210 }], [bounds, bounds], 60, 1, new Set([0]))
   assert.deepEqual(pinnedRes[0], { x: 20, y: 200 })
   assert.ok(pinnedRes[1].y > 250)
 
-  const clampedRes = applyOrbRepulsion(
-    [{ x: 10, y: 20 }, { x: 10, y: 22 }],
-    [bounds, bounds],
-    60,
-    1,
-  )
+  const clampedRes = applyOrbRepulsion([{ x: 10, y: 20 }, { x: 10, y: 22 }], [bounds, bounds], 60, 1)
   for (const pt of clampedRes) {
     assert.ok(pt.x >= bounds.minX && pt.x <= bounds.maxX)
     assert.ok(pt.y >= bounds.minY && pt.y <= bounds.maxY)
@@ -400,40 +279,21 @@ test('selectRunningCrawlerPills returns running regular and hunter plugins with 
   assert.deepEqual(selectRunningCrawlerPills([], true), [])
 
   const stopped = makePlugin('alpha', { short_name: 'Alpha' }, { state: 'stopped' })
-  const runningWithProgress = makePlugin(
-    'beta',
-    { short_name: '  ', name: 'Beta Full', badge_tone: 'info' },
-    {
-      state: 'running',
-      users: 5,
-      completed_users: 1,
-      active_target: 'bob',
-      queue_size: 2,
-    },
-  )
+  const runningWithProgress = makePlugin('beta', { short_name: '  ', name: 'Beta Full', badge_tone: 'info' },
+    { state: 'running', users: 5, completed_users: 1, active_target: 'bob', queue_size: 2 })
   const runningClamped = makePlugin(
     'gamma',
     { short_name: 'Gamma', badge_tone: 'warning' },
-    {
-      state: 'running',
-      users: 4,
-      completed_users: 9,
-      active_task: makeTask({ is_single: true, display_label: 'Alice' }),
-    },
+    { state: 'running', users: 4, completed_users: 9,
+      active_task: makeTask({ is_single: true, display_label: 'Alice' }) },
   )
-  const hunter = makePlugin(
-    'hunter',
-    { short_name: '哈基米', hide_generic_controls: true, badge_tone: 'purple' },
-    { state: 'stopped', users: 10, completed_users: 3, active_target: 'stale', queue_size: 7 },
-  )
+  const hunter = makePlugin('hunter', { short_name: '哈基米', hide_generic_controls: true, badge_tone: 'purple' },
+    { state: 'stopped', users: 10, completed_users: 3, active_target: 'stale', queue_size: 7 })
 
   const idleResult = selectRunningCrawlerPills([stopped, hunter], false)
   assert.deepEqual(idleResult, [])
 
-  const runningResult = selectRunningCrawlerPills(
-    [stopped, runningWithProgress, runningClamped, hunter],
-    true,
-  )
+  const runningResult = selectRunningCrawlerPills([stopped, runningWithProgress, runningClamped, hunter], true)
   assert.equal(runningResult.length, 3)
 
   assert.equal(runningResult[0].id, 'beta')

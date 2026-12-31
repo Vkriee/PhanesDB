@@ -17,6 +17,7 @@
   "supports_browser_probe": false,
   "supports_cookie_sync": true,
   "supports_online_unfavorite": true,
+  "supports_work_metrics_refresh": true,
   "sort_order": 1,
   "work_noun": "作品",
   "cookie_domains": ["pixiv.net", ".pixiv.net", "www.pixiv.net"],

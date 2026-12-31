@@ -15,7 +15,7 @@ namespace PhanesDB
         public static readonly Color TrayBg = Color.FromArgb(14, 14, 17); // #0e0e11
         public static readonly Color TrayBorder = Color.FromArgb(33, 33, 36); // #212124
         public static readonly Color TrayHover = Color.FromArgb(26, 26, 29); // #1a1a1d
-        public static readonly Color TrayFg = Color.FromArgb(243, 243, 243); // #f3f3f3
+        public static readonly Color TrayFg = Color.FromArgb(255, 255, 255); // #ffffff
         public static readonly Color TrayDanger = Color.FromArgb(239, 68, 68); // #ef4444
 
         // 深/浅模式派生基准锚点（来源于 tokenRegistry.ts，供冷启动直读 data/config/theme.json 派生使用）.

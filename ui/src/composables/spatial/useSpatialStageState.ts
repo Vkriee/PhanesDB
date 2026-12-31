@@ -1,24 +1,11 @@
 // @role: 沉浸空间主页/图库/文件夹三态切换与展开过渡响应式控制器
 import { computed, onBeforeUnmount, provide, ref, watch, type Ref } from 'vue'
-import {
-  createFolderExpandController,
-  type FolderExpandRect,
-  type FolderExpandTransitionPayload,
-} from './folderExpandTransition'
-import {
-  CLUSTER_FOLDER_PICKER_SOURCE,
-  DEFAULT_FOLDER_PICKER_SOURCE,
-  makeSpatialFolderEntryKey,
-  normalizeFolderPickerSource,
-  planSpatialLibraryToggle,
-  resolveSpatialBackAction,
-  resolveSpatialStageVisibility,
-  SPATIAL_STAGE_STATE_KEY,
-  type SpatialBackAction,
-  type SpatialFolderEntryIdentity,
-  type SpatialFolderEntryRecord,
-  type SpatialFolderPickerSource,
-} from './spatialStageState'
+import { createFolderExpandController, type FolderExpandRect,
+  type FolderExpandTransitionPayload } from './folderExpandTransition'
+import { CLUSTER_FOLDER_PICKER_SOURCE, DEFAULT_FOLDER_PICKER_SOURCE, makeSpatialFolderEntryKey,
+  normalizeFolderPickerSource, planSpatialLibraryToggle, resolveSpatialBackAction, resolveSpatialStageVisibility,
+  SPATIAL_STAGE_STATE_KEY, type SpatialBackAction, type SpatialFolderEntryIdentity, type SpatialFolderEntryRecord,
+  type SpatialFolderPickerSource } from './spatialStageState'
 
 export interface SpatialNavEntryTarget {
   view: string
@@ -38,6 +25,7 @@ export interface UseSpatialStageStateOptions {
   activeView: Ref<string>
   activeCreatorId: Ref<number | null>
   activeCreatorSource: Ref<string | undefined>
+  activeAuthorHandle?: Ref<string | undefined>
   activeWorkId: Ref<number | null | undefined>
   activeWorkSource?: Ref<string | undefined>
   activeWorkSeriesId?: Ref<number | null | undefined>
@@ -74,14 +62,10 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
   let enteringFolderTargetKey: string | null = null
 
   function getCurrentFolderEntryKey(): string | null {
-    return makeSpatialFolderEntryKey({
-      activeView: options.activeView.value,
-      creatorId: options.activeCreatorId.value,
-      creatorSource: options.activeCreatorSource.value,
+    return makeSpatialFolderEntryKey({ activeView: options.activeView.value, creatorId: options.activeCreatorId.value,
+      creatorSource: options.activeCreatorSource.value, authorHandle: options.activeAuthorHandle?.value,
       workId: options.activeWorkId.value,
-      workSource: options.activeWorkSource?.value,
-      seriesId: options.activeWorkSeriesId?.value,
-    })
+      workSource: options.activeWorkSource?.value, seriesId: options.activeWorkSeriesId?.value })
   }
 
   function matchingFolderEntry(): SpatialFolderEntryRecord | null {
@@ -117,15 +101,9 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
   }
 
   const visibility = computed(() =>
-    resolveSpatialStageVisibility({
-      activeView: options.activeView.value,
-      libraryOpen: libraryOpen.value,
-      clusterOpen: clusterOpen.value,
-      mindMapOpen: mindMapOpen.value,
-      trashOpen: options.trashOpen.value,
-      detailOpen: options.detailOpen.value,
-      wallpaperPaused: options.wallpaperPaused.value,
-    }),
+    resolveSpatialStageVisibility({ activeView: options.activeView.value, libraryOpen: libraryOpen.value,
+      clusterOpen: clusterOpen.value, mindMapOpen: mindMapOpen.value, trashOpen: options.trashOpen.value,
+      detailOpen: options.detailOpen.value, wallpaperPaused: options.wallpaperPaused.value }),
   )
 
   const stageView = computed(() => visibility.value.stageView)
@@ -152,10 +130,7 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
       folderReturnPickerSource.value !== null,
   )
   const canForwardToPicker = computed(
-    () =>
-      !options.detailOpen.value &&
-      forwardPickerStack.value.some((e) => e.cursor === navCursorRef.value),
-  )
+    () => !options.detailOpen.value && forwardPickerStack.value.some((e) => e.cursor === navCursorRef.value))
 
   function clearForwardPickersFrom(minCursor: number): void {
     const next = forwardPickerStack.value.filter((e) => e.cursor < minCursor)
@@ -170,16 +145,9 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
     clearForwardPickersFrom(fromCursor)
   }
 
-  provide(SPATIAL_STAGE_STATE_KEY, {
-    stageView,
-    homeStageVisible,
-    homeStageActive,
-    detailOpen: computed(() => options.detailOpen.value),
-    mindMapOpen: computed(() => mindMapOpen.value),
-    clusterOpen: computed(() => clusterOpen.value),
-    activePickerSource,
-    folderReturnPickerSource,
-  })
+  provide(SPATIAL_STAGE_STATE_KEY, { stageView, homeStageVisible, homeStageActive,
+    detailOpen: computed(() => options.detailOpen.value), mindMapOpen: computed(() => mindMapOpen.value),
+    clusterOpen: computed(() => clusterOpen.value), activePickerSource, folderReturnPickerSource })
 
   function clearFolderExpand(): void {
     folderExpandCtrl.clear()
@@ -212,10 +180,7 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
         : null
     if (!closed) return false
     closeLibrary()
-    forwardPickerStack.value = [
-      ...forwardPickerStack.value,
-      { cursor: navCursorRef.value, source: closed },
-    ]
+    forwardPickerStack.value = [...forwardPickerStack.value, { cursor: navCursorRef.value, source: closed }]
     return true
   }
 
@@ -241,10 +206,7 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
     return true
   }
 
-  function openFolderPicker(
-    source?: SpatialFolderPickerSource,
-    preferredLibrarySource?: string,
-  ): void {
+  function openFolderPicker(source?: SpatialFolderPickerSource, preferredLibrarySource?: string): void {
     clearForwardPickersFrom(navCursorRef.value)
     clearFolderExpand()
     pendingReopenPickerSource = null
@@ -270,28 +232,19 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
   }
 
   function recordFolderPickerEntry(
-    entry: SpatialFolderEntryIdentity & { pickerSource?: SpatialFolderPickerSource | null },
-  ): void {
+    entry: SpatialFolderEntryIdentity & { pickerSource?: SpatialFolderPickerSource | null }): void {
     const key = makeSpatialFolderEntryKey(entry)
     if (!key) return
-    const resolvedSource = normalizeFolderPickerSource(
-      entry.pickerSource ?? activePickerSource.value,
-    )
+    const resolvedSource = normalizeFolderPickerSource(entry.pickerSource ?? activePickerSource.value)
     pushFolderEntry(key, resolvedSource)
     enteringFolderTargetKey = key
   }
 
   function toggleLibrary(pickerSource?: SpatialFolderPickerSource): void {
     const requestedSource = normalizeFolderPickerSource(pickerSource)
-    const plan = planSpatialLibraryToggle({
-      activeView: options.activeView.value,
-      libraryOpen: libraryOpen.value,
-      clusterOpen: clusterOpen.value,
-      mindMapOpen: mindMapOpen.value,
-      trashOpen: options.trashOpen.value,
-      detailOpen: options.detailOpen.value,
-      pickerSource: requestedSource,
-    })
+    const plan = planSpatialLibraryToggle({ activeView: options.activeView.value, libraryOpen: libraryOpen.value,
+      clusterOpen: clusterOpen.value, mindMapOpen: mindMapOpen.value, trashOpen: options.trashOpen.value,
+      detailOpen: options.detailOpen.value, pickerSource: requestedSource })
     clearFolderExpand()
     pendingReopenPickerSource = null
     pendingForwardFromPicker = null
@@ -322,13 +275,9 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
   }
 
   function resolveBack(): SpatialBackAction {
-    return resolveSpatialBackAction({
-      libraryOpen: libraryOpen.value,
-      mindMapOpen: mindMapOpen.value,
-      trashOpen: options.trashOpen.value,
-      detailOpen: options.detailOpen.value,
-      folderReturnPickerSource: folderReturnPickerSource.value,
-    })
+    return resolveSpatialBackAction({ libraryOpen: libraryOpen.value, mindMapOpen: mindMapOpen.value,
+      trashOpen: options.trashOpen.value, detailOpen: options.detailOpen.value,
+      folderReturnPickerSource: folderReturnPickerSource.value })
   }
 
   function consumeReturnToPicker(canHistoryGoBack: boolean): boolean {
@@ -353,27 +302,15 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
     pendingReopenPickerSource = null
   }
 
-  function openPluginLibrary(
-    source: string,
-    pickerSource?: SpatialFolderPickerSource,
-  ): void {
+  function openPluginLibrary(source: string, pickerSource?: SpatialFolderPickerSource): void {
     openFolderPicker(pickerSource ?? DEFAULT_FOLDER_PICKER_SOURCE, source || undefined)
   }
 
-  function triggerFolderExpand(
-    originRect: FolderExpandRect | null | undefined,
-    creatorId: number,
-    source: string,
-    pickerSource?: SpatialFolderPickerSource | null,
-  ): void {
+  function triggerFolderExpand(originRect: FolderExpandRect | null | undefined, creatorId: number, source: string,
+    pickerSource?: SpatialFolderPickerSource | null): void {
     const fromPicker = pickerSource ?? (libraryOpen.value ? activePickerSource.value : null)
     if (fromPicker) {
-      recordFolderPickerEntry({
-        activeView: 'artist',
-        creatorId,
-        creatorSource: source,
-        pickerSource: fromPicker,
-      })
+      recordFolderPickerEntry({ activeView: 'artist', creatorId, creatorSource: source, pickerSource: fromPicker })
     }
     pendingForwardFromPicker = null
     pendingReopenPickerSource = null
@@ -397,29 +334,22 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
     } else if (clusterOpen.value) {
       spatialPickerOpen = CLUSTER_FOLDER_PICKER_SOURCE
     }
-    return {
-      spatialPickerOpen,
-      folderReturnPicker: folderReturnPickerSource.value,
-    }
+    return { spatialPickerOpen, folderReturnPicker: folderReturnPickerSource.value }
   }
 
-  function applySpatialSnapshot(
-    entry: SpatialNavEntryTarget,
-    spatial: SpatialNavStateSnapshot,
-  ): void {
+  function applySpatialSnapshot(entry: SpatialNavEntryTarget, spatial: SpatialNavStateSnapshot): void {
     // 退栈回图库/分组时已设置 pendingReopenPickerSource，交给后续 watch 统一打开，避免被旧快照覆盖
     if (pendingReopenPickerSource) return
 
-    const isFolder = entry.view === 'artist' || entry.view === 'work_folder' || entry.view === 'ai_failed'
+    const isFolder =
+      entry.view === 'artist' ||
+      entry.view === 'work_folder' ||
+      entry.view === 'ai_failed' ||
+      entry.view === 'favorites_folder'
     if (isFolder && spatial.folderReturnPicker) {
-      const key = makeSpatialFolderEntryKey({
-        activeView: entry.view,
-        creatorId: entry.creatorId,
-        creatorSource: entry.creatorSource,
-        workId: entry.workId,
-        workSource: entry.workSource,
-        seriesId: entry.workSeriesId,
-      })
+      const key = makeSpatialFolderEntryKey({ activeView: entry.view, creatorId: entry.creatorId,
+        creatorSource: entry.creatorSource, workId: entry.workId, workSource: entry.workSource,
+        seriesId: entry.workSeriesId })
       if (key) {
         const normalized = normalizeFolderPickerSource(spatial.folderReturnPicker)
         const stack = folderEntryStack.value
@@ -460,17 +390,9 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
   }
 
   watch(
-    () => [
-      options.activeView.value,
-      options.activeCreatorId.value,
-      options.activeCreatorSource.value,
-      options.activeWorkId.value,
-      options.activeWorkSource?.value,
-      options.activeWorkSeriesId?.value,
-      options.activeWorkChapterKey?.value,
-      options.committedSearch.value,
-      options.committedSearchAuthor.value,
-    ],
+    () => [options.activeView.value, options.activeCreatorId.value, options.activeCreatorSource.value,
+      options.activeWorkId.value, options.activeWorkSource?.value, options.activeWorkSeriesId?.value,
+      options.activeWorkChapterKey?.value, options.committedSearch.value, options.committedSearchAuthor.value],
     () => {
       if (pendingReopenPickerSource) {
         const reopenSource = pendingReopenPickerSource
@@ -505,17 +427,15 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
       const isFolder =
         options.activeView.value === 'artist' ||
         options.activeView.value === 'work_folder' ||
-        options.activeView.value === 'ai_failed'
+        options.activeView.value === 'ai_failed' ||
+      options.activeView.value === 'favorites_folder'
       if (isFolder) {
         const curKey = getCurrentFolderEntryKey()
         if (enteringFolderTargetKey && curKey === enteringFolderTargetKey) {
           enteringFolderTargetKey = null
         }
       } else if (
-        !enteringFolderTargetKey &&
-        options.activeView.value !== 'search' &&
-        options.activeView.value !== 'settings'
-      ) {
+        !enteringFolderTargetKey && options.activeView.value !== 'search' && options.activeView.value !== 'settings') {
         clearFolderEntryStack()
       }
     },
@@ -532,45 +452,11 @@ export function useSpatialStageState(options: UseSpatialStageStateOptions) {
 
   onBeforeUnmount(clearFolderExpand)
 
-  return {
-    libraryOpen,
-    mindMapOpen,
-    clusterOpen,
-    isMindMapStage,
-    isClusterStage,
-    activePickerSource,
-    folderReturnPickerSource,
-    canGoBackToPicker,
-    canForwardToPicker,
-    pendingLibrarySource,
-    pendingFolderExpand,
-    stageView,
-    homeStageVisible,
-    homeStageActive,
-    isFolderStage,
-    stagePaused,
-    homePaused,
-    folderPaused,
-    clusterPaused,
-    trashPaused,
-    showOrbs,
-    closeLibrary,
-    closeLibraryForBack,
-    consumeForwardToPicker,
-    syncNavCursor,
-    onNavBranchTruncated,
-    openFolderPicker,
-    recordFolderPickerEntry,
-    toggleLibrary,
-    resolveBack,
-    consumeReturnToPicker,
-    prepareForward,
-    openPluginLibrary,
-    triggerFolderExpand,
-    consumeFolderExpand,
-    captureSpatialSnapshot,
-    applySpatialSnapshot,
-    resetForNavigation,
-    clearFolderExpand,
-  }
+  return { libraryOpen, mindMapOpen, clusterOpen, isMindMapStage, isClusterStage, activePickerSource,
+    folderReturnPickerSource, canGoBackToPicker, canForwardToPicker, pendingLibrarySource, pendingFolderExpand,
+    stageView, homeStageVisible, homeStageActive, isFolderStage, stagePaused, homePaused, folderPaused, clusterPaused,
+    trashPaused, showOrbs, closeLibrary, closeLibraryForBack, consumeForwardToPicker, syncNavCursor,
+    onNavBranchTruncated, openFolderPicker, recordFolderPickerEntry, toggleLibrary, resolveBack, consumeReturnToPicker,
+    prepareForward, openPluginLibrary, triggerFolderExpand, consumeFolderExpand, captureSpatialSnapshot,
+    applySpatialSnapshot, resetForNavigation, clearFolderExpand }
 }

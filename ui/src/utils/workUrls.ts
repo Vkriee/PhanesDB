@@ -5,10 +5,7 @@
 import type { CreatorItem, WorkDetail, WorkItem } from '../types'
 import { getPluginManifest } from './pluginRegistry'
 
-function renderUrlTemplate(
-  template: string,
-  vars: Record<string, string | number | null | undefined>,
-): string {
+function renderUrlTemplate(template: string, vars: Record<string, string | number | null | undefined>): string {
   const tpl = String(template || '').trim()
   if (!tpl) return ''
   let missing = false
@@ -34,9 +31,7 @@ export const isDouyinFavoritesHandle = isFavoritesHandle
 export function isFavoritesFolderCreator(creator?: Partial<CreatorItem> | null): boolean {
   if (!creator) return false
   const manifest = getPluginManifest(creator.source)
-  const supportsFolderFav = Boolean(
-    manifest?.match_favorites_by_folder || manifest?.urls?.favorites_url,
-  )
+  const supportsFolderFav = Boolean(manifest?.match_favorites_by_folder || manifest?.urls?.favorites_url)
   const groupType = String(creator.group_type || '').trim().toLowerCase()
   if (groupType === 'favorites') return true
   if (!supportsFolderFav) return false
@@ -47,9 +42,7 @@ export function isFavoritesFolderCreator(creator?: Partial<CreatorItem> | null):
     .replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '')
   return Boolean(
-    isFavoritesHandle(creator.handle) ||
-      (subdir && (groupName === subdir || folderRel.startsWith(`${subdir}/`))),
-  )
+    isFavoritesHandle(creator.handle) || (subdir && (groupName === subdir || folderRel.startsWith(`${subdir}/`))))
 }
 
 export const isDouyinFavoritesCreator = isFavoritesFolderCreator
@@ -72,12 +65,7 @@ export function resolveCreatorProfileUrl(creator: CreatorItem): string {
   const favcat =
     creator.favcat !== undefined && creator.favcat >= 0 ? String(creator.favcat) : ''
 
-  return renderUrlTemplate(urls.creator_url, {
-    handle,
-    external_id: externalId,
-    creator_id: creatorId,
-    favcat,
-  })
+  return renderUrlTemplate(urls.creator_url, { handle, external_id: externalId, creator_id: creatorId, favcat })
 }
 
 export function resolveWorkWebUrl(item: WorkItem, detail?: WorkDetail | null): string {
@@ -95,24 +83,14 @@ export function resolveWorkWebUrl(item: WorkItem, detail?: WorkDetail | null): s
   const tpl = (kind && urls.work_url_by_kind?.[kind]) || urls.work_url || ''
   if (!tpl) return ''
 
-  const author = String(
-    detail?.author_handle || item.author_handle || item.creator_handle || '',
-  )
+  const author = String(detail?.author_handle || item.author_handle || item.creator_handle || '')
     .trim()
     .replace(/^@/, '')
 
-  return renderUrlTemplate(tpl, {
-    work_id: wid,
-    author,
-    author_handle: author,
-  })
+  return renderUrlTemplate(tpl, { work_id: wid, author, author_handle: author })
 }
 
-export function resolveWorkAuthorUrl(
-  item: WorkItem,
-  detail: WorkDetail | null,
-  isLikesFolder: boolean,
-): string {
+export function resolveWorkAuthorUrl(item: WorkItem, detail: WorkDetail | null, isLikesFolder: boolean): string {
   const urls = getPluginManifest(item.source)?.urls
 
   if (urls?.author_tag_search) {
@@ -159,12 +137,8 @@ export function resolveWorkAuthorUrl(
     if (urls.favorites_url && isFavoritesHandle(candidate)) return ''
     if (urls.author_numeric_only && !/^\d+$/.test(candidate)) return ''
     if (urls.author_reject_numeric && /^\d+$/.test(candidate)) return ''
-    return renderUrlTemplate(urls.author_url, {
-      author: candidate,
-      handle: candidate,
-      author_handle: candidate,
-      external_id: candidate,
-    })
+    return renderUrlTemplate(urls.author_url, { author: candidate, handle: candidate, author_handle: candidate,
+      external_id: candidate })
   }
 
   // hunter 等多源聚合插件基于 detail.source_url 兜底

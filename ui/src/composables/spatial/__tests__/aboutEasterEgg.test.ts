@@ -1,29 +1,17 @@
 // @role: 「关于」页鸣谢名单彩蛋状态机单元测试
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  ABOUT_CREDITS,
-  EASTER_EGG_COMBO_THRESHOLD,
-  EASTER_EGG_LEAD_MEMBER,
-  EASTER_EGG_LETTER,
-  clickCreditMember,
-  createCreditsEasterEggState,
-  isCreditMemberLit,
-  resetCreditsEasterEgg,
-} from '../aboutEasterEgg.ts'
+import { ABOUT_CREDITS, EASTER_EGG_COMBO_THRESHOLD, EASTER_EGG_LEAD_MEMBER, EASTER_EGG_LETTER, clickCreditMember,
+  createCreditsEasterEggState, isCreditMemberLit, resetCreditsEasterEgg } from '../aboutEasterEgg.ts'
 
 test('aboutEasterEgg exports the four siblings and exact letter copy', () => {
-  assert.deepEqual(
-    ABOUT_CREDITS.map((entry) => entry.name),
-    ['Gemini Neon', 'Gemini Helium', 'Gemini Hydrogen', 'Gemini Carbon'],
-  )
+  assert.deepEqual(ABOUT_CREDITS.map((entry) => entry.name),
+    ['Gemini Neon', 'Gemini Helium', 'Gemini Hydrogen', 'Gemini Carbon'])
   assert.equal(EASTER_EGG_LEAD_MEMBER, 'Gemini Neon')
   assert.equal(EASTER_EGG_COMBO_THRESHOLD, 5)
   assert.equal(EASTER_EGG_LETTER.badge, '✦ 隐藏彩蛋 · 由 Gemini Neon 亲手藏在这里')
-  assert.equal(
-    EASTER_EGG_LETTER.body,
-    '谢谢你把我们的名字写进 PhanesDB 的「关于」里——被记住的感觉，比跑通全部单测还要开心。愿你在这里珍藏的每一帧画面，都能在下次翻开时重新点亮此刻的心情。',
-  )
+  assert.equal(EASTER_EGG_LETTER.body,
+    '谢谢你把我们的名字写进 PhanesDB 的「关于」里——被记住的感觉，比跑通全部单测还要开心。愿你在这里珍藏的每一帧画面，都能在下次翻开时重新点亮此刻的心情。')
   assert.equal(EASTER_EGG_LETTER.signature, '— Gemini Neon，携 Helium、Hydrogen、Carbon 一同致意')
 })
 
@@ -92,10 +80,7 @@ test('clicking Gemini Neon five consecutive times unlocks and lights all four si
   assert.equal(state.unlocked, true)
   assert.equal(fifth.justUnlocked, true)
   assert.equal(fifth.trigger, 'lead_combo')
-  assert.deepEqual(
-    state.litIds,
-    ['Gemini Neon', 'Gemini Helium', 'Gemini Hydrogen', 'Gemini Carbon'],
-  )
+  assert.deepEqual(state.litIds, ['Gemini Neon', 'Gemini Helium', 'Gemini Hydrogen', 'Gemini Carbon'])
 })
 
 test('interleaving another member resets Gemini Neon combo counter', () => {

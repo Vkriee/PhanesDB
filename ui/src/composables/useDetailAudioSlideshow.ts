@@ -39,14 +39,11 @@ export function useDetailAudioSlideshow(deps: UseDetailAudioSlideshowDeps) {
     const info = raw as Partial<CompanionAudioInfo>
     const relPath = typeof info.rel_path === 'string' ? info.rel_path.trim() : ''
     if (!relPath) return null
-    return {
-      rel_path: relPath,
-      original_url: typeof info.original_url === 'string' ? info.original_url : '',
+    return { rel_path: relPath, original_url: typeof info.original_url === 'string' ? info.original_url : '',
       title: typeof info.title === 'string' ? info.title : '',
       author: typeof info.author === 'string' ? info.author : '',
       duration_ms: typeof info.duration_ms === 'number' ? info.duration_ms : 0,
-      file_size: typeof info.file_size === 'number' ? info.file_size : 0,
-    }
+      file_size: typeof info.file_size === 'number' ? info.file_size : 0 }
   })
 
   const hasAudio = computed(() => Boolean(audioMeta.value))
@@ -63,13 +60,7 @@ export function useDetailAudioSlideshow(deps: UseDetailAudioSlideshowDeps) {
   const canAutoFlip = computed(() => hasAudio.value && mediaCount.value > 1)
 
   const autoFlipRunning = computed(
-    () =>
-      canAutoFlip.value &&
-      !isPaused.value &&
-      !isPageHidden.value &&
-      !dragging.value &&
-      zoom.value <= 1.01,
-  )
+    () => canAutoFlip.value && !isPaused.value && !isPageHidden.value && !dragging.value && zoom.value <= 1.01)
 
   function ensureAudioElement(): HTMLAudioElement {
     if (audioEl) return audioEl
@@ -291,13 +282,5 @@ export function useDetailAudioSlideshow(deps: UseDetailAudioSlideshowDeps) {
     audioEl = null
   })
 
-  return {
-    hasAudio,
-    isPaused,
-    canAutoFlip,
-    togglePause,
-    setPaused,
-    notifyManualPageChange,
-    stopAndReleaseAudio,
-  }
+  return { hasAudio, isPaused, canAutoFlip, togglePause, setPaused, notifyManualPageChange, stopAndReleaseAudio }
 }

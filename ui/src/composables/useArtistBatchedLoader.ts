@@ -1,6 +1,7 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch } from 'vue'
 import { api } from '../api'
-import type { ArtistMediaFilter, CreatorItem, FavoriteSyncEvent, PluginItem, TimelineBucket, WorkItem } from '../types'
+import type { ArtistMediaFilter, CreatorItem, FavoriteSyncEvent, PluginItem, TimelineBucket, WorkItem, WorkRatingLevel } from '../types'
+import { normalizeWorkRatingFilter } from '../utils/ratingOptions'
 import { buildBucketForWork, resolveTimelineMode } from './timelineBuckets'
 import { subscribeLibraryDelta } from './libraryDeltaBus'
 
@@ -60,6 +61,7 @@ export interface ArtistLoaderProps {
   plugin?: PluginItem | null
   sortBy: string
   mediaType: ArtistMediaFilter
+  ratingLevel?: WorkRatingLevel | ''
   refreshTick: number
   favoriteSync?: FavoriteSyncEvent | null
 }
@@ -167,20 +169,21 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
   const effectiveMediaType = computed<ArtistMediaFilter>(() => {
     const val = props.mediaType || 'all'
     const supportsSidecarAudio = Boolean(
-      (props.plugin?.manifest as unknown as Record<string, unknown> | undefined)?.supports_sidecar_audio,
-    )
+      (props.plugin?.manifest as unknown as Record<string, unknown> | undefined)?.supports_sidecar_audio)
     if (props.plugin != null && !supportsSidecarAudio && (val === 'live_images' || val === 'text')) {
       return 'all'
     }
     return val
   })
 
+  const effectiveRatingLevel = computed<WorkRatingLevel | ''>(() => normalizeWorkRatingFilter(props.ratingLevel))
+
   function currentTargetKey(): string {
     return `${props.creatorSource || ''}:${props.creatorId}`
   }
 
   function currentCacheKey(): string {
-    return `${props.creatorSource || ''}:${props.creatorId}:${effectiveSortBy.value}:${effectiveMediaType.value}`
+    return `${props.creatorSource || ''}:${props.creatorId}:${effectiveSortBy.value}:${effectiveMediaType.value}:${effectiveRatingLevel.value}`
   }
 
   function wakePendingYield() {
@@ -260,17 +263,8 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
 
   function persistCacheSnapshot(cacheKey: string, complete: boolean) {
     if (total.value <= 0 || items.value.length === 0) return
-    saveArtistCache(cacheKey, {
-      creator: creator.value,
-      items: items.value,
-      timeline: timeline.value,
-      total: total.value,
-      dateRange: dateRange.value,
-      minTsSeen,
-      maxTsSeen,
-      complete,
-      refreshTick: props.refreshTick,
-    })
+    saveArtistCache(cacheKey, { creator: creator.value, items: items.value, timeline: timeline.value,
+      total: total.value, dateRange: dateRange.value, minTsSeen, maxTsSeen, complete, refreshTick: props.refreshTick })
   }
 
   function restoreTimelineMapFromBuckets(buckets: TimelineBucket[]) {
@@ -345,23 +339,15 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
         const nextOffset = items.value.length
         const isBoostingNow = boostTargetIndex > nextOffset
         const desiredChunk = isBoostingNow
-          ? Math.min(
-              ARTIST_BOOST_PAGE_SIZE,
-              Math.max(ARTIST_NEXT_PAGE_SIZE, boostTargetIndex - nextOffset + 240),
-            )
+          ? Math.min(ARTIST_BOOST_PAGE_SIZE, Math.max(ARTIST_NEXT_PAGE_SIZE, boostTargetIndex - nextOffset + 240))
           : ARTIST_NEXT_PAGE_SIZE
         const nextLimit = Math.min(desiredChunk, targetCap - nextOffset)
         if (nextLimit <= 0) break
         activePageSize = nextLimit
         const more = await api.works(
-          {
-            creator_id: props.creatorId,
-            source: props.creatorSource,
-            media_type: effectiveMediaType.value,
-            sort_by: effectiveSortBy.value,
-            offset: nextOffset,
-            limit: nextLimit,
-          },
+          { creator_id: props.creatorId, source: props.creatorSource, media_type: effectiveMediaType.value,
+            rating_level: effectiveRatingLevel.value || undefined,
+            sort_by: effectiveSortBy.value, offset: nextOffset, limit: nextLimit },
           signal,
         )
         if (seq !== loadSeq || signal.aborted) return
@@ -438,14 +424,9 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
     loadError.value = ''
     try {
       const wRes = await api.works(
-        {
-          creator_id: props.creatorId,
-          source: props.creatorSource,
-          media_type: effectiveMediaType.value,
-          sort_by: effectiveSortBy.value,
-          offset: 0,
-          limit: ARTIST_FIRST_PAGE_SIZE,
-        },
+        { creator_id: props.creatorId, source: props.creatorSource, media_type: effectiveMediaType.value,
+          rating_level: effectiveRatingLevel.value || undefined,
+          sort_by: effectiveSortBy.value, offset: 0, limit: ARTIST_FIRST_PAGE_SIZE },
         ctrl.signal,
       )
       if (seq !== loadSeq || ctrl.signal.aborted) return
@@ -457,10 +438,7 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
       if (wRes.timeline.length > 0 && timeline.value.length === 0) {
         timeline.value = wRes.timeline
       }
-      persistCacheSnapshot(
-        cacheKey,
-        items.value.length >= Math.min(total.value, ARTIST_MAX_FOLDER_ITEMS),
-      )
+      persistCacheSnapshot(cacheKey, items.value.length >= Math.min(total.value, ARTIST_MAX_FOLDER_ITEMS))
     } catch (err: any) {
       if (err?.name === 'AbortError') return
       if (seq === loadSeq) {
@@ -501,14 +479,9 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
       const [cRes, wRes] = await Promise.all([
         api.creatorDetail(props.creatorId, props.creatorSource, ctrl.signal),
         api.works(
-          {
-            creator_id: props.creatorId,
-            source: props.creatorSource,
-            media_type: effectiveMediaType.value,
-            sort_by: effectiveSortBy.value,
-            offset: 0,
-            limit: ARTIST_FIRST_PAGE_SIZE,
-          },
+          { creator_id: props.creatorId, source: props.creatorSource, media_type: effectiveMediaType.value,
+            rating_level: effectiveRatingLevel.value || undefined,
+            sort_by: effectiveSortBy.value, offset: 0, limit: ARTIST_FIRST_PAGE_SIZE },
           ctrl.signal,
         ),
       ])
@@ -522,10 +495,7 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
       if (wRes.timeline.length > 0 && timeline.value.length === 0) {
         timeline.value = wRes.timeline
       }
-      persistCacheSnapshot(
-        cacheKey,
-        items.value.length >= Math.min(total.value, ARTIST_MAX_FOLDER_ITEMS),
-      )
+      persistCacheSnapshot(cacheKey, items.value.length >= Math.min(total.value, ARTIST_MAX_FOLDER_ITEMS))
     } catch (err: any) {
       if (err?.name === 'AbortError') return
       if (seq === loadSeq) {
@@ -550,10 +520,7 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
       await loadArtistData()
       return
     }
-    const keepCount = Math.min(
-      ARTIST_MAX_FOLDER_ITEMS,
-      Math.max(ARTIST_FIRST_PAGE_SIZE, items.value.length),
-    )
+    const keepCount = Math.min(ARTIST_MAX_FOLDER_ITEMS, Math.max(ARTIST_FIRST_PAGE_SIZE, items.value.length))
     cancelActiveRequests()
     loadingMore.value = false
     const seq = loadSeq
@@ -565,14 +532,9 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
       const [cRes, wRes] = await Promise.all([
         api.creatorDetail(props.creatorId, props.creatorSource, ctrl.signal),
         api.works(
-          {
-            creator_id: props.creatorId,
-            source: props.creatorSource,
-            media_type: effectiveMediaType.value,
-            sort_by: effectiveSortBy.value,
-            offset: 0,
-            limit: keepCount,
-          },
+          { creator_id: props.creatorId, source: props.creatorSource, media_type: effectiveMediaType.value,
+            rating_level: effectiveRatingLevel.value || undefined,
+            sort_by: effectiveSortBy.value, offset: 0, limit: keepCount },
           ctrl.signal,
         ),
       ])
@@ -608,10 +570,7 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
   }
 
   watch(
-    [
-      () => props.creatorId,
-      () => props.creatorSource,
-    ],
+    [() => props.creatorId, () => props.creatorSource],
     () => {
       if (deltaTimer !== null) { clearTimeout(deltaTimer); deltaTimer = null }
       loadArtistData()
@@ -626,10 +585,7 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
   )
 
   watch(
-    [
-      () => props.sortBy,
-      () => props.mediaType,
-    ],
+    [() => props.sortBy, () => props.mediaType, () => props.ratingLevel],
     () => {
       loadWorksOnly()
     },
@@ -679,19 +635,6 @@ export function useArtistBatchedLoader(props: ArtistLoaderProps) {
     loadArtistData()
   }
 
-  return {
-    creator,
-    items,
-    timeline,
-    total,
-    dateRange,
-    loading,
-    loadingMore,
-    loadError,
-    effectiveSortBy,
-    effectiveMediaType,
-    boostToIndex,
-    ensureLoadedUpTo,
-    reload,
-  }
+  return { creator, items, timeline, total, dateRange, loading, loadingMore, loadError, effectiveSortBy,
+    effectiveMediaType, boostToIndex, ensureLoadedUpTo, reload }
 }

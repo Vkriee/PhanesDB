@@ -2,11 +2,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatNumber } from '../../api'
-import {
-  cancelAiRatingRecompute,
-  getAiRatingRecomputeStatus,
-  startAiRatingRecompute,
-} from '../../api/aiRatingRecompute'
+import { cancelAiRatingRecompute, getAiRatingRecomputeStatus,
+  startAiRatingRecompute } from '../../api/aiRatingRecompute'
 import { useAiRatingRecomputeSignals } from '../../composables/useRealtimeSync'
 import { ICONS } from '../../icons'
 import type { AiRatingRecomputeState } from '../../types'
@@ -109,10 +106,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="recompute-card"
-    data-tip="按当前分级规则与标签阈值重算已打标作品分级，不占用显卡，人工锁定分级不受影响"
-  >
+  <div class="recompute-card" data-tip="按当前分级规则与标签阈值重算已打标作品分级，不占用显卡，人工锁定分级不受影响">
     <div class="s-row-top">
       <div class="s-left">
         <div class="s-ico" v-html="ICONS.syncUpdate"></div>
@@ -123,31 +117,16 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        class="act-btn"
-        :class="isRunning ? 'act-btn-danger' : 'act-btn-primary'"
-        :disabled="pending"
-        @click="onActionClick"
-      >
+      <button type="button" class="act-btn" :class="isRunning ? 'act-btn-danger' : 'act-btn-primary'"
+        :disabled="pending" @click="onActionClick">
         {{ isRunning ? '取消重算' : '开始重算' }}
       </button>
     </div>
 
     <div v-if="isRunning || statusLine || errorText" class="recompute-body">
-      <div
-        v-if="isRunning || job?.status === 'done'"
-        class="recompute-progress-track"
-        role="progressbar"
-        :aria-valuenow="Math.round(displayPercent)"
-        aria-valuemin="0"
-        aria-valuemax="100"
-      >
-        <div
-          class="recompute-progress-fill"
-          :class="progressBarClass"
-          :style="{ width: `${displayPercent}%` }"
-        ></div>
+      <div v-if="isRunning || job?.status === 'done'" class="recompute-progress-track" role="progressbar"
+        :aria-valuenow="Math.round(displayPercent)" aria-valuemin="0" aria-valuemax="100">
+        <div class="recompute-progress-fill" :class="progressBarClass" :style="{ width: `${displayPercent}%` }"></div>
       </div>
 
       <div v-if="statusLine" class="recompute-status" :class="{ 'is-done': job?.status === 'done' }">
@@ -161,128 +140,30 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.recompute-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  min-height: 52px;
-  padding: 11px 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-}
-.s-row-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.s-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-.s-info {
-  min-width: 0;
-}
-.s-ico {
-  color: var(--text-secondary);
-  width: 22px;
-  display: flex;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.s-name {
-  font-size: 13.5px;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.s-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-.recompute-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.recompute-progress-track {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-}
-.recompute-progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 0.25s ease;
-}
-.recompute-progress-fill.is-done {
-  background: var(--status-success);
-}
-.recompute-progress-fill.is-failed {
-  background: var(--status-danger);
-}
-.recompute-status {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.45;
-}
-.recompute-status.is-done {
-  color: var(--status-success);
-}
-.recompute-error {
-  font-size: 12px;
-  color: var(--status-danger);
-  background: var(--status-danger-bg);
-  border: 1px solid var(--status-danger-border);
-  border-radius: 5px;
-  padding: 7px 10px;
-  line-height: 1.45;
-}
-.act-btn {
-  background: var(--bg-active);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--text-primary);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.14s ease;
-}
-.act-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-.act-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.act-btn-primary {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-.act-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-.act-btn-danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.act-btn-danger:hover:not(:disabled) {
-  background: var(--status-danger-hover);
-}
+.recompute-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; min-height: 52px;
+  padding: 11px 18px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.s-row-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.s-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.s-info { min-width: 0; }
+.s-ico { color: var(--text-secondary); width: 22px; display: flex; justify-content: center; flex-shrink: 0; }
+.s-name { font-size: 13.5px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.s-hint { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.recompute-body { display: flex; flex-direction: column; gap: 8px; }
+.recompute-progress-track { width: 100%; height: 6px; border-radius: 999px; background: var(--bg-input);
+  border: 1px solid var(--border-subtle); overflow: hidden; }
+.recompute-progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+.recompute-progress-fill.is-done { background: var(--status-success); }
+.recompute-progress-fill.is-failed { background: var(--status-danger); }
+.recompute-status { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; line-height: 1.45; }
+.recompute-status.is-done { color: var(--status-success); }
+.recompute-error { font-size: 12px; color: var(--status-danger); background: var(--status-danger-bg);
+  border: 1px solid var(--status-danger-border); border-radius: 5px; padding: 7px 10px; line-height: 1.45; }
+.act-btn { background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px; padding: 6px 12px; font-size: 12px;
+  color: var(--text-primary); cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.14s ease; }
+.act-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.act-btn:disabled { opacity: 0.55; cursor: default; }
+.act-btn-primary { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.act-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.act-btn-danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.act-btn-danger:hover:not(:disabled) { background: var(--status-danger-hover); }
 </style>

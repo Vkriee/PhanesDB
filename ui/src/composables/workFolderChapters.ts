@@ -12,7 +12,6 @@ export type { WorkChapterGroup }
 
 export type WorkFolderSortBy = 'page_asc' | 'page_desc'
 
-
 interface RawChapterMeta {
   index?: number
   photo_id?: string
@@ -49,10 +48,8 @@ function chapterNaturalOrder(dirName: string): [number, number, string] {
   return [1, 0, clean.toLowerCase()]
 }
 
-function compareChapterOrder(
-  a: { metaIndex: number | null; dirName: string; firstMediaIndex: number },
-  b: { metaIndex: number | null; dirName: string; firstMediaIndex: number },
-): number {
+function compareChapterOrder(a: { metaIndex: number | null; dirName: string; firstMediaIndex: number },
+  b: { metaIndex: number | null; dirName: string; firstMediaIndex: number }): number {
   if (a.metaIndex !== null && b.metaIndex !== null && a.metaIndex !== b.metaIndex) {
     return a.metaIndex - b.metaIndex
   }
@@ -64,12 +61,8 @@ function compareChapterOrder(
   return a.firstMediaIndex - b.firstMediaIndex
 }
 
-function extractChapterDirFromMedia(
-  mf: MediaFileItem,
-  creatorPrefixLower: string,
-  creatorPrefixLen: number,
-  galleryFolderLower: string,
-): string {
+function extractChapterDirFromMedia(mf: MediaFileItem, creatorPrefixLower: string, creatorPrefixLen: number,
+  galleryFolderLower: string): string {
   const norm = normalizeRelPath(mf.rel_path)
   if (!norm) return ''
   const parts = norm.split('/').filter(Boolean)
@@ -137,12 +130,7 @@ export function extractWorkChapters(detail: WorkDetail): WorkChapterGroup[] {
   let hasAnySubdir = false
 
   for (const mf of medias) {
-    const chapterDir = extractChapterDirFromMedia(
-      mf,
-      creatorPrefixLower,
-      creatorPrefix.length,
-      galleryFolderLower,
-    )
+    const chapterDir = extractChapterDirFromMedia(mf, creatorPrefixLower, creatorPrefix.length, galleryFolderLower)
     if (chapterDir) {
       hasAnySubdir = true
       let bucket = grouped.get(chapterDir)
@@ -169,25 +157,16 @@ export function extractWorkChapters(detail: WorkDetail): WorkChapterGroup[] {
     for (const [dirName, files] of grouped.entries()) {
       const meta = metaByDir.get(dirName) || metaByDir.get(dirName.toLowerCase())
       const parsedIdx = Number(meta?.index)
-      entries.push({
-        dirName,
-        mediaFiles: files,
-        meta,
+      entries.push({ dirName, mediaFiles: files, meta,
         metaIndex: Number.isFinite(parsedIdx) && parsedIdx > 0 ? parsedIdx : null,
-        firstMediaIndex: files[0]?.media_index ?? 0,
-      })
+        firstMediaIndex: files[0]?.media_index ?? 0 })
     }
 
     entries.sort(compareChapterOrder)
 
     if (entries.length >= 2 && rootFiles.length > 0) {
-      entries.push({
-        dirName: '__root__',
-        mediaFiles: rootFiles,
-        meta: undefined,
-        metaIndex: null,
-        firstMediaIndex: rootFiles[0]?.media_index ?? Number.MAX_SAFE_INTEGER,
-      })
+      entries.push({ dirName: '__root__', mediaFiles: rootFiles, meta: undefined, metaIndex: null,
+        firstMediaIndex: rootFiles[0]?.media_index ?? Number.MAX_SAFE_INTEGER })
     }
 
     if (entries.length < 2) return []
@@ -199,18 +178,10 @@ export function extractWorkChapters(detail: WorkDetail): WorkChapterGroup[] {
       const title = isRootFallback
         ? '未分话页面'
         : String(entry.meta?.title || '').trim() || parseChapterDirTitle(entry.dirName)
-      return {
-        key: entry.dirName,
-        index: idx + 1,
-        title,
-        dirName: isRootFallback ? '' : entry.dirName,
-        photoId: entry.meta?.photo_id ? String(entry.meta.photo_id) : undefined,
-        pageCount: entry.mediaFiles.length,
-        totalBytes: bytes,
-        completed: typeof entry.meta?.completed === 'boolean' ? entry.meta.completed : undefined,
-        coverMedia: entry.mediaFiles[0],
-        mediaFiles: entry.mediaFiles,
-      }
+      return { key: entry.dirName, index: idx + 1, title, dirName: isRootFallback ? '' : entry.dirName,
+        photoId: entry.meta?.photo_id ? String(entry.meta.photo_id) : undefined, pageCount: entry.mediaFiles.length,
+        totalBytes: bytes, completed: typeof entry.meta?.completed === 'boolean' ? entry.meta.completed : undefined,
+        coverMedia: entry.mediaFiles[0], mediaFiles: entry.mediaFiles }
     })
   }
 
@@ -233,18 +204,10 @@ export function extractWorkChapters(detail: WorkDetail): WorkChapterGroup[] {
         const dirName = String(ch.dir_name || '').trim()
         const key = dirName || (ch.photo_id ? `photo_${ch.photo_id}` : `chapter_${i + 1}`)
         const title = String(ch.title || '').trim() || (dirName ? parseChapterDirTitle(dirName) : `第${i + 1}话`)
-        out.push({
-          key,
-          index: i + 1,
-          title,
-          dirName,
-          photoId: ch.photo_id ? String(ch.photo_id) : undefined,
-          pageCount: slice.length,
-          totalBytes: bytes,
-          completed: typeof ch.completed === 'boolean' ? ch.completed : undefined,
-          coverMedia: slice[0],
-          mediaFiles: slice,
-        })
+        out.push({ key, index: i + 1, title, dirName, photoId: ch.photo_id ? String(ch.photo_id) : undefined,
+          pageCount: slice.length, totalBytes: bytes,
+          completed: typeof ch.completed === 'boolean' ? ch.completed : undefined, coverMedia: slice[0],
+          mediaFiles: slice })
       }
       if (out.length >= 2) return out
     }
@@ -253,33 +216,19 @@ export function extractWorkChapters(detail: WorkDetail): WorkChapterGroup[] {
   return []
 }
 
-
 export function seriesChapterAsDetail(base: WorkDetail, ch: WorkChapterGroup): WorkDetail {
-  return {
-    ...base,
-    id: ch.workRowId ?? base.id,
-    work_id: ch.workExternalId || base.work_id,
-    title: ch.workTitle || base.title,
-    source_url: ch.sourceUrl ?? base.source_url,
-  }
+  return { ...base, id: ch.workRowId ?? base.id, work_id: ch.workExternalId || base.work_id,
+    title: ch.workTitle || base.title, source_url: ch.sourceUrl ?? base.source_url }
 }
 
 function chapterPageTitle(ch: WorkChapterGroup, groupTitle: string): string {
   return ch.dirName ? `${ch.workTitle || groupTitle} · ${ch.title}` : ch.title || groupTitle
 }
 
-export function projectSeriesChapterPages(
-  base: WorkDetail,
-  ch: WorkChapterGroup,
-  sortBy: WorkFolderSortBy,
-  groupTitle: string,
-): WorkItem[] {
-  return projectMediaListToPageItems(
-    seriesChapterAsDetail(base, ch),
-    ch.mediaFiles,
-    sortBy,
-    chapterPageTitle(ch, groupTitle),
-  )
+export function projectSeriesChapterPages(base: WorkDetail, ch: WorkChapterGroup, sortBy: WorkFolderSortBy,
+  groupTitle: string): WorkItem[] {
+  return projectMediaListToPageItems(seriesChapterAsDetail(base, ch), ch.mediaFiles, sortBy,
+    chapterPageTitle(ch, groupTitle))
 }
 
 export function seriesToChapterGroups(series: WorkSeriesDetail): WorkChapterGroup[] {
@@ -287,102 +236,45 @@ export function seriesToChapterGroups(series: WorkSeriesDetail): WorkChapterGrou
   for (const sc of series.chapters || []) {
     const medias = Array.isArray(sc.media_files) ? sc.media_files : []
     if (medias.length === 0) continue
-    out.push({
-      key: sc.key,
-      index: out.length + 1,
-      title: sc.title || `第 ${out.length + 1} 话`,
-      dirName: String(sc.dir_name || ''),
-      photoId: sc.photo_id ? String(sc.photo_id) : undefined,
-      pageCount: medias.length,
-      totalBytes: Number(sc.total_bytes || 0),
-      completed: typeof sc.completed === 'boolean' ? sc.completed : undefined,
-      coverMedia: sc.cover_media || medias[0],
-      mediaFiles: medias,
-      workRowId: sc.work_row_id,
-      workExternalId: sc.work_id,
-      memberIndex: sc.member_index,
-      workTitle: sc.work_title,
-      sourceUrl: sc.source_url,
-      fullFolderPath: sc.full_folder_path,
-    })
+    out.push({ key: sc.key, index: out.length + 1, title: sc.title || `第 ${out.length + 1} 话`,
+      dirName: String(sc.dir_name || ''), photoId: sc.photo_id ? String(sc.photo_id) : undefined,
+      pageCount: medias.length, totalBytes: Number(sc.total_bytes || 0),
+      completed: typeof sc.completed === 'boolean' ? sc.completed : undefined, coverMedia: sc.cover_media || medias[0],
+      mediaFiles: medias, workRowId: sc.work_row_id, workExternalId: sc.work_id, memberIndex: sc.member_index,
+      workTitle: sc.work_title, sourceUrl: sc.source_url, fullFolderPath: sc.full_folder_path })
   }
   return out
 }
 
-export function projectMediaListToPageItems(
-  detail: WorkDetail,
-  medias: MediaFileItem[],
-  sortBy: WorkFolderSortBy,
-  titleOverride?: string,
-): WorkItem[] {
+export function projectMediaListToPageItems(detail: WorkDetail, medias: MediaFileItem[], sortBy: WorkFolderSortBy,
+  titleOverride?: string): WorkItem[] {
   const ordered = sortBy === 'page_desc' ? [...medias].reverse() : medias
   const displayTitle = titleOverride || detail.title
-  return ordered.map((mf) => ({
-    id: detail.id,
-    source: detail.source,
-    work_id: detail.work_id,
-    creator_id: detail.creator_id,
-    title: displayTitle,
-    content_text: detail.content_text,
-    is_favorite: detail.is_favorite,
-    favorited_at: detail.favorited_at,
-    published_at: detail.published_at,
-    crawled_at: detail.crawled_at,
-    media_count: 1,
-    has_video: mf.media_type === 'video' ? 1 : 0,
-    has_audio: false,
-    cover_rel_path: mf.rel_path,
-    cover_type: mf.media_type,
-    cover_width: mf.width || 1000,
-    cover_height: mf.height || 1000,
-    cover_duration_ms: mf.duration_ms || 0,
-    tags: detail.tags || [],
-    author_handle: detail.author_handle,
-    author_name: detail.author_name,
-    like_count: detail.like_count,
-    retweet_count: detail.retweet_count,
-    view_count: detail.view_count,
-    creator_handle: detail.creator_handle,
-    creator_name: detail.creator_display_name,
-    media_index: mf.media_index,
-  }))
+  return ordered.map((mf) => ({ id: detail.id, source: detail.source, work_id: detail.work_id,
+    creator_id: detail.creator_id, title: displayTitle, content_text: detail.content_text,
+    is_favorite: detail.is_favorite, favorited_at: detail.favorited_at, published_at: detail.published_at,
+    crawled_at: detail.crawled_at, media_count: 1, has_video: mf.media_type === 'video' ? 1 : 0, has_audio: false,
+    cover_rel_path: mf.rel_path, cover_type: mf.media_type, cover_width: mf.width || 1000,
+    cover_height: mf.height || 1000, cover_duration_ms: mf.duration_ms || 0, tags: detail.tags || [],
+    author_handle: detail.author_handle, author_name: detail.author_name, like_count: detail.like_count,
+    retweet_count: detail.retweet_count, view_count: detail.view_count, creator_handle: detail.creator_handle,
+    creator_name: detail.creator_display_name, media_index: mf.media_index }))
 }
 
-export function projectChaptersToWorkItems(
-  detail: WorkDetail,
-  chapters: WorkChapterGroup[],
-  sortBy: WorkFolderSortBy,
-): { items: WorkItem[]; orderedChapters: WorkChapterGroup[] } {
+export function projectChaptersToWorkItems(detail: WorkDetail, chapters: WorkChapterGroup[],
+  sortBy: WorkFolderSortBy): { items: WorkItem[]; orderedChapters: WorkChapterGroup[] } {
   const orderedChapters = sortBy === 'page_desc' ? [...chapters].reverse() : chapters
-  const items: WorkItem[] = orderedChapters.map((ch) => ({
-    id: ch.workRowId ?? detail.id,
-    source: detail.source,
-    work_id: ch.workExternalId || detail.work_id,
-    creator_id: detail.creator_id,
-    title: ch.title,
-    content_text: ch.workTitle || detail.title,
-    is_favorite: detail.is_favorite,
-    favorited_at: detail.favorited_at,
-    published_at: detail.published_at,
-    crawled_at: detail.crawled_at,
-    media_count: ch.pageCount,
-    has_video: ch.coverMedia.media_type === 'video' ? 1 : 0,
-    has_audio: false,
-    cover_rel_path: ch.coverMedia.rel_path,
-    cover_type: ch.coverMedia.media_type,
-    cover_width: ch.coverMedia.width || 1000,
-    cover_height: ch.coverMedia.height || 1000,
-    cover_duration_ms: ch.coverMedia.duration_ms || 0,
-    tags: detail.tags || [],
-    author_handle: detail.author_handle,
-    author_name: detail.author_name,
-    like_count: detail.like_count,
-    retweet_count: detail.retweet_count,
-    view_count: detail.view_count,
-    creator_handle: detail.creator_handle,
-    creator_name: detail.creator_display_name,
-    media_index: ch.coverMedia.media_index,
-  }))
+  const items: WorkItem[] = orderedChapters.map((ch) => ({ id: ch.workRowId ?? detail.id, source: detail.source,
+    work_id: ch.workExternalId || detail.work_id, creator_id: detail.creator_id, title: ch.title,
+    content_text: ch.workTitle || detail.title, is_favorite: detail.is_favorite, favorited_at: detail.favorited_at,
+    published_at: detail.published_at, crawled_at: detail.crawled_at, media_count: ch.pageCount,
+    has_video: ch.coverMedia.media_type === 'video' ? 1 : 0, has_audio: false, cover_rel_path: ch.coverMedia.rel_path,
+    cover_type: ch.coverMedia.media_type, cover_width: ch.coverMedia.width || 1000,
+    cover_height: ch.coverMedia.height || 1000, cover_duration_ms: ch.coverMedia.duration_ms || 0,
+    tags: detail.tags || [], author_handle: detail.author_handle, author_name: detail.author_name,
+    like_count: detail.like_count, retweet_count: detail.retweet_count, view_count: detail.view_count,
+    creator_handle: detail.creator_handle, creator_name: detail.creator_display_name,
+    media_index: ch.coverMedia.media_index }))
   return { items, orderedChapters }
 }
 
@@ -392,16 +284,8 @@ export function buildPageTimeline(total: number, desc: boolean): TimelineBucket[
   const buckets: TimelineBucket[] = []
   for (let i = 0; i < total; i += step) {
     const pageNo = desc ? Math.max(1, total - i) : i + 1
-    buckets.push({
-      key: `page:${desc ? 'desc' : 'asc'}:${pageNo}`,
-      label: `第 ${pageNo} 页`,
-      major_label: `P${pageNo}`,
-      mode: 'page',
-      year: 0,
-      month: 0,
-      first_index: i,
-      count: Math.min(step, total - i),
-    })
+    buckets.push({ key: `page:${desc ? 'desc' : 'asc'}:${pageNo}`, label: `第 ${pageNo} 页`, major_label: `P${pageNo}`,
+      mode: 'page', year: 0, month: 0, first_index: i, count: Math.min(step, total - i) })
   }
   return buckets
 }
@@ -414,17 +298,8 @@ export function buildChapterTimeline(orderedChapters: WorkChapterGroup[], desc: 
   for (let i = 0; i < total; i += step) {
     const ch = orderedChapters[i]
     const num = ch?.index ?? (desc ? Math.max(1, total - i) : i + 1)
-    buckets.push({
-      key: `chapter:${desc ? 'desc' : 'asc'}:${num}`,
-      label: ch?.title || `第 ${num} 话`,
-      major_label: `C${num}`,
-      mode: 'page',
-      year: 0,
-      month: 0,
-      first_index: i,
-      count: Math.min(step, total - i),
-    })
+    buckets.push({ key: `chapter:${desc ? 'desc' : 'asc'}:${num}`, label: ch?.title || `第 ${num} 话`,
+      major_label: `C${num}`, mode: 'page', year: 0, month: 0, first_index: i, count: Math.min(step, total - i) })
   }
   return buckets
 }
-

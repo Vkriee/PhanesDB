@@ -211,25 +211,18 @@ onBeforeUnmount(() => {
 
 <template>
   <nav v-if="timeline.length > 0" class="h-timeline-ruler" aria-label="横向时间轴标尺">
-    <button
-      type="button" class="htl-edge-btn" data-tip="跳到开头" aria-label="跳到开头"
-      @click="emit('scrollExtreme', 'start')" v-html="ICONS.chevLeft"
-    ></button>
+    <button type="button" class="htl-edge-btn" data-tip="跳到开头" aria-label="跳到开头" @click="emit('scrollExtreme', 'start')"
+      v-html="ICONS.chevLeft"></button>
 
-    <div
-      ref="rulerTrackEl" class="htl-track" role="slider" aria-label="时间轴定位"
-      :aria-valuemin="0" :aria-valuemax="100" :aria-valuenow="Math.round(clampedCurrentRatio * 100)"
-      @pointerenter="onTrackPointerMove" @pointermove="onTrackPointerMove"
-      @pointerleave="() => { if (!isScrubbing) isHovering = false }"
-      @pointerdown="onTrackPointerDown"
-    >
+    <div ref="rulerTrackEl" class="htl-track" role="slider" aria-label="时间轴定位" :aria-valuemin="0" :aria-valuemax="100"
+      :aria-valuenow="Math.round(clampedCurrentRatio * 100)" @pointerenter="onTrackPointerMove"
+      @pointermove="onTrackPointerMove" @pointerleave="() => { if (!isScrubbing) isHovering = false }"
+      @pointerdown="onTrackPointerDown">
       <div class="htl-rail" aria-hidden="true"></div>
       <template v-for="mk in rulerMarks" :key="mk.key">
-        <button
-          v-if="mk.kind === 'major'" type="button" class="htl-major-btn"
-          :style="{ left: `${mk.ratio * 100}%`, transform: `translate(-${mk.ratio * 100}%, -50%)` }"
-          @pointerdown.stop @click.stop="onMajorClick(mk.ratio)"
-        >{{ mk.text }}</button>
+        <button v-if="mk.kind === 'major'" type="button" class="htl-major-btn"
+          :style="{ left: `${mk.ratio * 100}%`, transform: `translate(-${mk.ratio * 100}%, -50%)` }" @pointerdown.stop
+          @click.stop="onMajorClick(mk.ratio)">{{ mk.text }}</button>
         <span v-else class="htl-dot" :style="{ left: `${mk.ratio * 100}%` }" aria-hidden="true"></span>
       </template>
 
@@ -241,70 +234,35 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <button
-      type="button" class="htl-edge-btn" data-tip="跳到末尾" aria-label="跳到末尾"
-      @click="emit('scrollExtreme', 'end')" v-html="ICONS.chevRight"
-    ></button>
+    <button type="button" class="htl-edge-btn" data-tip="跳到末尾" aria-label="跳到末尾" @click="emit('scrollExtreme', 'end')"
+      v-html="ICONS.chevRight"></button>
   </nav>
 </template>
 
 <style scoped>
-.h-timeline-ruler {
-  display: flex; align-items: center; gap: 6px;
-  height: 32px; width: 100%; padding: 0 6px;
-  background: var(--surface-transparent);
-  border: none;
-  border-radius: 999px;
-  box-shadow: none;
-  user-select: none; touch-action: none;
-}
-.htl-edge-btn {
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 22px; height: 22px; padding: 0; border: none; border-radius: 999px;
-  background: transparent; color: var(--text-secondary); cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-}
+.h-timeline-ruler { display: flex; align-items: center; gap: 6px; height: 32px; width: 100%; padding: 0 6px;
+  background: var(--surface-transparent); border: none; border-radius: 999px; box-shadow: none; user-select: none; touch-action: none; }
+.htl-edge-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; padding: 0;
+  border: none; border-radius: 999px; background: transparent; color: var(--text-secondary); cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease; }
 .htl-edge-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 .htl-edge-btn :deep(svg) { width: 14px; height: 14px; }
 
 .htl-track { position: relative; flex: 1; height: 100%; min-width: 80px; cursor: pointer; }
-.htl-rail {
-  position: absolute; left: 0; right: 0; top: 50%; height: 1px;
-  transform: translateY(-50%); background: var(--border-strong); pointer-events: none;
-}
-.htl-major-btn {
-  position: absolute; top: 50%; padding: 1px 6px;
-  border: 1px solid transparent; border-radius: 999px;
-  background: var(--surface-transparent); color: var(--text-secondary);
-  font-size: 11px; font-weight: 500; line-height: 16px; white-space: nowrap;
-  cursor: pointer; z-index: 2;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
-}
-.htl-major-btn:hover {
-  color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border);
-}
-.htl-dot {
-  position: absolute; top: 50%; width: 3px; height: 3px; border-radius: 50%;
-  transform: translate(-50%, -50%); background: var(--text-muted);
-  pointer-events: none; z-index: 1;
-}
-.htl-indicator {
-  position: absolute; top: 50%; width: 3px; height: 16px; border-radius: 999px;
-  transform: translate(-50%, -50%); background: var(--ruler-indicator);
-  box-shadow: var(--shadow-sm); pointer-events: none; z-index: 3;
-}
-.htl-hover-tick {
-  position: absolute; top: 50%; width: 1px; height: 12px;
-  transform: translate(-50%, -50%); background: var(--accent);
-  pointer-events: none; z-index: 2;
-}
-.htl-bubble {
-  position: absolute; bottom: calc(100% + 8px); padding: 4px 10px;
-  border-radius: 8px; background: var(--dialog-card-bg);
-  border: 1px solid var(--dialog-border);
-  box-shadow: var(--shadow-menu); color: var(--text-primary);
-  font-size: 11px; font-weight: 500; line-height: 16px;
-  white-space: nowrap; pointer-events: none; z-index: 10;
-}
+.htl-rail { position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); background: var(--border-strong);
+  pointer-events: none; }
+.htl-major-btn { position: absolute; top: 50%; padding: 1px 6px; border: 1px solid transparent; border-radius: 999px;
+  background: var(--surface-transparent); color: var(--text-secondary); font-size: 11px; font-weight: 500; line-height: 16px;
+  white-space: nowrap; cursor: pointer; z-index: 2; transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease; }
+.htl-major-btn:hover { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); }
+.htl-dot { position: absolute; top: 50%; width: 3px; height: 3px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: var(--text-muted); pointer-events: none; z-index: 1; }
+.htl-indicator { position: absolute; top: 50%; width: 3px; height: 16px; border-radius: 999px; transform: translate(-50%, -50%);
+  background: var(--ruler-indicator); box-shadow: var(--shadow-sm); pointer-events: none; z-index: 3; }
+.htl-hover-tick { position: absolute; top: 50%; width: 1px; height: 12px; transform: translate(-50%, -50%); background: var(--accent);
+  pointer-events: none; z-index: 2; }
+.htl-bubble { position: absolute; bottom: calc(100% + 8px); padding: 4px 10px; border-radius: 8px; background: var(--dialog-card-bg);
+  border: 1px solid var(--dialog-border); box-shadow: var(--shadow-menu); color: var(--text-primary); font-size: 11px; font-weight: 500;
+  line-height: 16px; white-space: nowrap; pointer-events: none; z-index: 10; }
 .htl-bubble.scrubbing { border-color: var(--accent-border); color: var(--accent); }
 </style>

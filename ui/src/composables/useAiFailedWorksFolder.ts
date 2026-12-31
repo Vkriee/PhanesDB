@@ -12,37 +12,17 @@ function normalizeCoverType(raw?: string): WorkItem['cover_type'] {
 
 export function failedItemToWorkItem(item: AiFailedWorkItem): WorkItem {
   const coverType = normalizeCoverType(item.cover_type)
-  return {
-    id: item.work_id,
-    source: item.source,
-    work_id: item.work_external_id || String(item.work_id),
-    creator_id: item.creator_id,
-    title: item.title || '',
-    content_text: '',
-    is_favorite: Boolean(item.is_favorite),
-    published_at: Number(item.published_at || 0),
-    crawled_at: Number(item.crawled_at || 0),
+  return { id: item.work_id, source: item.source, work_id: item.work_external_id || String(item.work_id),
+    creator_id: item.creator_id, title: item.title || '', content_text: '', is_favorite: Boolean(item.is_favorite),
+    published_at: Number(item.published_at || 0), crawled_at: Number(item.crawled_at || 0),
     media_count: Math.max(1, Number(item.media_count || 1)),
-    has_video: Boolean(item.has_video || coverType === 'video'),
-    cover_rel_path: item.cover_rel_path || '',
-    cover_type: coverType,
-    cover_width: Number(item.cover_width || 0),
-    cover_height: Number(item.cover_height || 0),
-    cover_duration_ms: Number(item.cover_duration_ms || 0),
-    tags: [],
-    author_handle: item.creator_handle || '',
-    author_name: item.creator_name || '',
-    creator_handle: item.creator_handle || '',
-    creator_name: item.creator_name || '',
-    like_count: 0,
-    retweet_count: 0,
-    view_count: 0,
-    media_index: item.media_index || 0,
-    rating_level: (item.rating_level || '') as WorkItem['rating_level'],
-    ai_error_message: item.error_message,
-    ai_failed_media_count: item.failed_media_count,
-    ai_failed_at: item.failed_at,
-  }
+    has_video: Boolean(item.has_video || coverType === 'video'), cover_rel_path: item.cover_rel_path || '',
+    cover_type: coverType, cover_width: Number(item.cover_width || 0), cover_height: Number(item.cover_height || 0),
+    cover_duration_ms: Number(item.cover_duration_ms || 0), tags: [], author_handle: item.creator_handle || '',
+    author_name: item.creator_name || '', creator_handle: item.creator_handle || '',
+    creator_name: item.creator_name || '', like_count: 0, retweet_count: 0, view_count: 0,
+    media_index: item.media_index || 0, rating_level: (item.rating_level || '') as WorkItem['rating_level'],
+    ai_error_message: item.error_message, ai_failed_media_count: item.failed_media_count, ai_failed_at: item.failed_at }
 }
 
 export interface UseAiFailedWorksFolderOptions {
@@ -193,8 +173,7 @@ export function useAiFailedWorksFolder(options: UseAiFailedWorksFolderOptions) {
     watch(options.favoriteSync, (ev) => {
       if (!ev) return
       const idx = items.value.findIndex(
-        (x) => x.source === ev.source && (x.work_external_id || String(x.work_id)) === ev.work_id,
-      )
+        (x) => x.source === ev.source && (x.work_external_id || String(x.work_id)) === ev.work_id)
       if (idx < 0) return
       const cur = items.value[idx]
       if (Boolean(cur.is_favorite) === ev.is_favorite) return
@@ -215,18 +194,6 @@ export function useAiFailedWorksFolder(options: UseAiFailedWorksFolderOptions) {
     abortLoadMore()
   })
 
-  return {
-    items,
-    total,
-    hasMore,
-    loading,
-    loadingMore,
-    loadError,
-    sourceFilter,
-    availableSources,
-    workItems,
-    filteredWorkItems,
-    reload: () => reload(false),
-    loadMore,
-  }
+  return { items, total, hasMore, loading, loadingMore, loadError, sourceFilter, availableSources, workItems,
+    filteredWorkItems, reload: () => reload(false), loadMore }
 }

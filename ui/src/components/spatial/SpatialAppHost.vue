@@ -2,17 +2,12 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { api } from '../../api'
-import {
-  GALLERY_PREFS_BRIDGE_KEY,
-  normalizeClusterGallerySortBy,
-  type SpatialGalleryPrefsPatch,
-} from '../../composables/spatial/folderClusterGalleryHelpers'
+import { GALLERY_PREFS_BRIDGE_KEY, normalizeClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch } from '../../composables/spatial/folderClusterGalleryHelpers'
 import type { SpatialSettingsSectionId } from '../../composables/spatial/settingsNavCore'
 import { resolveSpatialBackAction } from '../../composables/spatial/spatialStageState'
-import {
-  createTrashDetailReturnController,
-  onTrashDetailInvalidation,
-} from '../../composables/spatial/useTrashDetailReturn'
+import { createTrashDetailReturnController,
+  onTrashDetailInvalidation } from '../../composables/spatial/useTrashDetailReturn'
 import type { SearchResultTab } from '../../composables/search/searchResultTabs'
 import type { AiSearchMeta } from '../../composables/useAiTagSearch'
 import type { ToastAction } from '../../composables/useAppShellState'
@@ -37,10 +32,9 @@ const SpatialSettingsModal = defineAsyncComponent(() => import('./SpatialSetting
 const SpatialTrashFolderStage = defineAsyncComponent(() => import('./SpatialTrashFolderStage.vue'))
 const SpatialWallpaperPopover = defineAsyncComponent(() => import('./SpatialWallpaperPopover.vue'))
 
-const DEFAULT_WALLPAPER: WallpaperPreferences = {
-  enabled: true, mode: 'aurora', media_path: '', media_kind: 'image',
+const DEFAULT_WALLPAPER: WallpaperPreferences = { enabled: true, mode: 'aurora', media_path: '', media_kind: 'image',
   dim_opacity: 0.45, blur_px: 0, playback_rate: 1.0, muted: true, pause_when_hidden: true,
-}
+  home_favorites_opacity: 0.88, home_favorites_edges: [], home_favorites_edge_span: 0.42 }
 
 type OpenWorkPayload = {
   listTitle: string; items: WorkItem[]; index: number
@@ -67,7 +61,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'goBack'): void; (e: 'goForward'): void; (e: 'selectFavorites'): void
+  (e: 'openFavoritesFolder'): void
   (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'selectAuthorFolder', handle: string, label: string, source: string): void
   (e: 'openFailedWorksFolder'): void
   (e: 'selectChapter', key: string | null, replace?: boolean): void
   (e: 'backFromWorkFolder'): void; (e: 'leaveWorkFolder'): void; (e: 'newWindow'): void
@@ -105,8 +101,7 @@ const shellRef = ref<InstanceType<typeof SpatialShell> | null>(null)
 provide(GALLERY_PREFS_BRIDGE_KEY, {
   source: computed(() => String(props.settings.ui_state.gallery_source || '').trim().toLowerCase()),
   sortBy: computed(() => normalizeClusterGallerySortBy(props.settings.ui_state.gallery_sort_by)),
-  updatePrefs: (patch: SpatialGalleryPrefsPatch) => emit('updateGalleryPrefs', patch),
-})
+  updatePrefs: (patch: SpatialGalleryPrefsPatch) => emit('updateGalleryPrefs', patch) })
 const trashStageRef = ref<{ exitActiveFolder: () => boolean } | null>(null)
 const settingsOpen = ref(false)
 const settingsSection = ref<SpatialSettingsSectionId>('general')
@@ -135,26 +130,18 @@ const resolvedWallpaper = computed<WallpaperPreferences>(() =>
     ? { ...DEFAULT_WALLPAPER, ...props.settings.preferences.wallpaper }
     : DEFAULT_WALLPAPER,
 )
-const wallpaperPaused = computed(() =>
-  Boolean(resolvedWallpaper.value.pause_when_hidden !== false && (hostWindowHidden.value || docHidden.value)),
-)
+const wallpaperPaused = computed(
+  () => Boolean(resolvedWallpaper.value.pause_when_hidden !== false && (hostWindowHidden.value || docHidden.value)))
 const anyHunterRunning = computed(() =>
   props.hunterSessions.some((s) => Boolean(s.running) || s.runtime_state === 'running' || s.runtime_state === 'paused'),
 )
-const controlPlugin = computed<PluginItem | null>(() =>
-  controlPluginId.value ? props.plugins.find((p) => p.id === controlPluginId.value) ?? null : null,
-)
+const controlPlugin = computed<PluginItem | null>(
+  () => controlPluginId.value ? props.plugins.find((p) => p.id === controlPluginId.value) ?? null : null)
 const activeOrbPluginId = computed<string | null>(() => (hunterOpen.value ? 'hunter' : controlPluginId.value))
 const orbsAvailable = computed(
-  () => !settingsOpen.value && !trashOpen.value && !hunterOpen.value && !controlPluginId.value,
-)
+  () => !settingsOpen.value && !trashOpen.value && !hunterOpen.value && !controlPluginId.value)
 const hasActiveOverlay = computed(
-  () =>
-    settingsOpen.value ||
-    hunterOpen.value ||
-    Boolean(controlPluginId.value) ||
-    wallpaperPopoverOpen.value,
-)
+  () => settingsOpen.value || hunterOpen.value || Boolean(controlPluginId.value) || wallpaperPopoverOpen.value)
 
 function closeAllCenteredOverlays(opts?: { keepSettingsOpen?: boolean }): void {
   if (!opts?.keepSettingsOpen) settingsOpen.value = false
@@ -291,12 +278,19 @@ function onSelectCreatorFromDetail(creatorId: number, source: string): void {
   emit('selectCreator', creatorId, source)
 }
 
+function onSelectAuthorFromDetail(payload: { handle: string; label: string; source: string; creatorId?: number | null }): void {
+  closeTrashStage()
+  if (payload.creatorId && payload.creatorId > 0) emit('selectCreator', payload.creatorId, payload.source)
+  else emit('selectAuthorFolder', payload.handle, payload.label, payload.source)
+}
+
 function onLeaveDetailGoBack(): void {
   if (!props.detailContext && !trashOpen.value) closeTrashStage()
   emit('goBack')
 }
 function onLeaveDetailGoForward(): void { closeTrashStage(); emit('goForward') }
 function onLeaveDetailFavorites(): void { closeTrashStage(); emit('selectFavorites') }
+function onLeaveDetailFavoritesFolder(): void { closeTrashStage(); emit('openFavoritesFolder') }
 function onLeaveDetailToLibrary(): void { closeTrashStage(); emit('closeDetail') }
 function onLeaveDetailSubmitSearch(val: string, mt?: 'all' | 'image' | 'video', src?: string): void {
   closeTrashStage(); emit('submitSearch', val, mt, src)
@@ -371,10 +365,7 @@ function onHostMessage(ev: any): void {
 let pendingCursorSync: number | null = null
 const unregisterSpatialNavAdapter = registerSpatialNavStateAdapter({
   capture: () =>
-    shellRef.value?.captureSpatialSnapshot() ?? {
-      spatialPickerOpen: null,
-      folderReturnPicker: null,
-    },
+    shellRef.value?.captureSpatialSnapshot() ?? { spatialPickerOpen: null, folderReturnPicker: null },
   apply: (entry, spatial) => {
     shellRef.value?.applySpatialSnapshot(entry, spatial)
   },
@@ -420,11 +411,8 @@ function handleBackAction(): boolean {
   }
   const action =
     shellRef.value?.resolveBack() ??
-    resolveSpatialBackAction({
-      libraryOpen: false,
-      trashOpen: trashOpen.value,
-      detailOpen: Boolean(props.detailContext),
-    })
+    resolveSpatialBackAction({ libraryOpen: false, trashOpen: trashOpen.value,
+      detailOpen: Boolean(props.detailContext) })
   if (action === 'close_trash') {
     closeTrashStage({ restoreDetail: true })
     return true
@@ -454,208 +442,102 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
 </script>
 
 <template>
-  <SpatialShell
-    ref="shellRef"
-    :ready="ready"
-    :settings="settings"
-    :summary="summary"
-    :creators-tree="creatorsTree"
-    :plugins="plugins"
-    :refresh-tick="refreshTick"
-    :update-status="updateStatus"
-    :can-go-back="canGoBack"
-    :can-go-forward="canGoForward"
-    :active-work-chapter-key="activeWorkChapterKey"
-    :active-work-series-id="activeWorkSeriesId"
-    :detail-context="detailContext"
-    :search-input="searchInput"
-    :committed-search="committedSearch"
-    :committed-search-author="committedSearchAuthor"
-    :active-search-tab="activeSearchTab"
-    :ai-mode="aiMode"
-    :ai-loading="aiLoading"
-    :ai-groups="aiGroups"
-    :ai-raw-query="aiRawQuery"
-    :ai-pending-query="aiPendingQuery"
-    :ai-error="aiError"
-    :ai-meta="aiMeta"
-    :current-stream-sort-by="currentStreamSortBy"
-    :current-stream-media-type="currentStreamMediaType"
-    :stream-scroll-key="streamScrollKey"
-    :scroll-positions="scrollPositions"
-    :favorite-sync="favoriteSync"
-    :wallpaper-paused="wallpaperPaused"
-    :wallpaper-popover-open="wallpaperPopoverOpen"
-    :trash-open="trashOpen"
-    :settings-open="settingsOpen"
-    :overlay-open="hasActiveOverlay"
-    :any-hunter-running="anyHunterRunning"
-    @go-back="onLeaveDetailGoBack"
-    @go-forward="onLeaveDetailGoForward"
-    @select-favorites="onLeaveDetailFavorites"
-    @toggle-wallpaper-popover="toggleWallpaperPopover"
-    @open-trash="toggleTrash"
+  <SpatialShell ref="shellRef" :ready="ready" :settings="settings" :summary="summary" :creators-tree="creatorsTree"
+    :plugins="plugins" :refresh-tick="refreshTick" :update-status="updateStatus" :can-go-back="canGoBack"
+    :can-go-forward="canGoForward" :active-work-chapter-key="activeWorkChapterKey"
+    :active-work-series-id="activeWorkSeriesId" :detail-context="detailContext" :search-input="searchInput"
+    :committed-search="committedSearch" :committed-search-author="committedSearchAuthor"
+    :active-search-tab="activeSearchTab" :ai-mode="aiMode" :ai-loading="aiLoading" :ai-groups="aiGroups"
+    :ai-raw-query="aiRawQuery" :ai-pending-query="aiPendingQuery" :ai-error="aiError" :ai-meta="aiMeta"
+    :current-stream-sort-by="currentStreamSortBy" :current-stream-media-type="currentStreamMediaType"
+    :stream-scroll-key="streamScrollKey" :scroll-positions="scrollPositions" :favorite-sync="favoriteSync"
+    :wallpaper-paused="wallpaperPaused" :wallpaper-popover-open="wallpaperPopoverOpen" :trash-open="trashOpen"
+    :settings-open="settingsOpen" :overlay-open="hasActiveOverlay" :any-hunter-running="anyHunterRunning"
+    @go-back="onLeaveDetailGoBack" @go-forward="onLeaveDetailGoForward" @select-favorites="onLeaveDetailFavorites"
+    @open-favorites-folder="onLeaveDetailFavoritesFolder"
+    @toggle-wallpaper-popover="toggleWallpaperPopover" @open-trash="toggleTrash"
     @close-trash="closeTrashStage({ restoreDetail: false, alignHistoryOnDiscard: true })"
-    @close-detail-for-library="onLeaveDetailToLibrary"
-    @new-window="emit('newWindow')"
-    @open-settings="onOpenSettings"
-    @open-model-settings="openSettings('nl_search')"
-    @update-nl-search-config="onUpdateNlSearchConfig"
-    @apply-update="emit('applyUpdate')"
-    @select-running-plugin="onSelectOrbPlugin"
-    @update:search-input="emit('update:searchInput', $event)"
-    @submit-search="onLeaveDetailSubmitSearch"
-    @search-author="onLeaveDetailSearchAuthor"
-    @update-search-tab="emit('updateSearchTab', $event)"
-    @clear-search="emit('clearSearch')"
-    @toggle-ai-mode="emit('toggleAiMode')"
-    @remove-ai-group="emit('removeAiGroup', $event)"
-    @update:stream-sort-by="emit('update:streamSortBy', $event)"
-    @update:stream-media-type="emit('update:streamMediaType', $event)"
-    @select-creator="onSelectCreatorFromDetail"
+    @close-detail-for-library="onLeaveDetailToLibrary" @new-window="emit('newWindow')" @open-settings="onOpenSettings"
+    @open-model-settings="openSettings('nl_search')" @update-nl-search-config="onUpdateNlSearchConfig"
+    @apply-update="emit('applyUpdate')" @select-running-plugin="onSelectOrbPlugin"
+    @update:search-input="emit('update:searchInput', $event)" @submit-search="onLeaveDetailSubmitSearch"
+    @search-author="onLeaveDetailSearchAuthor" @update-search-tab="emit('updateSearchTab', $event)"
+    @clear-search="emit('clearSearch')" @toggle-ai-mode="emit('toggleAiMode')"
+    @remove-ai-group="emit('removeAiGroup', $event)" @update:stream-sort-by="emit('update:streamSortBy', $event)"
+    @update:stream-media-type="emit('update:streamMediaType', $event)" @select-creator="onSelectCreatorFromDetail"
+    @select-author-folder="(h, l, s) => { closeTrashStage(); emit('selectAuthorFolder', h, l, s) }"
     @open-work-in-list="emit('openWorkInList', $event)"
     @scroll-position-change="(left, key) => emit('scrollPositionChange', left, key)"
     @update:artist-sort-by="emit('update:artistSortBy', $event)"
     @update:artist-media-type="emit('update:artistMediaType', $event)"
     @update:work-folder-sort-by="emit('update:workFolderSortBy', $event)"
-    @update:target-row-height="emit('update:targetRowHeight', $event)"
-    @update-pref="(k, v) => emit('updatePref', k, v)"
-    @select-chapter="(key, rep) => emit('selectChapter', key, rep)"
-    @back-from-work-folder="emit('backFromWorkFolder')"
-    @leave-work-folder="emit('leaveWorkFolder')"
-    @open-plugin-config="onOpenPluginConfig"
-    @search-tag="onLeaveDetailSearchTag"
-    @notify="(msg, action) => emit('notify', msg, action)"
-  >
+    @update:target-row-height="emit('update:targetRowHeight', $event)" @update-pref="(k, v) => emit('updatePref', k, v)"
+    @select-chapter="(key, rep) => emit('selectChapter', key, rep)" @back-from-work-folder="emit('backFromWorkFolder')"
+    @leave-work-folder="emit('leaveWorkFolder')" @open-plugin-config="onOpenPluginConfig"
+    @search-tag="onLeaveDetailSearchTag" @notify="(msg, action) => emit('notify', msg, action)">
     <template #trash="{ stagePaused }">
-      <SpatialTrashFolderStage
-        ref="trashStageRef"
-        :target-row-height="settings.preferences.justified_target_row_height"
-        :enable-tooltips="settings.preferences.enable_animations_and_tooltips"
-        :refresh-tick="refreshTick"
-        :busy="trashActionBusy"
-        :initial-scroll-left="scrollPositions['trash_spatial'] || 0"
-        :paused="stagePaused"
+      <SpatialTrashFolderStage ref="trashStageRef" :target-row-height="settings.preferences.justified_target_row_height"
+        :enable-tooltips="settings.preferences.enable_animations_and_tooltips" :refresh-tick="refreshTick"
+        :busy="trashActionBusy" :initial-scroll-left="scrollPositions['trash_spatial'] || 0" :paused="stagePaused"
         @back="closeTrashStage({ restoreDetail: true })"
-        @update:target-row-height="emit('update:targetRowHeight', $event)"
-        @open-work-in-list="onOpenTrashWork"
-        @restore-items="emit('restoreTrashItems', $event)"
-        @request-purge-items="emit('requestPurgeTrashItems', $event)"
+        @update:target-row-height="emit('update:targetRowHeight', $event)" @open-work-in-list="onOpenTrashWork"
+        @restore-items="emit('restoreTrashItems', $event)" @request-purge-items="emit('requestPurgeTrashItems', $event)"
         @request-empty-trash="emit('requestEmptyTrash')"
-        @scroll-position-change="(left) => emit('scrollPositionChange', left, 'trash_spatial')"
-      />
+        @scroll-position-change="(left) => emit('scrollPositionChange', left, 'trash_spatial')" />
     </template>
 
     <template #plugin-orbs="{ visible }">
-      <SpatialPluginOrbs
-        :plugins="plugins"
-        :hidden-plugins="settings.plugins_global.hidden_plugins"
-        :visible="visible && orbsAvailable"
-        :active-plugin-id="activeOrbPluginId"
-        :any-hunter-running="anyHunterRunning"
-        :busy-plugin-ids="busyPluginIds"
-        :enable-animations="settings.preferences.enable_animations_and_tooltips"
-        @select-plugin="onSelectOrbPlugin"
-        @quick-start="(id) => runOrbQuickAction(id, 'start')"
-        @quick-stop="(id) => runOrbQuickAction(id, 'stop')"
-      />
+      <SpatialPluginOrbs :plugins="plugins" :hidden-plugins="settings.plugins_global.hidden_plugins"
+        :visible="visible && orbsAvailable" :active-plugin-id="activeOrbPluginId" :any-hunter-running="anyHunterRunning"
+        :busy-plugin-ids="busyPluginIds" :enable-animations="settings.preferences.enable_animations_and_tooltips"
+        @select-plugin="onSelectOrbPlugin" @quick-start="(id) => runOrbQuickAction(id, 'start')"
+        @quick-stop="(id) => runOrbQuickAction(id, 'stop')" />
     </template>
 
     <template #detail="{ mindMapOpen }">
       <Transition :name="settings.preferences.enable_animations_and_tooltips ? 'pane-fade' : ''">
-        <DetailView
-          v-if="detailContext"
-          key="spatial-detail"
-          :context="detailContext"
-          :zoom="detailZoom"
-          :strip-pref="Boolean(settings.preferences.detail_strip_mode) && !reopenTrashAfterDetail"
-          :spatial-mode="true"
-          :shortcuts-paused="hasActiveOverlay || mindMapOpen"
-          @update:zoom="emit('update:detailZoom', $event)"
-          @toggle-strip="emit('toggleStrip', $event)"
-          @switch-chapter="emit('switchChapter', $event)"
-          @notify="emit('notify', $event)"
-          @close-detail="onDetailClose"
+        <DetailView v-if="detailContext" key="spatial-detail" :context="detailContext" :zoom="detailZoom"
+          :strip-pref="Boolean(settings.preferences.detail_strip_mode) && !reopenTrashAfterDetail" :spatial-mode="true"
+          :shortcuts-paused="hasActiveOverlay || mindMapOpen" @update:zoom="emit('update:detailZoom', $event)"
+          @toggle-strip="emit('toggleStrip', $event)" @switch-chapter="emit('switchChapter', $event)"
+          @notify="emit('notify', $event)" @close-detail="onDetailClose"
           @change-index="(idx, mIdx) => emit('changeDetailIndex', idx, mIdx)"
-          @change-media-index="emit('changeDetailMediaIndex', $event)"
-          @search-tag="onLeaveDetailSearchTag"
-          @select-creator="onSelectCreatorFromDetail"
-        />
+          @change-media-index="emit('changeDetailMediaIndex', $event)" @search-tag="onLeaveDetailSearchTag"
+          @select-creator="onSelectCreatorFromDetail" @select-author="onSelectAuthorFromDetail" />
       </Transition>
     </template>
 
     <template #overlays>
-      <SpatialWallpaperPopover
-        v-if="mountedOverlays.wallpaper || wallpaperPopoverOpen"
-        :open="wallpaperPopoverOpen"
-        :wallpaper="resolvedWallpaper"
-        @close="wallpaperPopoverOpen = false"
-        @update-wallpaper="emit('updateWallpaper', $event)"
-        @open-wallpaper-settings="openSettings('wallpaper')"
-        @notify="emit('notify', $event)"
-      />
+      <SpatialWallpaperPopover v-if="mountedOverlays.wallpaper || wallpaperPopoverOpen" :open="wallpaperPopoverOpen"
+        :wallpaper="resolvedWallpaper" @close="wallpaperPopoverOpen = false"
+        @update-wallpaper="emit('updateWallpaper', $event)" @open-wallpaper-settings="openSettings('wallpaper')"
+        @notify="emit('notify', $event)" />
 
-      <SpatialPluginControlModal
-        v-if="mountedOverlays.control || Boolean(controlPlugin)"
-        :open="Boolean(controlPlugin)"
-        :plugin="controlPlugin"
-        @close="controlPluginId = null"
-        @plugin-updated="emit('pluginUpdated', $event)"
-        @open-config="onOpenPluginConfig"
-        @notify="emit('notify', $event)"
-      />
+      <SpatialPluginControlModal v-if="mountedOverlays.control || Boolean(controlPlugin)" :open="Boolean(controlPlugin)"
+        :plugin="controlPlugin" @close="controlPluginId = null" @plugin-updated="emit('pluginUpdated', $event)"
+        @open-config="onOpenPluginConfig" @notify="emit('notify', $event)" />
 
-      <SpatialHunterOverlay
-        v-if="mountedOverlays.hunter || hunterOpen"
-        :open="hunterOpen"
-        :sessions="hunterSessions"
-        :active-session-id="activeHunterSessionId"
-        :latest-chat-delta="latestHuntChatDelta"
-        :latest-candidate="latestHuntCandidate"
-        :auto-focus-session-id="autoFocusHunterSessionId"
-        @close="hunterOpen = false"
-        @select-session="emit('selectHunterSession', $event)"
-        @create-session="emit('createHunterSession')"
-        @delete-session="emit('deleteHunterSession', $event)"
-        @session-updated="emit('hunterSessionUpdated', $event)"
-        @input-focused="emit('hunterInputFocused')"
-        @open-config="onOpenPluginConfig('hunter')"
-        @notify="emit('notify', $event)"
-      />
+      <SpatialHunterOverlay v-if="mountedOverlays.hunter || hunterOpen" :open="hunterOpen" :sessions="hunterSessions"
+        :active-session-id="activeHunterSessionId" :latest-chat-delta="latestHuntChatDelta"
+        :latest-candidate="latestHuntCandidate" :auto-focus-session-id="autoFocusHunterSessionId"
+        @close="hunterOpen = false" @select-session="emit('selectHunterSession', $event)"
+        @create-session="emit('createHunterSession')" @delete-session="emit('deleteHunterSession', $event)"
+        @session-updated="emit('hunterSessionUpdated', $event)" @input-focused="emit('hunterInputFocused')"
+        @open-config="onOpenPluginConfig('hunter')" @notify="emit('notify', $event)" />
 
-      <SpatialSettingsModal
-        v-if="mountedOverlays.settings || settingsOpen"
-        :open="settingsOpen"
-        :initial-section="settingsSection"
-        :initial-sub-page="settingsSubPage"
-        :settings="settings"
-        :theme-api="themeApi"
-        :summary="summary"
-        :cache-stats="cacheStats"
-        :plugins="plugins"
-        :cdp-hub-status="cdpHubStatus"
-        :scanning="scanning"
-        :refresh-tick="refreshTick"
-        :update-status="updateStatus"
-        :checking-update="checkingUpdate"
-        :applying-update="applyingUpdate"
-        @close="settingsOpen = false"
-        @update-pref="(k, v) => emit('updatePref', k, v)"
-        @update-wallpaper="emit('updateWallpaper', $event)"
+      <SpatialSettingsModal v-if="mountedOverlays.settings || settingsOpen" :open="settingsOpen"
+        :initial-section="settingsSection" :initial-sub-page="settingsSubPage" :settings="settings"
+        :theme-api="themeApi" :summary="summary" :cache-stats="cacheStats" :plugins="plugins"
+        :cdp-hub-status="cdpHubStatus" :scanning="scanning" :refresh-tick="refreshTick" :update-status="updateStatus"
+        :checking-update="checkingUpdate" :applying-update="applyingUpdate" @close="settingsOpen = false"
+        @update-pref="(k, v) => emit('updatePref', k, v)" @update-wallpaper="emit('updateWallpaper', $event)"
         @update-plugins-global="emit('updatePluginsGlobal', $event)"
-        @update:cdp-hub-status="emit('update:cdpHubStatus', $event)"
-        @reorder-plugins="emit('reorderPlugins', $event)"
-        @plugin-updated="emit('pluginUpdated', $event)"
-        @refresh-plugins="emit('refreshPlugins')"
-        @select-creator="onSelectCreatorFromSettings"
-        @open-failed-works-folder="onOpenFailedWorksFolder"
-        @open-control-modal="onOpenControlFromSettings"
-        @trigger-scan="emit('triggerScan')"
-        @check-update="emit('checkUpdate')"
-        @apply-update="emit('applyUpdate')"
-        @reset-settings="emit('resetSettings')"
-        @notify="emit('notify', $event)"
-      />
+        @update:cdp-hub-status="emit('update:cdpHubStatus', $event)" @reorder-plugins="emit('reorderPlugins', $event)"
+        @plugin-updated="emit('pluginUpdated', $event)" @refresh-plugins="emit('refreshPlugins')"
+        @select-creator="onSelectCreatorFromSettings" @open-failed-works-folder="onOpenFailedWorksFolder"
+        @open-control-modal="onOpenControlFromSettings" @trigger-scan="emit('triggerScan')"
+        @check-update="emit('checkUpdate')" @apply-update="emit('applyUpdate')" @reset-settings="emit('resetSettings')"
+        @notify="emit('notify', $event)" />
     </template>
   </SpatialShell>
 </template>

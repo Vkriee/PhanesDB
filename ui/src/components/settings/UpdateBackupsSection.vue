@@ -2,11 +2,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { formatBytes, formatDateTime, formatNumber } from '../../api'
-import {
-  clearAllMigrationBackups,
-  deleteMigrationBackup,
-  fetchMigrationBackups,
-} from '../../api/backups'
+import { clearAllMigrationBackups, deleteMigrationBackup, fetchMigrationBackups } from '../../api/backups'
 import { ICONS } from '../../icons'
 import type { MigrationBackupItem } from '../../types'
 
@@ -40,10 +36,7 @@ function applyBackupsResponse(res: {
     typeof res.total_bytes === 'number'
       ? res.total_bytes
       : list.reduce((sum, item) => sum + (item.size_bytes || 0), 0)
-  if (
-    confirmingBackupId.value &&
-    !list.some((item) => item.backup_id === confirmingBackupId.value)
-  ) {
+  if (confirmingBackupId.value && !list.some((item) => item.backup_id === confirmingBackupId.value)) {
     confirmingBackupId.value = null
   }
   if (list.length === 0) {
@@ -175,10 +168,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="bak-card"
-    data-tip="版本更新前执行数据迁移时自动创建的数据库回滚备份，正常运行满 7 天后自动清理"
-  >
+  <div class="bak-card" data-tip="版本更新前执行数据迁移时自动创建的数据库回滚备份，正常运行满 7 天后自动清理">
     <div class="s-card-head">
       <div class="s-left">
         <div class="s-ico" v-html="ICONS.restore"></div>
@@ -199,13 +189,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="s-ctrl">
-        <button
-          type="button"
-          class="act-btn"
-          :class="{ 'act-btn-primary': backupsExpanded }"
-          :aria-expanded="backupsExpanded"
-          @click="toggleBackupsPanel"
-        >
+        <button type="button" class="act-btn" :class="{ 'act-btn-primary': backupsExpanded }"
+          :aria-expanded="backupsExpanded" @click="toggleBackupsPanel">
           {{ backupsExpanded ? '收起列表' : '展开列表' }}
         </button>
       </div>
@@ -221,40 +206,22 @@ onBeforeUnmount(() => {
           </template>
         </div>
         <div class="bak-toolbar-actions">
-          <button
-            type="button"
-            class="act-btn act-btn-sm"
-            :disabled="backupsLoading || backupsBusy"
-            @click="loadBackups"
-          >
+          <button type="button" class="act-btn act-btn-sm" :disabled="backupsLoading || backupsBusy"
+            @click="loadBackups">
             {{ backupsLoading ? '刷新中…' : '刷新' }}
           </button>
           <template v-if="backupItems.length > 0">
             <template v-if="confirmingClearAll">
-              <button
-                type="button"
-                class="act-btn act-btn-sm act-btn-danger"
-                :disabled="backupsBusy"
-                @click="confirmClearAllBackups"
-              >
+              <button type="button" class="act-btn act-btn-sm act-btn-danger" :disabled="backupsBusy"
+                @click="confirmClearAllBackups">
                 {{ backupsBusy ? '清理中…' : '确认清空全部？' }}
               </button>
-              <button
-                type="button"
-                class="act-btn act-btn-sm"
-                :disabled="backupsBusy"
-                @click="cancelClearAll"
-              >
+              <button type="button" class="act-btn act-btn-sm" :disabled="backupsBusy" @click="cancelClearAll">
                 取消
               </button>
             </template>
-            <button
-              v-else
-              type="button"
-              class="act-btn act-btn-sm act-btn-danger"
-              :disabled="backupsLoading || backupsBusy"
-              @click="requestClearAll"
-            >
+            <button v-else type="button" class="act-btn act-btn-sm act-btn-danger"
+              :disabled="backupsLoading || backupsBusy" @click="requestClearAll">
               一键清理
             </button>
           </template>
@@ -275,19 +242,11 @@ onBeforeUnmount(() => {
         暂无可清理的数据库备份
       </div>
       <div v-else class="bak-list">
-        <div
-          v-for="item in backupItems"
-          :key="item.backup_id"
-          class="bak-item"
-        >
+        <div v-for="item in backupItems" :key="item.backup_id" class="bak-item">
           <div class="bak-meta">
             <div class="bak-label" :title="backupTooltip(item)">
               {{ item.label }}
-              <span
-                v-if="item.migrations.length > 1"
-                class="bak-count-chip"
-                :title="backupTooltip(item)"
-              >
+              <span v-if="item.migrations.length > 1" class="bak-count-chip" :title="backupTooltip(item)">
                 {{ item.migrations.length }} 项迁移
               </span>
             </div>
@@ -307,30 +266,17 @@ onBeforeUnmount(() => {
           </div>
           <div class="bak-actions">
             <template v-if="confirmingBackupId === item.backup_id">
-              <button
-                type="button"
-                class="act-btn act-btn-sm act-btn-danger"
-                :disabled="backupsBusy"
-                @click="confirmDeleteBackup(item)"
-              >
+              <button type="button" class="act-btn act-btn-sm act-btn-danger" :disabled="backupsBusy"
+                @click="confirmDeleteBackup(item)">
                 {{ backupsBusy ? '删除中…' : '确认删除' }}
               </button>
-              <button
-                type="button"
-                class="act-btn act-btn-sm"
-                :disabled="backupsBusy"
-                @click="confirmingBackupId = null"
-              >
+              <button type="button" class="act-btn act-btn-sm" :disabled="backupsBusy"
+                @click="confirmingBackupId = null">
                 取消
               </button>
             </template>
-            <button
-              v-else
-              type="button"
-              class="act-btn act-btn-sm act-btn-danger"
-              :disabled="backupsBusy"
-              @click="requestDeleteBackup(item.backup_id)"
-            >
+            <button v-else type="button" class="act-btn act-btn-sm act-btn-danger" :disabled="backupsBusy"
+              @click="requestDeleteBackup(item.backup_id)">
               删除
             </button>
           </div>
@@ -341,195 +287,40 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.bak-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  min-height: 52px;
-  padding: 11px 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-.s-card-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-.s-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-.s-ico {
-  width: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-.s-name {
-  font-size: 14px;
-  color: var(--text-primary);
-}
-.s-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 3px;
-  line-height: 1.45;
-}
-.s-ctrl {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-.act-btn {
-  background: var(--bg-active);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 7px 14px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.14s ease;
-}
-.act-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-.act-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.act-btn-primary {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.act-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.act-btn-danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.act-btn-danger:hover:not(:disabled) {
-  background: var(--status-danger-hover);
-  color: var(--status-danger);
-}
-.act-btn-sm {
-  padding: 5px 10px;
-  font-size: 12px;
-}
-.bak-compact-only {
-  display: none;
-}
-:root[data-info-mode='compact'] .bak-compact-only {
-  display: inline;
-}
-.bak-panel {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.bak-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.bak-summary {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.bak-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.bak-feedback {
-  font-size: 12px;
-  border-radius: 5px;
-  padding: 7px 10px;
-  border: 1px solid var(--border-subtle);
-}
-.bak-feedback.is-error {
-  color: var(--status-danger);
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-}
-.bak-feedback.is-success {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-  border-color: var(--status-success-border);
-}
-.bak-empty {
-  font-size: 12px;
-  color: var(--text-muted);
-  padding: 10px 4px;
-}
-.bak-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.bak-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 9px 12px;
-  border-radius: 5px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-subtle);
-}
-.bak-meta {
-  min-width: 0;
-  flex: 1;
-}
-.bak-label {
-  font-size: 13px;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.bak-count-chip {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  color: var(--text-secondary);
-  background: var(--bg-active);
-  border: 1px solid var(--border-subtle);
-}
-.bak-sub {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.bak-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
+.bak-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; min-height: 52px;
+  padding: 11px 18px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.s-card-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.s-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.s-ico { width: 22px; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); flex-shrink: 0; }
+.s-name { font-size: 14px; color: var(--text-primary); }
+.s-hint { font-size: 12px; color: var(--text-muted); margin-top: 3px; line-height: 1.45; }
+.s-ctrl { display: flex; align-items: center; gap: 11px; font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
+.act-btn { background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px; padding: 7px 14px; font-size: 12.5px;
+  color: var(--text-primary); cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.14s ease; }
+.act-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.act-btn:disabled { opacity: 0.6; cursor: default; }
+.act-btn-primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.act-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.act-btn-danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.act-btn-danger:hover:not(:disabled) { background: var(--status-danger-hover); color: var(--status-danger); }
+.act-btn-sm { padding: 5px 10px; font-size: 12px; }
+.bak-compact-only { display: none; }
+:root[data-info-mode='compact'] .bak-compact-only { display: inline; }
+.bak-panel { border-top: 1px solid var(--border-subtle); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.bak-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bak-summary { font-size: 12px; color: var(--text-secondary); }
+.bak-toolbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.bak-feedback { font-size: 12px; border-radius: 5px; padding: 7px 10px; border: 1px solid var(--border-subtle); }
+.bak-feedback.is-error { color: var(--status-danger); background: var(--status-danger-bg); border-color: var(--status-danger-border); }
+.bak-feedback.is-success { color: var(--status-success); background: var(--status-success-bg); border-color: var(--status-success-border); }
+.bak-empty { font-size: 12px; color: var(--text-muted); padding: 10px 4px; }
+.bak-list { display: flex; flex-direction: column; gap: 6px; }
+.bak-item { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 12px; border-radius: 5px;
+  background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle); }
+.bak-meta { min-width: 0; flex: 1; }
+.bak-label { font-size: 13px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bak-count-chip { font-size: 11px; padding: 1px 6px; border-radius: 999px; color: var(--text-secondary); background: var(--bg-active);
+  border: 1px solid var(--border-subtle); }
+.bak-sub { margin-top: 3px; font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.bak-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 </style>

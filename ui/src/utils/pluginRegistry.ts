@@ -99,9 +99,7 @@ export function getPluginWorkNoun(sourceOrId?: string | null): string {
 }
 
 export function getPluginBadgeTone(sourceOrId?: string | null): PluginBadgeTone {
-  const raw = String(
-    getPluginManifest(sourceOrId)?.badge_tone || getSourceMeta(sourceOrId)?.badge_tone || '',
-  )
+  const raw = String(getPluginManifest(sourceOrId)?.badge_tone || getSourceMeta(sourceOrId)?.badge_tone || '')
     .trim()
     .toLowerCase() as PluginBadgeTone
   return VALID_BADGE_TONES.has(raw) ? raw : 'accent'

@@ -124,7 +124,7 @@ flowchart LR
 | :--- | :--- |
 | **桌面宿主** | C#（.NET Framework `csc.exe` 零重型 IDE 依赖编译）、Windows DWM API、WebView2 |
 | **前端界面** | Vue 3.5、TypeScript 5.7、Vite 6、CSS `color-mix()` 主题派生、Rive Canvas |
-| **核心后端** | Python 3.14 Async、`websockets`、`httpx[http2,socks]`、`aiofiles`、`Pillow`、`lxml` |
+| **核心后端** | Python 3.14 Async、`websockets`、`httpx[http2,socks]`、`Pillow` |
 | **数据存储** | SQLite（WAL 模式 + FTS5 全文检索）、分库隔离与原子落盘 |
 | **本地 AI** | `onnxruntime-directml`（可选 `onnxruntime-gpu` / `onnxruntime`）、`numpy` |
 
@@ -176,6 +176,9 @@ python tools\bootstrap.py --launch-after
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+> [!TIP]
+> 方式 A（`tools/bootstrap.py`）会识别 `requirements.txt` 中的 `# no-deps` 标记，以 `--no-deps` 安装 `onnxruntime-directml`（跳过 `sympy`、`mpmath`、`protobuf`、`packaging`、`flatbuffers` 等约 78 MB 的离线工具依赖）。手动执行方式 B 时若也想保持精简，可先装其余依赖再用 `--no-deps` 安装 `onnxruntime-directml>=1.19.0`。
 
 > [!TIP]
 > 默认安装 `onnxruntime-directml` 以支持各类 Windows GPU 通用加速；如需切换为 NVIDIA CUDA 12 或纯 CPU，可在 `.venv` 中卸载 `onnxruntime-directml` 后改安装 `onnxruntime-gpu>=1.19.0` 或 `onnxruntime>=1.19.0`。

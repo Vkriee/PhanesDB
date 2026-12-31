@@ -103,27 +103,15 @@ onBeforeUnmount(() => {
 
     <!-- 中栏：宽度充足时严格处于顶栏几何正中，宽度不足时平滑向软件标题靠拢 -->
     <div class="search-wrap">
-      <SearchCommandBox
-        :search-query="searchQuery"
-        :placeholder="placeholder"
-        :ai-mode="aiSearchMode"
-        :ai-loading="aiSearchLoading"
-        @update:search-query="(val) => emit('update:searchQuery', val)"
+      <SearchCommandBox :search-query="searchQuery" :placeholder="placeholder" :ai-mode="aiSearchMode"
+        :ai-loading="aiSearchLoading" @update:search-query="(val) => emit('update:searchQuery', val)"
         @submit-search="(val, mt) => emit('submitSearch', val, mt)"
-        @search-author="(h, l) => emit('searchAuthor', h, l)"
-        @clear-search="emit('clearSearch')"
-        @select-creator="(id, src) => emit('selectCreator', id, src)"
-        @toggle-ai-mode="emit('toggleAiSearchMode')"
-      />
+        @search-author="(h, l) => emit('searchAuthor', h, l)" @clear-search="emit('clearSearch')"
+        @select-creator="(id, src) => emit('selectCreator', id, src)" @toggle-ai-mode="emit('toggleAiSearchMode')" />
 
       <Transition name="update-pop">
-        <button
-          v-if="updateStatus?.has_update"
-          type="button"
-          class="update-pill-btn no-drag"
-          :data-tip="updateTooltip"
-          @click.stop="emit('applyUpdate')"
-        >
+        <button v-if="updateStatus?.has_update" type="button" class="update-pill-btn no-drag" :data-tip="updateTooltip"
+          @click.stop="emit('applyUpdate')">
           <span class="update-dot"></span>
           <span>更新</span>
         </button>
@@ -132,22 +120,11 @@ onBeforeUnmount(() => {
 
     <!-- 右栏：新建互通窗口 + 全局设置齿轮 + 窗口控制三键（前端统一渲染以无缝继承主题与透明背景） -->
     <div class="top-actions no-drag">
-      <button
-        type="button"
-        class="gear-btn"
-        data-tip="新建窗口 (Ctrl+N)"
-        @click="emit('newWindow')"
-        v-html="ICONS.newWindow"
-      ></button>
+      <button type="button" class="gear-btn" data-tip="新建窗口 (Ctrl+N)" @click="emit('newWindow')"
+        v-html="ICONS.newWindow"></button>
 
-      <button
-        type="button"
-        class="gear-btn"
-        :class="{ active: settingsActive }"
-        data-tip="设置"
-        @click="emit('toggleSettings')"
-        v-html="ICONS.gear"
-      ></button>
+      <button type="button" class="gear-btn" :class="{ active: settingsActive }" data-tip="设置"
+        @click="emit('toggleSettings')" v-html="ICONS.gear"></button>
 
       <WindowControls />
     </div>
@@ -171,109 +148,26 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 60;
 }
-.brand-cell {
-  display: flex;
-  align-items: center;
-  padding-right: 12px;
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  flex-shrink: 0;
-}
-.brand-ico-img {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-  display: block;
-  border-radius: 5px;
-}
-.brand-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-}
+.brand-cell { display: flex; align-items: center; padding-right: 12px; }
+.brand { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; }
+.brand-ico-img { width: 26px; height: 26px; object-fit: contain; display: block; border-radius: 5px; }
+.brand-title { font-size: 13px; font-weight: 500; color: var(--text-primary); letter-spacing: 0.2px; white-space: nowrap; }
 
-.search-wrap {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
-}
-.update-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 5px;
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
-}
-.update-pill-btn:hover {
-  filter: brightness(1.1);
-}
-.update-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 6px var(--accent);
-}
+.search-wrap { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.update-pill-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 5px;
+  border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 500;
+  white-space: nowrap; flex-shrink: 0; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
+.update-pill-btn:hover { filter: brightness(1.1); }
+.update-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .update-pop-enter-active,
-.update-pop-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
+.update-pop-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
 .update-pop-enter-from,
-.update-pop-leave-to {
-  opacity: 0;
-  transform: translateX(-6px) scale(0.95);
-}
+.update-pop-leave-to { opacity: 0; transform: translateX(-6px) scale(0.95); }
 
-.top-actions {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  padding-left: 12px;
-  height: 100%;
-  flex-shrink: 0;
-}
-.gear-btn {
-  width: 36px;
-  height: 32px;
-  border-radius: 4px;
-  background: transparent;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 6px;
-  color: var(--text-primary);
-  opacity: 0.85;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
-}
-.gear-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  opacity: 1;
-}
-.gear-btn.active {
-  background: var(--bg-active);
-  color: var(--accent);
-  opacity: 1;
-  box-shadow: inset 0 0 0 1px var(--accent-border);
-}
+.top-actions { display: flex; align-items: center; justify-self: end; padding-left: 12px; height: 100%; flex-shrink: 0; }
+.gear-btn { width: 36px; height: 32px; border-radius: 4px; background: transparent; border: none; display: flex; align-items: center;
+  justify-content: center; margin-right: 6px; color: var(--text-primary); opacity: 0.85; cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+.gear-btn:hover { background: var(--bg-hover); color: var(--text-primary); opacity: 1; }
+.gear-btn.active { background: var(--bg-active); color: var(--accent); opacity: 1; box-shadow: inset 0 0 0 1px var(--accent-border); }
 </style>

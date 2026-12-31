@@ -21,13 +21,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (
-    e: 'updateField',
-    dottedKey: string,
-    value: any,
-    sectionId: string,
-    autoCrawlRefs?: PluginTargetRef[],
-  ): void
+  (e: 'updateField', dottedKey: string, value: any, sectionId: string, autoCrawlRefs?: PluginTargetRef[]): void
   (e: 'notify', text: string): void
   (e: 'selectCreator', creatorId: number, source: string): void
 }>()
@@ -118,20 +112,10 @@ function setAllFavcats(mode: 'all' | 'invert' | 'none') {
     </div>
 
     <div class="rows-surface">
-      <TargetGalleryRow
-        v-for="cat in FAVCATS"
-        :key="cat"
-        :source="source"
-        :title="favcatTitle(cat)"
-        :badge-text="`#${cat}`"
-        :creator="creatorForFavcat(cat)"
-        :selectable="true"
-        :selected="isFavcatSelected(cat)"
-        :thumb-height="68"
-        empty-hint="暂无本地图集"
-        @row-click="toggleFavcat(cat)"
-        @open-creator="(c) => emit('selectCreator', c.id, c.source)"
-      >
+      <TargetGalleryRow v-for="cat in FAVCATS" :key="cat" :source="source" :title="favcatTitle(cat)"
+        :badge-text="`#${cat}`" :creator="creatorForFavcat(cat)" :selectable="true" :selected="isFavcatSelected(cat)"
+        :thumb-height="68" empty-hint="暂无本地图集" @row-click="toggleFavcat(cat)"
+        @open-creator="(c) => emit('selectCreator', c.id, c.source)">
         <template #leading>
           <span class="fav-checkbox" :class="{ checked: isFavcatSelected(cat) }" aria-hidden="true">
             <span v-if="isFavcatSelected(cat)" class="fav-check-ico" v-html="ICONS.check"></span>
@@ -139,23 +123,15 @@ function setAllFavcats(mode: 'all' | 'invert' | 'none') {
         </template>
 
         <template #actions>
-          <SingleCrawlActionBtn
-            :plugin="plugin"
+          <SingleCrawlActionBtn :plugin="plugin"
             :target-ref="{
               kind: 'collection',
               value: String(cat),
               label: favcatTitle(cat),
             }"
-            :match-values="[`favcat_${cat}`, String(cat)]"
-            @notify="emit('notify', $event)"
-          />
-          <button
-            v-if="creatorForFavcat(cat)"
-            type="button"
-            class="open-btn"
-            data-tip="打开收藏夹"
-            @click.stop="emit('selectCreator', creatorForFavcat(cat)!.id, creatorForFavcat(cat)!.source)"
-          >
+            :match-values="[`favcat_${cat}`, String(cat)]" @notify="emit('notify', $event)" />
+          <button v-if="creatorForFavcat(cat)" type="button" class="open-btn" data-tip="打开收藏夹"
+            @click.stop="emit('selectCreator', creatorForFavcat(cat)!.id, creatorForFavcat(cat)!.source)">
             <span class="open-ico" v-html="ICONS.folder"></span>
           </button>
         </template>
@@ -165,132 +141,38 @@ function setAllFavcats(mode: 'all' | 'invert' | 'none') {
 </template>
 
 <style scoped>
-.favcat-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+.favcat-section { display: flex; flex-direction: column; gap: 10px; }
 
-.favcat-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 28px;
-}
+.favcat-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
 
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.toolbar-left { display: flex; align-items: center; gap: 8px; }
 
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.toolbar-actions { display: flex; align-items: center; gap: 6px; }
 
-.save-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-.save-pill.saving {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.save-pill.saved {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-}
-.save-ico {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
-}
+.save-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 8px; border-radius: 999px; }
+.save-pill.saving { color: var(--accent); background: var(--accent-soft); }
+.save-pill.saved { color: var(--status-success); background: var(--status-success-bg); }
+.save-ico { display: inline-flex; width: 11px; height: 11px; }
 
-.rows-surface {
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  overflow: hidden;
-}
+.rows-surface { border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-surface); overflow: hidden; }
 
-.fav-checkbox {
-  width: 17px;
-  height: 17px;
-  border-radius: 5px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--bg-input);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-.fav-checkbox.checked {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-accent);
-}
-.fav-check-ico {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
-}
-.fav-check-ico :deep(svg) {
-  width: 11px;
-  height: 11px;
-}
+.fav-checkbox { width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--border-strong); background: var(--bg-input);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease; }
+.fav-checkbox.checked { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.fav-check-ico { display: inline-flex; width: 11px; height: 11px; }
+.fav-check-ico :deep(svg) { width: 11px; height: 11px; }
 
-.open-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
+.open-btn { width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-muted);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.55;
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
 :deep(.tg-row:hover) .open-btn,
-.open-btn:focus-visible {
-  opacity: 1;
-}
-.open-btn:hover {
-  background: var(--bg-card);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-.open-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.open-btn:focus-visible { opacity: 1; }
+.open-btn:hover { background: var(--bg-card); border-color: var(--border-strong); color: var(--text-primary); }
+.open-ico { display: inline-flex; align-items: center; justify-content: center; }
 
-.mini-btn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
-.mini-btn:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
+.mini-btn { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--bg-card);
+  color: var(--text-secondary); font-size: 11.5px; cursor: pointer; white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease; }
+.mini-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text-primary); }
 </style>

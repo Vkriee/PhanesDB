@@ -54,35 +54,20 @@ const {
 const showFolders = computed(() => (actionFilter.value === 'all' || actionFilter.value === 'folder') && folders.value.length > 0)
 const showWorks = computed(() => actionFilter.value !== 'folder' && !(actionFilter.value === 'all' && folders.value.length > 0 && sortedItems.value.length === 0))
 
-const sortOptions = [
-  { label: '移入最新', value: 'trashed_desc' },
-  { label: '移入最早', value: 'trashed_asc' },
-  { label: '即将清除', value: 'expires_asc' },
-  { label: '发布最新', value: 'published_desc' },
-  { label: '发布最早', value: 'published_asc' },
-  { label: '最高点赞', value: 'likes_desc' },
-]
+const sortOptions = [{ label: '移入最新', value: 'trashed_desc' }, { label: '移入最早', value: 'trashed_asc' },
+  { label: '即将清除', value: 'expires_asc' }, { label: '发布最新', value: 'published_desc' },
+  { label: '发布最早', value: 'published_asc' }, { label: '最高点赞', value: 'likes_desc' }]
 
-const actionFilterOptions = computed(() => [
-  { label: '全部', value: 'all' },
+const actionFilterOptions = computed(() => [{ label: '全部', value: 'all' },
   { label: folderCount.value > 0 ? `文件夹 (${folderCount.value})` : '文件夹', value: 'folder' },
-  { label: '删除', value: 'delete' },
-  { label: '取消收藏', value: 'unfavorite' },
-  { label: '黑名单', value: 'blacklist' },
-])
+  { label: '删除', value: 'delete' }, { label: '取消收藏', value: 'unfavorite' }, { label: '黑名单', value: 'blacklist' }])
 
-const rowHeightOptions = [
-  { label: '紧凑视图', value: 170 },
-  { label: '标准视图', value: 247 },
-  { label: '大图视图', value: 344 },
-]
+const rowHeightOptions = [{ label: '紧凑视图', value: 170 }, { label: '标准视图', value: 247 }, { label: '大图视图', value: 344 }]
 
 const normalizedRowHeight = computed(() => {
   const sizes = [170, 247, 344]
   return sizes.reduce(
-    (best, val) => (Math.abs(val - props.targetRowHeight) < Math.abs(best - props.targetRowHeight) ? val : best),
-    247,
-  )
+    (best, val) => (Math.abs(val - props.targetRowHeight) < Math.abs(best - props.targetRowHeight) ? val : best), 247)
 })
 
 function itemKey(item: Pick<WorkItem, 'id' | 'source'>): string {
@@ -159,8 +144,7 @@ const selectedTargets = computed(() => {
 })
 
 const isAllSelected = computed(
-  () => sortedItems.value.length > 0 && selectedTargets.value.length === sortedItems.value.length,
-)
+  () => sortedItems.value.length > 0 && selectedTargets.value.length === sortedItems.value.length)
 
 watch(actionFilter, () => {
   selectedKeys.value = new Set()
@@ -200,11 +184,7 @@ function toggleSelectAll() {
 }
 
 function onOpenWork(index: number) {
-  emit('openWorkInList', {
-    listTitle: '回收站',
-    items: sortedItems.value,
-    index,
-  })
+  emit('openWorkInList', { listTitle: '回收站', items: sortedItems.value, index })
 }
 
 function onOpenFolderWork(index: number) { const f = activeFolder.value; emit('openWorkInList', { listTitle: f ? `回收站 / ${f.display_name || f.handle}` : '回收站', items: activeFolderItems.value, index }) }
@@ -235,9 +215,8 @@ function formatRemaining(days: number): string {
   return `${days} 天后清除`
 }
 
-const emptyText = computed(() =>
-  actionFilter.value === 'all' ? '回收站为空' : actionFilter.value === 'folder' ? '暂无已移入回收站的文件夹' : '当前筛选下暂无作品',
-)
+const emptyText = computed(
+  () => actionFilter.value === 'all' ? '回收站为空' : actionFilter.value === 'folder' ? '暂无已移入回收站的文件夹' : '当前筛选下暂无作品')
 </script>
 
 <template>
@@ -270,85 +249,41 @@ const emptyText = computed(() =>
       <div v-if="activeFolder" class="pa-right"><div class="toolbar"><button type="button" class="tb-pill trash-restore-btn" :disabled="busy" @click="restoreFolder(activeFolder, workActions.notify)"><span class="tb-ico-svg" v-html="ICONS.restore"></span><span>还原文件夹</span></button><button type="button" class="tb-danger" :disabled="busy" @click="requestPurgeFolder(activeFolder)"><span class="tb-ico-svg" v-html="ICONS.trash"></span><span>彻底删除</span></button></div></div>
       <div v-else class="pa-right">
         <div class="toolbar">
-          <button
-            type="button"
-            class="tb-icon"
-            :class="{ active: selectMode }"
-            :disabled="sortedItems.length === 0 && !selectMode"
-            :data-tip="selectMode ? '退出多选' : '多选'"
-            @click="toggleSelectMode"
-          >
+          <button type="button" class="tb-icon" :class="{ active: selectMode }"
+            :disabled="sortedItems.length === 0 && !selectMode" :data-tip="selectMode ? '退出多选' : '多选'"
+            @click="toggleSelectMode">
             <span class="tb-ico-svg" v-html="ICONS.tbSelect"></span>
             <span v-if="selectMode && selectedTargets.length > 0" class="select-count">
               {{ selectedTargets.length }}
             </span>
           </button>
 
-          <button
-            v-if="selectMode && sortedItems.length > 0"
-            type="button"
-            class="tb-icon"
-            :class="{ active: isAllSelected }"
-            :data-tip="isAllSelected ? '取消全选' : '全选'"
-            @click="toggleSelectAll"
-            v-html="ICONS.tbSelectAll"
-          ></button>
+          <button v-if="selectMode && sortedItems.length > 0" type="button" class="tb-icon"
+            :class="{ active: isAllSelected }" :data-tip="isAllSelected ? '取消全选' : '全选'" @click="toggleSelectAll"
+            v-html="ICONS.tbSelectAll"></button>
 
           <template v-if="selectMode && selectedTargets.length > 0">
-            <button
-              type="button"
-              class="tb-pill trash-restore-btn"
-              :disabled="busy"
-              @click="onBatchRestore"
-            >
+            <button type="button" class="tb-pill trash-restore-btn" :disabled="busy" @click="onBatchRestore">
               <span class="tb-ico-svg" v-html="ICONS.restore"></span>
               <span>还原</span>
             </button>
 
-            <button
-              type="button"
-              class="tb-danger"
-              :disabled="busy"
-              @click="onBatchPurge"
-            >
+            <button type="button" class="tb-danger" :disabled="busy" @click="onBatchPurge">
               <span class="tb-ico-svg" v-html="ICONS.trash"></span>
               <span>彻底删除</span>
             </button>
           </template>
 
-          <FluentSelect
-            v-model="sortBy"
-            :options="sortOptions"
-            :icon="ICONS.tbSort"
-            icon-only
-            tip="排序方式"
-          />
+          <FluentSelect v-model="sortBy" :options="sortOptions" :icon="ICONS.tbSort" icon-only tip="排序方式" />
 
-          <FluentSelect
-            v-model="actionFilter"
-            :options="actionFilterOptions"
-            :icon="ICONS.tbFilter"
-            icon-only
-            tip="操作筛选"
-          />
+          <FluentSelect v-model="actionFilter" :options="actionFilterOptions" :icon="ICONS.tbFilter" icon-only
+            tip="操作筛选" />
 
-          <FluentSelect
-            :model-value="normalizedRowHeight"
-            :options="rowHeightOptions"
-            :icon="ICONS.tbGrid"
-            icon-only
-            tip="视图尺寸"
-            @update:model-value="emit('update:targetRowHeight', Number($event))"
-          />
+          <FluentSelect :model-value="normalizedRowHeight" :options="rowHeightOptions" :icon="ICONS.tbGrid" icon-only
+            tip="视图尺寸" @update:model-value="emit('update:targetRowHeight', Number($event))" />
 
-          <button
-            type="button"
-            class="tb-icon trash-empty-icon-btn"
-            :disabled="trashCount === 0 || busy"
-            data-tip="清空回收站"
-            @click="emit('requestEmptyTrash')"
-            v-html="ICONS.trash"
-          ></button>
+          <button type="button" class="tb-icon trash-empty-icon-btn" :disabled="trashCount === 0 || busy"
+            data-tip="清空回收站" @click="emit('requestEmptyTrash')" v-html="ICONS.trash"></button>
         </div>
       </div>
     </div>
@@ -385,43 +320,20 @@ const emptyText = computed(() =>
         <TrashFolderCard v-for="f in folders" :key="`${f.source}:${f.id}`" :item="f" :busy="busy" :pending-action="getFolderPendingAction(f.source, f.id)" @open="openFolder($event, workActions.notify)" @restore="restoreFolder($event, workActions.notify)" @purge="requestPurgeFolder" />
       </div>
       <div v-if="actionFilter === 'folder' && !loadError && folders.length === 0" class="trash-state-wrap">{{ emptyText }}</div>
-      <JustifiedGrid
-        v-else-if="showWorks"
-      :items="sortedItems"
-      :timeline="EMPTY_TIMELINE"
-      :target-row-height="targetRowHeight"
-      :enable-tooltips="enableTooltips"
-      :select-mode="selectMode"
-      :selected-ids="EMPTY_IDS"
-      :selected-keys="selectedKeys"
-      :initial-scroll-top="initialScrollTop || 0"
-      :total-count="total"
-      :paused="paused"
-      :show-heart="false"
-      disable-context-menu
-      :empty-text="emptyText"
-      @open-work="onOpenWork"
-      @toggle-select-item="toggleSelectItem"
-      @scroll-position-change="emit('scrollPositionChange', $event)"
-    >
+      <JustifiedGrid v-else-if="showWorks" :items="sortedItems" :timeline="EMPTY_TIMELINE"
+        :target-row-height="targetRowHeight" :enable-tooltips="enableTooltips" :select-mode="selectMode"
+        :selected-ids="EMPTY_IDS" :selected-keys="selectedKeys" :initial-scroll-top="initialScrollTop || 0"
+        :total-count="total" :paused="paused" :show-heart="false" disable-context-menu :empty-text="emptyText"
+        @open-work="onOpenWork" @toggle-select-item="toggleSelectItem"
+        @scroll-position-change="emit('scrollPositionChange', $event)">
       <template #cell-top-left="{ item, selectMode: inSelect }">
-        <div
-          v-if="asTrash(item).linked_count > 1 || asTrash(item).last_error"
-          class="trash-top-left"
-          :class="{ 'in-select': inSelect }"
-        >
-          <span
-            v-if="asTrash(item).linked_count > 1"
-            class="trash-linked-badge"
-            :data-tip="asTrash(item).linked_folders.join(' / ')"
-          >
+        <div v-if="asTrash(item).linked_count > 1 || asTrash(item).last_error" class="trash-top-left"
+          :class="{ 'in-select': inSelect }">
+          <span v-if="asTrash(item).linked_count > 1" class="trash-linked-badge"
+            :data-tip="asTrash(item).linked_folders.join(' / ')">
             ×{{ asTrash(item).linked_count }}
           </span>
-          <span
-            v-if="asTrash(item).last_error"
-            class="trash-err-badge"
-            :data-tip="asTrash(item).last_error"
-          >
+          <span v-if="asTrash(item).last_error" class="trash-err-badge" :data-tip="asTrash(item).last_error">
             待重试
           </span>
         </div>
@@ -429,22 +341,10 @@ const emptyText = computed(() =>
 
       <template #cell-top-right="{ item, selectMode: inSelect }">
         <div v-if="!inSelect" class="j-cell-actions trash-top-right-actions" @click.stop>
-          <button
-            type="button"
-            class="trash-act-btn restore"
-            data-tip="还原"
-            :disabled="busy"
-            @click="emit('restoreItems', [{ id: item.id, source: item.source }])"
-            v-html="ICONS.restore"
-          ></button>
-          <button
-            type="button"
-            class="trash-act-btn purge"
-            data-tip="彻底删除"
-            :disabled="busy"
-            @click="emit('requestPurgeItems', [{ id: item.id, source: item.source }])"
-            v-html="ICONS.trash"
-          ></button>
+          <button type="button" class="trash-act-btn restore" data-tip="还原" :disabled="busy"
+            @click="emit('restoreItems', [{ id: item.id, source: item.source }])" v-html="ICONS.restore"></button>
+          <button type="button" class="trash-act-btn purge" data-tip="彻底删除" :disabled="busy"
+            @click="emit('requestPurgeItems', [{ id: item.id, source: item.source }])" v-html="ICONS.trash"></button>
         </div>
       </template>
 
@@ -462,281 +362,87 @@ const emptyText = computed(() =>
 </template>
 
 <style scoped>
-.pinned-artist-header {
-  flex-shrink: 0;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 15px 18px;
-  margin-bottom: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
+.pinned-artist-header { flex-shrink: 0; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;
+  padding: 15px 18px; margin-bottom: 13px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 
-.pa-left {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  min-width: 0;
-  flex: 1;
-}
+.pa-left { display: flex; align-items: center; gap: 15px; min-width: 0; flex: 1; }
 
-.trash-avatar {
-  width: 66px;
-  height: 66px;
-  border-radius: 50%;
-  background: var(--bg-elevated);
-  border: 2px solid var(--border-strong);
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.trash-avatar :deep(svg) {
-  width: 26px;
-  height: 26px;
-}
+.trash-avatar { width: 66px; height: 66px; border-radius: 50%; background: var(--bg-elevated); border: 2px solid var(--border-strong);
+  color: var(--text-secondary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.trash-avatar :deep(svg) { width: 26px; height: 26px; }
 
-.pa-info {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
+.pa-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 
-.pa-name-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
+.pa-name-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
 
-.pa-name {
-  font-size: 18.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
+.pa-name { font-size: 18.5px; font-weight: 600; color: var(--text-primary); }
 
-.pa-stats {
-  font-size: 12px;
-  color: var(--text-muted);
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-}
+.pa-stats { font-size: 12px; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap; }
 
-.trash-retry-stat {
-  color: var(--status-warning);
-}
+.trash-retry-stat { color: var(--status-warning); }
 
-.pa-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-shrink: 0;
-}
+.pa-right { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; }
 
-.tb-ico-svg {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.tb-ico-svg { display: inline-flex; align-items: center; justify-content: center; }
 
-.select-count {
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
+.select-count { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .tb-icon:disabled,
 .tb-pill:disabled,
-.tb-danger:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
+.tb-danger:disabled { opacity: 0.42; cursor: not-allowed; }
 
-.trash-restore-btn {
-  color: var(--accent);
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-}
-.trash-restore-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-}
+.trash-restore-btn { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
+.trash-restore-btn:hover:not(:disabled) { border-color: var(--accent); }
 
-.trash-empty-icon-btn:hover:not(:disabled) {
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-}
+.trash-empty-icon-btn:hover:not(:disabled) { background: var(--status-danger-bg); color: var(--status-danger); }
 
-.sub-date {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 10px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+.sub-date { font-size: 12.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; flex-shrink: 0; display: flex;
+  align-items: center; gap: 10px; }
 
-.sub-note {
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
+.sub-note { font-size: 11.5px; font-weight: 400; color: var(--text-muted); display: inline-flex; align-items: center; gap: 8px; }
 
-.sub-retry-btn {
-  padding: 2px 9px;
-  border-radius: 5px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-.sub-retry-btn:hover {
-  border-color: var(--accent);
-}
+.sub-retry-btn { padding: 2px 9px; border-radius: 5px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
+  color: var(--text-primary); font-size: 11.5px; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+.sub-retry-btn:hover { border-color: var(--accent); }
 
-.trash-state-wrap {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+.trash-state-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
 
-.trash-spinner {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 2.5px solid var(--border-strong);
-  border-top-color: var(--accent);
-  animation: trash-spin 0.75s linear infinite;
-}
+.trash-spinner { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--border-strong); border-top-color: var(--accent);
+  animation: trash-spin 0.75s linear infinite; }
 
 @keyframes trash-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
 
-.trash-top-left {
-  position: absolute;
-  top: 7px;
-  left: 7px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  pointer-events: auto;
-  z-index: 4;
-  transition: left 0.14s ease;
-}
-.trash-top-left.in-select {
-  left: 33px;
-}
+.trash-top-left { position: absolute; top: 7px; left: 7px; display: flex; align-items: center; gap: 4px; pointer-events: auto; z-index: 4;
+  transition: left 0.14s ease; }
+.trash-top-left.in-select { left: 33px; }
 
 .trash-linked-badge,
-.trash-err-badge {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: var(--media-fg);
-  line-height: 1.3;
-}
+.trash-err-badge { font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: var(--media-fg); line-height: 1.3; }
 
-.trash-linked-badge {
-  background: var(--media-scrim);
-  color: var(--media-fg);
-}
+.trash-linked-badge { background: var(--media-scrim); color: var(--media-fg); }
 
-.trash-err-badge {
-  background: color-mix(in srgb, var(--status-warning) 86%, var(--bg-window-solid));
-  color: var(--media-fg);
-}
+.trash-err-badge { background: color-mix(in srgb, var(--status-warning) 86%, var(--bg-window-solid)); color: var(--media-fg); }
 
-.trash-top-right-actions {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  opacity: 0;
-  transform: translateY(-2px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-  z-index: 5;
-}
+.trash-top-right-actions { position: absolute; top: 7px; right: 7px; display: flex; align-items: center; gap: 5px; opacity: 0;
+  transform: translateY(-2px); transition: opacity 0.15s ease, transform 0.15s ease; z-index: 5; }
 
-.trash-act-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: none;
-  background: var(--media-scrim-strong);
-  color: var(--media-fg);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
-}
-.trash-act-btn:hover:not(:disabled) {
-  transform: scale(1.07);
-}
-.trash-act-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.trash-act-btn.restore:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-accent);
-}
-.trash-act-btn.purge:hover:not(:disabled) {
-  background: var(--status-danger);
-  border-color: var(--status-danger);
-  color: var(--media-fg);
-}
+.trash-act-btn { width: 28px; height: 28px; border-radius: 6px; border: none; background: var(--media-scrim-strong); color: var(--media-fg);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease; }
+.trash-act-btn:hover:not(:disabled) { transform: scale(1.07); }
+.trash-act-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.trash-act-btn.restore:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.trash-act-btn.purge:hover:not(:disabled) { background: var(--status-danger); border-color: var(--status-danger); color: var(--media-fg); }
 
-.trash-remain-badge {
-  position: absolute;
-  left: 7px;
-  bottom: 7px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--surface-transparent);
-  color: var(--media-fg);
-  font-size: 10.5px;
-  font-weight: 500;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(2px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-  z-index: 4;
-}
+.trash-remain-badge { position: absolute; left: 7px; bottom: 7px; padding: 2px 6px; border-radius: 4px;
+  background: var(--surface-transparent); color: var(--media-fg); font-size: 10.5px; font-weight: 500; pointer-events: none; opacity: 0;
+  transform: translateY(2px); transition: opacity 0.15s ease, transform 0.15s ease; z-index: 4; }
 
-.trash-view :deep(.j-item:hover .trash-top-right-actions) {
-  opacity: 1;
-  transform: translateY(0);
-}
-.trash-view :deep(.j-item:hover .trash-remain-badge) {
-  opacity: 1;
-  transform: translateY(0);
-}
-.trash-view :deep(.justified-wrap:not(.is-select-mode) .j-item:hover .media-badge) {
-  opacity: 0;
-}
-.trash-view :deep(.media-badge) {
-  transition: opacity 0.14s ease;
-}
+.trash-view :deep(.j-item:hover .trash-top-right-actions) { opacity: 1; transform: translateY(0); }
+.trash-view :deep(.j-item:hover .trash-remain-badge) { opacity: 1; transform: translateY(0); }
+.trash-view :deep(.justified-wrap:not(.is-select-mode) .j-item:hover .media-badge) { opacity: 0; }
+.trash-view :deep(.media-badge) { transition: opacity 0.14s ease; }
 .trash-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; margin-bottom: 12px; flex-shrink: 0; }
 </style>

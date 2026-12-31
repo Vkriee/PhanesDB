@@ -1,16 +1,11 @@
 import { computed, ref, type Ref } from 'vue'
 import { api } from '../api'
 import { DEFAULT_ACCENT_HEX } from '../theme'
-import {
-  ALL_CONTENT_FILTER_RATINGS,
-  normalizeContentFilterRatings,
-  type ContentFilterRating,
-} from './useWorksStreamLoader'
+import { ALL_CONTENT_FILTER_RATINGS, normalizeContentFilterRatings,
+  type ContentFilterRating } from './useWorksStreamLoader'
 import { buildSearchScrollKey, type SearchResultTab } from './search/searchResultTabs'
-import {
-  normalizeClusterGallerySortBy,
-  type SpatialGalleryPrefsPatch,
-} from './spatial/folderClusterGalleryHelpers'
+import { normalizeClusterGallerySortBy, type SpatialGalleryPrefsPatch } from './spatial/folderClusterGalleryHelpers'
+import { DEFAULT_HOME_FAVORITES_EDGE_SPAN, DEFAULT_HOME_FAVORITES_OPACITY } from './spatial/wallpaperPrefs'
 import type {
   ActiveViewType,
   AppSettings,
@@ -20,19 +15,13 @@ import type {
   WallpaperPreferences,
 } from '../types'
 
-const DEFAULT_WALLPAPER_PREFS: WallpaperPreferences = {
-  enabled: true,
-  mode: 'aurora',
-  media_path: '',
-  media_kind: 'image',
-  dim_opacity: 0.45,
-  blur_px: 0,
-  playback_rate: 1.0,
-  muted: true,
-  pause_when_hidden: true,
-}
+const DEFAULT_WALLPAPER_PREFS: WallpaperPreferences = { enabled: true, mode: 'aurora', media_path: '',
+  media_kind: 'image', dim_opacity: 0.45, blur_px: 0, playback_rate: 1.0, muted: true, pause_when_hidden: true,
+  home_favorites_opacity: DEFAULT_HOME_FAVORITES_OPACITY, home_favorites_edges: [],
+  home_favorites_edge_span: DEFAULT_HOME_FAVORITES_EDGE_SPAN }
 
-const CONTINUOUS_WALLPAPER_KEYS = new Set(['dim_opacity', 'blur_px', 'playback_rate'])
+const CONTINUOUS_WALLPAPER_KEYS = new Set(['dim_opacity', 'blur_px', 'playback_rate', 'home_favorites_opacity',
+  'home_favorites_edge_span'])
 
 export function sortPluginsBySavedOrder(list: PluginItem[], savedOrder?: string[]): PluginItem[] {
   if (!Array.isArray(savedOrder) || savedOrder.length === 0) return list
@@ -54,129 +43,44 @@ export function sortPluginsBySavedOrder(list: PluginItem[], savedOrder?: string[
 }
 
 export function createDefaultSummary(): SummaryCounts {
-  return {
-    creator_count: 0,
-    work_count: 0,
-    media_count: 0,
-    photo_count: 0,
-    video_count: 0,
-    total_bytes: 0,
-    favorite_count: 0,
-    trash_count: 0,
-    tag_count: 0,
-    db_path: '',
-    db_size_bytes: 0,
-    db_size_mb: 0,
-    databases: [],
-  }
+  return { creator_count: 0, work_count: 0, media_count: 0, photo_count: 0, video_count: 0, total_bytes: 0,
+    favorite_count: 0, trash_count: 0, tag_count: 0, db_path: '', db_size_bytes: 0, db_size_mb: 0, databases: [] }
 }
 
 export function createDefaultCacheStats(): CacheStats {
-  return {
-    thumbs_dir: '',
-    avatars_dir: '',
-    file_count: 0,
-    size_bytes: 0,
-    size_mb: 0,
-  }
+  return { thumbs_dir: '', avatars_dir: '', file_count: 0, size_bytes: 0, size_mb: 0 }
 }
 
 export function createDefaultSettings(): AppSettings {
   return {
-    preferences: {
-      theme: 'dark',
-      ui_layout: 'spatial',
-      mind_map_scrim_opacity: 0.72,
-      folder_cluster_zoom: 1.0,
-      wallpaper: { ...DEFAULT_WALLPAPER_PREFS },
-      bg_opacity: 1.0,
-      transparency_mode: 'clear',
-      accent_color: DEFAULT_ACCENT_HEX,
-      enable_animations_and_tooltips: true,
-      restore_last_session: true,
-      detail_strip_mode: false,
-      hide_search_dock_model_switcher: false,
-      teen_mode: false,
-      content_filter_ratings: [...ALL_CONTENT_FILTER_RATINGS],
-      justified_target_row_height: 247,
-      auto_start: false,
-      silent_start: false,
-      font_scale: 1.0,
-      info_visibility: 'detailed',
-      cats_plugin_order: [],
-    },
+    preferences: { theme: 'dark', ui_layout: 'spatial', mind_map_scrim_opacity: 0.72, folder_cluster_zoom: 1.0,
+      folder_cluster_wide_canvas: false,
+      wallpaper: { ...DEFAULT_WALLPAPER_PREFS }, bg_opacity: 1.0, transparency_mode: 'clear',
+      accent_color: DEFAULT_ACCENT_HEX, enable_animations_and_tooltips: true, restore_last_session: true,
+      detail_strip_mode: false, hide_search_dock_model_switcher: false, teen_mode: false,
+      content_filter_ratings: [...ALL_CONTENT_FILTER_RATINGS], justified_target_row_height: 247, auto_start: false,
+      silent_start: false, font_scale: 1.0, info_visibility: 'detailed', cats_plugin_order: [] },
     plugins_global: {
       hidden_plugins: [],
-      paths: {
-        library_root: '',
-      },
-      chrome: {
-        chrome_debug_addr: '127.0.0.1:9222',
-        chrome_profile: '',
-        stub_browser_images: true,
-        block_browser_videos: true,
-      },
-      network: {
-        concurrency_per_host: 6,
-        connect_timeout: 10.0,
-        read_timeout: 30.0,
-        retry_times: 3,
-        use_system_proxy: true,
-        proxy: null,
-      },
-      llm: {
-        api_base: 'https://api.openai.com/v1',
-        api_key: '',
-        model: 'gpt-4o-mini',
-        timeout_sec: 45,
-        reasoning_effort: 'low',
-        use_system_proxy: true,
-        proxy: null,
-      },
-      nl_search: {
-        api_base: '',
-        api_key: '',
-        model: '',
-        timeout_sec: null,
-        reasoning_effort: '',
-        use_system_proxy: null,
-        proxy: null,
-        extra_body: '',
-      },
+      paths: { library_root: '' },
+      chrome: { chrome_debug_addr: '127.0.0.1:9222', chrome_profile: '', stub_browser_images: true,
+        block_browser_videos: true },
+      network: { concurrency_per_host: 6, connect_timeout: 10.0, read_timeout: 30.0, retry_times: 3,
+        use_system_proxy: true, proxy: null },
+      llm: { api_base: 'https://api.openai.com/v1', api_key: '', model: 'gpt-4o-mini', timeout_sec: 45,
+        reasoning_effort: 'low', use_system_proxy: true, proxy: null },
+      nl_search: { api_base: '', api_key: '', model: '', timeout_sec: null, reasoning_effort: '',
+        use_system_proxy: null, proxy: null, extra_body: '' },
     },
-    storage: {
-      db_path: '',
-      thumbs_dir: '',
-      avatars_dir: '',
-    },
-    ui_state: {
-      active_view: 'gallery',
-      active_plugin_id: 'twitter',
-      active_creator_id: null,
-      active_creator_source: 'twitter',
-      active_work_id: null,
-      active_work_source: '',
-      work_folder_sort_by: 'page_asc',
-      active_hunter_session_id: null,
-      sidebar_collapsed: false,
-      sidebar_width: 256,
-      cats_expanded: true,
-      hunter_expanded: true,
-      artists_expanded: true,
-      expanded_artist_sources: ['twitter'],
-      expanded_artist_groups: [],
-      gallery_source: '',
-      gallery_sort_by: 'works_desc',
-      favorites_sort_by: 'published_desc',
-      favorites_media_type: 'all',
-      artist_sort_by: 'published_desc',
-      artist_media_type: 'all',
-      search_sort_by: 'published_desc',
-      search_media_type: 'all',
-      sort_by: 'published_desc',
-      filter_media_type: 'all',
-      window: { x: null, y: null, width: 1520, height: 960, maximized: false },
-    },
+    storage: { db_path: '', thumbs_dir: '', avatars_dir: '' },
+    ui_state: { active_view: 'gallery', active_plugin_id: 'twitter', active_creator_id: null,
+      active_creator_source: 'twitter', active_work_id: null, active_work_source: '', work_folder_sort_by: 'page_asc',
+      active_hunter_session_id: null, sidebar_collapsed: false, sidebar_width: 256, cats_expanded: true,
+      hunter_expanded: true, artists_expanded: true, expanded_artist_sources: ['twitter'], expanded_artist_groups: [],
+      gallery_source: '', gallery_sort_by: 'works_desc', favorites_sort_by: 'published_desc',
+      favorites_media_type: 'all', artist_sort_by: 'published_desc', artist_media_type: 'all',
+      search_sort_by: 'published_desc', search_media_type: 'all', sort_by: 'published_desc', filter_media_type: 'all',
+      window: { x: null, y: null, width: 1520, height: 960, maximized: false } },
   }
 }
 
@@ -186,6 +90,8 @@ interface UseAppShellStateDeps {
   previousNonSettingsView: Ref<ActiveViewType>
   committedSearch: Ref<string>
   committedSearchAuthor: Ref<string>
+  onBeforeEnableTeenMode?: () => void
+  onEnableTeenModeFailed?: () => void
 }
 
 export interface ToastAction {
@@ -200,6 +106,8 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     previousNonSettingsView,
     committedSearch,
     committedSearchAuthor,
+    onBeforeEnableTeenMode,
+    onEnableTeenModeFailed,
   } = deps
 
   const toastMessage = ref('')
@@ -262,7 +170,7 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     if (saveStateTimer) clearTimeout(saveStateTimer)
     saveStateTimer = setTimeout(() => {
       const toSave = { ...settings.value.ui_state }
-      if (toSave.active_view === 'search' || toSave.active_view === 'ai_failed') {
+      if (toSave.active_view === 'search' || toSave.active_view === 'ai_failed' || toSave.active_view === 'favorites_folder') {
         toSave.active_view = previousNonSettingsView.value || 'gallery'
       }
       api.saveSettings({ ui_state: toSave }).catch(() => {})
@@ -364,44 +272,29 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
 
       let nextPrefsPatch: Partial<AppSettings['preferences']>
 
+      const isEnablingTeenMode = key === 'teen_mode' && Boolean(value) && !currentTeen
       if (key === 'teen_mode') {
         const enable = Boolean(value)
         if (enable) {
-          nextPrefsPatch = {
-            ...currentPrefs,
-            ...pendingPrefPatch,
-            teen_mode: true,
-            content_filter_ratings: ['all_ages'],
-          }
+          if (isEnablingTeenMode) onBeforeEnableTeenMode?.()
+          nextPrefsPatch = { ...currentPrefs, ...pendingPrefPatch, teen_mode: true,
+            content_filter_ratings: ['all_ages'] }
         } else {
           // 关闭青少年模式时保持当前允许展示分级不变；仅在当前数组为空或非法时兜底为 ['all_ages']
           const kept: ContentFilterRating[] =
             Array.isArray(currentPrefs.content_filter_ratings) && currentRatings.length > 0
               ? [...currentRatings]
               : ['all_ages']
-          nextPrefsPatch = {
-            ...currentPrefs,
-            ...pendingPrefPatch,
-            teen_mode: false,
-            content_filter_ratings: kept,
-          }
+          nextPrefsPatch = { ...currentPrefs, ...pendingPrefPatch, teen_mode: false, content_filter_ratings: kept }
         }
       } else {
         const nextRatings = normalizeContentFilterRatings(value)
         if (nextRatings.length === 0) return
         if (currentTeen && !isOnlyAllAges(nextRatings)) {
-          nextPrefsPatch = {
-            ...currentPrefs,
-            ...pendingPrefPatch,
-            teen_mode: false,
-            content_filter_ratings: nextRatings,
-          }
+          nextPrefsPatch = { ...currentPrefs, ...pendingPrefPatch, teen_mode: false,
+            content_filter_ratings: nextRatings }
         } else {
-          nextPrefsPatch = {
-            ...currentPrefs,
-            ...pendingPrefPatch,
-            content_filter_ratings: nextRatings,
-          }
+          nextPrefsPatch = { ...currentPrefs, ...pendingPrefPatch, content_filter_ratings: nextRatings }
         }
       }
 
@@ -414,17 +307,11 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
       try {
         const updated = await api.saveSettings({ preferences: nextPrefsPatch })
         if (updated?.preferences) {
-          settings.value.preferences = {
-            ...settings.value.preferences,
-            ...updated.preferences,
-          }
+          settings.value.preferences = { ...settings.value.preferences, ...updated.preferences }
         }
       } catch (err: any) {
-        showToast(
-          key === 'teen_mode'
-            ? `切换青少年模式失败: ${err?.message || err}`
-            : `更新内容过滤设置失败: ${err?.message || err}`,
-        )
+        if (isEnablingTeenMode) onEnableTeenModeFailed?.()
+        showToast(key === 'teen_mode' ? `切换青少年模式失败: ${err?.message || err}` : `更新内容过滤设置失败: ${err?.message || err}`)
       }
       return
     }
@@ -448,11 +335,7 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
         Object.assign(settings.value.preferences, updated.preferences)
       }
       if (key === 'auto_start' && Boolean(settings.value.preferences.auto_start) !== Boolean(value)) {
-        showToast(
-          value
-            ? '开启开机自启动失败：无法写入或启用 Windows 启动项，请检查安全软件或系统启动项权限'
-            : '关闭开机自启动失败：无法移除 Windows 启动项',
-        )
+        showToast(value ? '开启开机自启动失败：无法写入或启用 Windows 启动项，请检查安全软件或系统启动项权限' : '关闭开机自启动失败：无法移除 Windows 启动项')
       }
     } catch (err: any) {
       ;(settings.value.preferences as any)[key] = prevValue
@@ -466,11 +349,7 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     const prevWallpaper: WallpaperPreferences = settings.value.preferences.wallpaper
       ? { ...settings.value.preferences.wallpaper }
       : { ...DEFAULT_WALLPAPER_PREFS }
-    const nextWallpaper: WallpaperPreferences = {
-      ...DEFAULT_WALLPAPER_PREFS,
-      ...prevWallpaper,
-      ...patch,
-    }
+    const nextWallpaper: WallpaperPreferences = { ...DEFAULT_WALLPAPER_PREFS, ...prevWallpaper, ...patch }
     settings.value.preferences.wallpaper = nextWallpaper
     const patchKeys = Object.keys(patch)
     if (patchKeys.length === 0) return
@@ -547,37 +426,10 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     if (savePrefTimer) clearTimeout(savePrefTimer)
   }
 
-  return {
-    ui,
-    prefs,
-    pluginsGlobal,
-    toastMessage,
-    toastAction,
-    clearToast,
-    scrollPositions,
-    artistScrollKey,
-    workFolderScrollKey,
-    streamScrollKey,
-    saveScrollPos,
-    showToast,
-    schedulePersistUiState,
-    currentStreamSortBy,
-    currentStreamMediaType,
-    onUpdateStreamSortBy,
-    onUpdateStreamMediaType,
-    onUpdateGalleryPrefs,
-    onToggleSidebarCollapse,
-    onUpdateSidebarWidth,
-    onToggleCats,
-    onToggleHunter,
-    onToggleArtists,
-    onToggleSource,
-    onUpdatePref,
-    onUpdateWallpaper,
-    onUpdatePluginsGlobal,
-    onResetSettings,
-    onUpdateRowHeight,
-    onReorderCatsPlugins,
-    cleanupShellTimers,
-  }
+  return { ui, prefs, pluginsGlobal, toastMessage, toastAction, clearToast, scrollPositions, artistScrollKey,
+    workFolderScrollKey, streamScrollKey, saveScrollPos, showToast, schedulePersistUiState, currentStreamSortBy,
+    currentStreamMediaType, onUpdateStreamSortBy, onUpdateStreamMediaType, onUpdateGalleryPrefs,
+    onToggleSidebarCollapse, onUpdateSidebarWidth, onToggleCats, onToggleHunter, onToggleArtists, onToggleSource,
+    onUpdatePref, onUpdateWallpaper, onUpdatePluginsGlobal, onResetSettings, onUpdateRowHeight, onReorderCatsPlugins,
+    cleanupShellTimers }
 }

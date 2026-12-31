@@ -28,11 +28,8 @@ interface UseDetailNavigationDeps {
 }
 
 /** 根据期望的 media_index 在作品媒体列表中查找目标分页下标，未命中时安全钳位到 [0, list.length - 1] */
-export function resolveTargetMediaPageIndex(
-  mediaFiles: ReadonlyArray<Pick<MediaFileItem, 'media_index'>> | undefined,
-  preferredMediaIndex: number | undefined,
-  fallbackMediaIndex?: number,
-): number {
+export function resolveTargetMediaPageIndex(mediaFiles: ReadonlyArray<Pick<MediaFileItem, 'media_index'>> | undefined,
+  preferredMediaIndex: number | undefined, fallbackMediaIndex?: number): number {
   const list = mediaFiles || []
   if (list.length === 0) return 0
   const wanted = preferredMediaIndex !== undefined ? preferredMediaIndex : fallbackMediaIndex
@@ -43,10 +40,8 @@ export function resolveTargetMediaPageIndex(
 }
 
 /** 计算左右切作品时应传递的目标 mediaIndex 与是否落到上一作品末页（搜索命中优先定位命中页） */
-export function resolveWorkStepTarget(
-  targetItem: Pick<WorkItem, 'media_index'> | undefined,
-  direction: 'next' | 'prev',
-): { mediaIndex: number | undefined; landOnLastMedia: boolean } {
+export function resolveWorkStepTarget(targetItem: Pick<WorkItem, 'media_index'> | undefined,
+  direction: 'next' | 'prev'): { mediaIndex: number | undefined; landOnLastMedia: boolean } {
   const hitMediaIdx = targetItem?.media_index
   if (typeof hitMediaIdx === 'number' && Number.isFinite(hitMediaIdx)) {
     return { mediaIndex: hitMediaIdx, landOnLastMedia: false }
@@ -71,23 +66,16 @@ export function useDetailNavigation(deps: UseDetailNavigationDeps) {
   const canGoNext = computed(() => {
     if (isWorkFolderMode.value) {
       return (
-        deps.context.value.currentIndex < deps.context.value.items.length - 1 ||
-        Boolean(deps.hasNextChapter?.value)
-      )
+        deps.context.value.currentIndex < deps.context.value.items.length - 1 || Boolean(deps.hasNextChapter?.value))
     }
     const mediaLen = deps.detail.value?.media_files.length || deps.currentSummaryItem.value?.media_count || 1
     return (
-      deps.mediaPageIdx.value < mediaLen - 1 ||
-      deps.context.value.currentIndex < deps.context.value.items.length - 1
-    )
+      deps.mediaPageIdx.value < mediaLen - 1 || deps.context.value.currentIndex < deps.context.value.items.length - 1)
   })
 
   function resolveFolderMediaPos(loaded: WorkDetail): number {
-    return resolveTargetMediaPageIndex(
-      loaded.media_files,
-      deps.currentSummaryItem.value?.media_index,
-      deps.context.value.initialMediaIndex,
-    )
+    return resolveTargetMediaPageIndex(loaded.media_files, deps.currentSummaryItem.value?.media_index,
+      deps.context.value.initialMediaIndex)
   }
 
   async function fetchDetail(preserveInitialMedia = false) {
@@ -120,11 +108,9 @@ export function useDetailNavigation(deps: UseDetailNavigationDeps) {
       pendingLandOnLastMedia = false
       deps.mediaPageIdx.value = mLen - 1
     } else {
-      deps.mediaPageIdx.value = resolveTargetMediaPageIndex(
-        loaded.media_files,
+      deps.mediaPageIdx.value = resolveTargetMediaPageIndex(loaded.media_files,
         deps.currentSummaryItem.value?.media_index,
-        preserveInitialMedia ? deps.context.value.initialMediaIndex : undefined,
-      )
+        preserveInitialMedia ? deps.context.value.initialMediaIndex : undefined)
     }
     deps.onEmitChangeMediaIndex(deps.mediaPageIdx.value)
     deps.detailScrollEl.value?.scrollTo({ top: 0 })
@@ -270,17 +256,9 @@ export function useDetailNavigation(deps: UseDetailNavigationDeps) {
   }
 
   watch(
-    () => [
-      deps.context.value.currentIndex,
-      deps.currentSummaryItem.value?.id,
-      deps.currentSummaryItem.value?.source,
-      deps.currentSummaryItem.value?.media_index,
-      deps.context.value.loadingFull,
-    ] as const,
-    (
-      [, nextId, nextSource, nextMediaIndex, nextLoadingFull],
-      [, prevId, prevSource, , prevLoadingFull],
-    ) => {
+    () => [deps.context.value.currentIndex, deps.currentSummaryItem.value?.id, deps.currentSummaryItem.value?.source,
+      deps.currentSummaryItem.value?.media_index, deps.context.value.loadingFull] as const,
+    ([, nextId, nextSource, nextMediaIndex, nextLoadingFull], [, prevId, prevSource, , prevLoadingFull]) => {
       if (
         !isWorkFolderMode.value &&
         prevLoadingFull &&
@@ -290,11 +268,7 @@ export function useDetailNavigation(deps: UseDetailNavigationDeps) {
         nextSource === prevSource &&
         nextMediaIndex === undefined
       ) {
-        if (
-          deps.detail.value &&
-          deps.detail.value.id === nextId &&
-          deps.detail.value.source === nextSource
-        ) {
+        if (deps.detail.value && deps.detail.value.id === nextId && deps.detail.value.source === nextSource) {
           return
         }
         fetchDetail(true)
@@ -325,12 +299,5 @@ export function useDetailNavigation(deps: UseDetailNavigationDeps) {
     window.removeEventListener('keydown', onKeydown)
   })
 
-  return {
-    isWorkFolderMode,
-    canGoPrev,
-    canGoNext,
-    goNext,
-    goPrev,
-    selectMediaSubPage,
-  }
+  return { isWorkFolderMode, canGoPrev, canGoNext, goNext, goPrev, selectMediaSubPage }
 }

@@ -16,20 +16,5 @@ const fontScalePostcssPlugin = {
   },
 }
 
-export default defineConfig({
-  plugins: [vue()],
-  css: {
-    postcss: {
-      plugins: [fontScalePostcssPlugin],
-    },
-  },
-  base: './',
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    target: 'esnext',
-  },
-  server: {
-    port: 5173,
-  },
-})
+export default defineConfig({ plugins: [vue()], css: { postcss: { plugins: [fontScalePostcssPlugin] } }, base: './',
+  build: { outDir: 'dist', emptyOutDir: true, target: 'esnext' }, server: { port: 5173 } })

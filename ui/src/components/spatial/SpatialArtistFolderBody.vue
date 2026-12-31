@@ -1,7 +1,7 @@
 <!-- @role: 沉浸空间画师文件夹横向内容区与批操作宿主 -->
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
-import { ARTIST_MAX_FOLDER_ITEMS, useArtistBatchedLoader } from '../../composables/useArtistBatchedLoader'
+import { computed, inject, reactive, ref, watch } from 'vue'
+import { ARTIST_MAX_FOLDER_ITEMS, useArtistBatchedLoader, type ArtistLoaderProps } from '../../composables/useArtistBatchedLoader'
 import { useSeriesAutoLink } from '../../composables/useSeriesAutoLink'
 import { openSeriesDialog } from '../../composables/useSeriesDialogs'
 import type { ToastAction } from '../../composables/useAppShellState'
@@ -9,7 +9,7 @@ import type { SpatialSettingsSectionId } from '../../composables/spatial/setting
 import { useSpatialDensity } from '../../composables/spatial/spatialDensity'
 import { SPATIAL_STAGE_STATE_KEY } from '../../composables/spatial/spatialStageState'
 import { useWorkActionBus, type FolderCapabilities } from '../../composables/workActionBus'
-import type { ArtistMediaFilter, FavoriteSyncEvent, PluginItem, SpatialRailPreferences, WorkItem } from '../../types'
+import type { ArtistMediaFilter, FavoriteSyncEvent, PluginItem, SpatialRailPreferences, WorkItem, WorkRatingLevel } from '../../types'
 import HorizontalTimelineRuler from './HorizontalTimelineRuler.vue'
 import SpatialFolderToolbar from './SpatialFolderToolbar.vue'
 import SpatialMasonryRail, { type SpatialLayoutMetrics } from './SpatialMasonryRail.vue'
@@ -47,14 +47,21 @@ const railPaused = computed(() => Boolean(props.paused || stageState?.detailOpen
 const railRef = ref<InstanceType<typeof SpatialMasonryRail> | null>(null)
 const selectMode = ref(false)
 const selectedIds = ref<Set<number>>(new Set())
+const ratingLevel = ref<WorkRatingLevel | ''>('')
 
-const metrics = ref<SpatialLayoutMetrics>({
-  itemXByIndex: new Float64Array(0),
-  itemWidthByIndex: new Float64Array(0),
-  totalLayoutWidth: 0,
-  maxScrollLeft: 0,
-  currentScrollRatio: 0,
+const loaderProps = reactive<ArtistLoaderProps>({
+  get creatorId() { return props.creatorId },
+  get creatorSource() { return props.creatorSource },
+  get plugin() { return props.plugin },
+  get sortBy() { return props.sortBy },
+  get mediaType() { return props.mediaType },
+  get ratingLevel() { return ratingLevel.value },
+  get refreshTick() { return props.refreshTick },
+  get favoriteSync() { return props.favoriteSync },
 })
+
+const metrics = ref<SpatialLayoutMetrics>({ itemXByIndex: new Float64Array(0), itemWidthByIndex: new Float64Array(0),
+  totalLayoutWidth: 0, maxScrollLeft: 0, currentScrollRatio: 0 })
 
 const {
   creator,
@@ -68,7 +75,7 @@ const {
   effectiveMediaType,
   ensureLoadedUpTo,
   reload,
-} = useArtistBatchedLoader(props)
+} = useArtistBatchedLoader(loaderProps)
 
 const resolvedSource = computed(() => props.creatorSource || creator.value?.source || '')
 const seriesLink = useSeriesAutoLink(resolvedSource, () => props.creatorId)
@@ -85,7 +92,7 @@ watch(
 )
 
 watch(
-  [() => props.sortBy, () => props.mediaType, effectiveSortBy, effectiveMediaType],
+  [() => props.sortBy, () => props.mediaType, ratingLevel, effectiveSortBy, effectiveMediaType],
   () => {
     if (selectedIds.value.size > 0) selectedIds.value = new Set()
   },
@@ -116,12 +123,10 @@ const isAllSelected = computed(() => {
 
 const folderHints = computed<FolderCapabilities | undefined>(() => {
   if (!creator.value) return undefined
-  return {
-    isLikesFolder: Boolean(creator.value.is_likes_folder),
+  return { isLikesFolder: Boolean(creator.value.is_likes_folder),
     canMoveFavorite: Boolean(creator.value.can_move_favorite ?? creator.value.is_likes_folder),
     supportsOnlineUnfavorite: Boolean(creator.value.supports_online_unfavorite),
-    supportsMoveFavorite: Boolean(creator.value.supports_move_favorite),
-  }
+    supportsMoveFavorite: Boolean(creator.value.supports_move_favorite) }
 })
 
 function onLayoutMetrics(next: SpatialLayoutMetrics) {
@@ -143,6 +148,10 @@ function onToggleSelect(id: number) {
   if (next.has(id)) next.delete(id)
   else next.add(id)
   selectedIds.value = next
+}
+
+function onBatchSelectIds(nextIds: Set<number>) {
+  selectedIds.value = nextIds
 }
 
 function onOpenWork(index: number) {
@@ -248,35 +257,20 @@ function onBatchBlacklist() {
 
 <template>
   <div class="sfb-root" @wheel="onCtrlWheel">
-    <SpatialFolderToolbar
-      v-if="creator"
-      :creator="creator"
-      :plugin="plugin"
-      :total="total"
-      :effective-sort-by="effectiveSortBy"
-      :media-type="effectiveMediaType"
+    <SpatialFolderToolbar v-if="creator" :creator="creator" :plugin="plugin" :total="total"
+      :effective-sort-by="effectiveSortBy" :media-type="effectiveMediaType" :rating-level="ratingLevel"
       :target-row-height="targetRowHeight"
-      :select-mode="selectMode"
-      :selected-count="selectedIds.size"
-      :is-all-selected="isAllSelected"
-      :series-running="seriesLink.running.value"
-      :series-progress="seriesLink.progressText.value"
+      :select-mode="selectMode" :selected-count="selectedIds.size" :is-all-selected="isAllSelected"
+      :series-running="seriesLink.running.value" :series-progress="seriesLink.progressText.value"
       @auto-link-series="(mode) => seriesLink.start(mode, workActions.notify)"
-      @cancel-auto-link="seriesLink.cancel(workActions.notify)"
-      @batch-merge-series="onBatchMergeSeries"
-      @batch-add-to-series="onBatchAddToSeries"
-      @toggle-select-mode="toggleSelectMode"
-      @toggle-select-all="toggleSelectAll"
-      @batch-delete="onBatchDelete"
-      @batch-unfavorite="onBatchUnfavorite"
-      @batch-move-favorite="onBatchMoveFavorite"
-      @batch-blacklist="onBatchBlacklist"
-      @update:sort-by="emit('update:sortBy', $event)"
-      @update:media-type="emit('update:mediaType', $event)"
+      @cancel-auto-link="seriesLink.cancel(workActions.notify)" @batch-merge-series="onBatchMergeSeries"
+      @batch-add-to-series="onBatchAddToSeries" @toggle-select-mode="toggleSelectMode"
+      @toggle-select-all="toggleSelectAll" @batch-delete="onBatchDelete" @batch-unfavorite="onBatchUnfavorite"
+      @batch-move-favorite="onBatchMoveFavorite" @batch-blacklist="onBatchBlacklist"
+      @update:sort-by="emit('update:sortBy', $event)" @update:media-type="emit('update:mediaType', $event)"
+      @update:rating-level="ratingLevel = $event"
       @update:target-row-height="emit('update:targetRowHeight', $event)"
-      @open-plugin-config="emit('openPluginConfig', $event)"
-      @notify="(msg, action) => emit('notify', msg, action)"
-    />
+      @open-plugin-config="emit('openPluginConfig', $event)" @notify="(msg, action) => emit('notify', msg, action)" />
 
     <div class="sfb-rail-wrap">
       <div v-if="loading && items.length === 0" class="sfb-status-pill">正在加载作品...</div>
@@ -284,75 +278,38 @@ function onBatchBlacklist() {
         <span>加载失败</span>
         <button type="button" class="sfb-retry-btn" @click="reload">重试</button>
       </div>
-      <SpatialMasonryRail
-        v-else
-        ref="railRef"
-        :items="items"
-        density="active"
-        :ambient-fade="false"
-        :target-row-height="targetRowHeight"
-        :rows="railPrefs?.rows"
-        :row-gap="railPrefs?.row_gap"
-        :col-gap="railPrefs?.col_gap"
-        :padding-top="railPrefs?.padding_top"
-        :padding-bottom="railPrefs?.padding_bottom"
-        :padding-left="railPrefs?.padding_left"
-        :padding-right="railPrefs?.padding_right"
-        :layout-mode="railPrefs?.layout_mode"
-        :enable-tooltips="enableTooltips"
-        :select-mode="selectMode"
-        :selected-ids="selectedIds"
-        :initial-scroll-left="initialScrollLeft || 0"
-        :total-count="Math.min(total, ARTIST_MAX_FOLDER_ITEMS)"
-        :loading-more="loadingMore"
-        :paused="railPaused"
-        :folder-hints="folderHints"
-        enable-blank-drag-scroll
-        @open-work="onOpenWork"
-        @toggle-select="onToggleSelect"
+      <SpatialMasonryRail v-else ref="railRef" :items="items" density="active" :ambient-fade="false"
+        :target-row-height="targetRowHeight" :rows="railPrefs?.rows" :row-gap="railPrefs?.row_gap"
+        :col-gap="railPrefs?.col_gap" :padding-top="railPrefs?.padding_top" :padding-bottom="railPrefs?.padding_bottom"
+        :padding-left="railPrefs?.padding_left" :padding-right="railPrefs?.padding_right"
+        :layout-mode="railPrefs?.layout_mode" :enable-tooltips="enableTooltips" :select-mode="selectMode"
+        :selected-ids="selectedIds" :initial-scroll-left="initialScrollLeft || 0"
+        :total-count="Math.min(total, ARTIST_MAX_FOLDER_ITEMS)" :loading-more="loadingMore" :paused="railPaused"
+        :folder-hints="folderHints" enable-blank-drag-scroll can-toggle-select-mode enable-marquee-select
+        @open-work="onOpenWork" @toggle-select="onToggleSelect" @toggle-select-mode="toggleSelectMode"
+        @batch-select-ids="onBatchSelectIds"
         @scroll-position-change="emit('scrollPositionChange', $event, scrollKey)"
-        @layout-metrics-change="onLayoutMetrics"
-        @need-more-for-index="onNeedMoreForIndex"
-        @reach-end="onReachEnd"
-      />
+        @layout-metrics-change="onLayoutMetrics" @need-more-for-index="onNeedMoreForIndex" @reach-end="onReachEnd" />
     </div>
 
     <div v-if="timeline.length > 0" class="sfb-ruler-wrap">
-      <HorizontalTimelineRuler
-        :timeline="timeline"
-        :item-x-by-index="metrics.itemXByIndex"
-        :item-width-by-index="metrics.itemWidthByIndex"
-        :total-layout-width="metrics.totalLayoutWidth"
-        :max-scroll-left="metrics.maxScrollLeft"
-        :current-scroll-ratio="metrics.currentScrollRatio"
-        @scrub="(ratio, smooth) => railRef?.scrollToRatio(ratio, smooth)"
-        @scrub-end="onScrubEnd"
-        @scrubbing-change="onScrubbingChange"
-        @scroll-extreme="(where) => railRef?.scrollExtreme(where)"
-      />
+      <HorizontalTimelineRuler :timeline="timeline" :item-x-by-index="metrics.itemXByIndex"
+        :item-width-by-index="metrics.itemWidthByIndex" :total-layout-width="metrics.totalLayoutWidth"
+        :max-scroll-left="metrics.maxScrollLeft" :current-scroll-ratio="metrics.currentScrollRatio"
+        @scrub="(ratio, smooth) => railRef?.scrollToRatio(ratio, smooth)" @scrub-end="onScrubEnd"
+        @scrubbing-change="onScrubbingChange" @scroll-extreme="(where) => railRef?.scrollExtreme(where)" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.sfb-root {
-  display: flex; flex-direction: column; gap: 10px;
-  width: 100%; height: 100%; min-width: 0; min-height: 0;
-}
-.sfb-rail-wrap {
-  position: relative; flex: 1; min-width: 0; min-height: 0;
-  display: flex; align-items: center; justify-content: center;
-}
+.sfb-root { display: flex; flex-direction: column; gap: 10px; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.sfb-rail-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .sfb-ruler-wrap { flex-shrink: 0; width: 100%; max-width: 760px; align-self: center; }
-.sfb-status-pill {
-  display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px;
-  background: var(--surface-transparent); border: none;
-  color: var(--text-muted); font-size: 13px;
-}
+.sfb-status-pill { display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px;
+  background: var(--surface-transparent); border: none; color: var(--text-muted); font-size: 13px; }
 .sfb-status-pill.error { border-color: var(--status-danger-border); color: var(--status-danger); }
-.sfb-retry-btn {
-  padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border-strong);
-  background: var(--bg-elevated); color: var(--text-primary); font-size: 12px; cursor: pointer;
-}
+.sfb-retry-btn { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-elevated);
+  color: var(--text-primary); font-size: 12px; cursor: pointer; }
 .sfb-retry-btn:hover { background: var(--bg-hover); border-color: var(--accent); }
 </style>

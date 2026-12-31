@@ -18,16 +18,14 @@ export interface SpatialDensityTier {
 export const SPATIAL_DENSITY_TIERS: readonly SpatialDensityTier[] = [
   { id: 'compact', label: '紧凑', shortLabel: '紧凑', rows: 4, gap: 8, title: '密度：紧凑（4行 · 8px）' },
   { id: 'standard', label: '标准', shortLabel: '标准', rows: 3, gap: 10, title: '密度：标准（3行 · 10px）' },
-  { id: 'large', label: '大图', shortLabel: '大图', rows: 2, gap: 12, title: '密度：大图（2行 · 12px）' },
-] as const
+  { id: 'large', label: '大图', shortLabel: '大图', rows: 2, gap: 12, title: '密度：大图（2行 · 12px）' }] as const
 
 const COMPACT_TIER = SPATIAL_DENSITY_TIERS[0]
 const STANDARD_TIER = SPATIAL_DENSITY_TIERS[1]
 const LARGE_TIER = SPATIAL_DENSITY_TIERS[2]
 
 export const SPATIAL_RAIL_UPDATE_KEY: InjectionKey<(next: SpatialRailPreferences) => void> = Symbol(
-  'phanesdb.spatialRailUpdate',
-)
+  'phanesdb.spatialRailUpdate')
 
 export function getSpatialDensityTierById(tierId: SpatialDensityTierId): SpatialDensityTier {
   return SPATIAL_DENSITY_TIERS.find((tier) => tier.id === tierId) ?? STANDARD_TIER
@@ -49,30 +47,20 @@ export function stepSpatialDensityTier(currentId: SpatialDensityTierId, directio
 
 export function resolveSpatialDensityTier(prefs: SpatialRailPreferences): SpatialDensityTier {
   const exact = SPATIAL_DENSITY_TIERS.find(
-    (tier) => tier.rows === prefs.rows && tier.gap === prefs.row_gap && tier.gap === prefs.col_gap,
-  )
+    (tier) => tier.rows === prefs.rows && tier.gap === prefs.row_gap && tier.gap === prefs.col_gap)
   if (exact) return exact
   if (prefs.rows >= 4) return COMPACT_TIER
   if (prefs.rows <= 2) return LARGE_TIER
   return STANDARD_TIER
 }
 
-export function buildSpatialDensityPrefs(
-  prefs: SpatialRailPreferences,
-  tierId: SpatialDensityTierId,
-): SpatialRailPreferences {
+export function buildSpatialDensityPrefs(prefs: SpatialRailPreferences,
+  tierId: SpatialDensityTierId): SpatialRailPreferences {
   const tier = getSpatialDensityTierById(tierId)
-  return {
-    ...prefs,
-    rows: tier.rows,
-    row_gap: tier.gap,
-    col_gap: tier.gap,
-  }
+  return { ...prefs, rows: tier.rows, row_gap: tier.gap, col_gap: tier.gap }
 }
 
-export function buildNextSpatialDensityPrefs(
-  prefs: SpatialRailPreferences,
-): SpatialRailPreferences {
+export function buildNextSpatialDensityPrefs(prefs: SpatialRailPreferences): SpatialRailPreferences {
   const current = resolveSpatialDensityTier(prefs)
   const next = getNextSpatialDensityTier(current.id)
   return buildSpatialDensityPrefs(prefs, next.id)
@@ -94,15 +82,9 @@ export function useSpatialDensity(): UseSpatialDensityResult {
   const railPrefs = inject(SPATIAL_RAIL_PREFS_KEY, null)
   const updateRailPrefs = inject(SPATIAL_RAIL_UPDATE_KEY, null)
 
-  const currentPrefs = computed<SpatialRailPreferences>(
-    () => railPrefs?.value ?? DEFAULT_SPATIAL_RAIL_PREFS,
-  )
-  const currentTier = computed<SpatialDensityTier>(() =>
-    resolveSpatialDensityTier(currentPrefs.value),
-  )
-  const nextTier = computed<SpatialDensityTier>(() =>
-    getNextSpatialDensityTier(currentTier.value.id),
-  )
+  const currentPrefs = computed<SpatialRailPreferences>(() => railPrefs?.value ?? DEFAULT_SPATIAL_RAIL_PREFS)
+  const currentTier = computed<SpatialDensityTier>(() => resolveSpatialDensityTier(currentPrefs.value))
+  const nextTier = computed<SpatialDensityTier>(() => getNextSpatialDensityTier(currentTier.value.id))
   const densityLabel = computed<string>(() => currentTier.value.label)
   const densityTitle = computed<string>(
     () => `密度：${currentTier.value.label}（${currentTier.value.rows}行 · ${currentTier.value.gap}px，点击切换为${nextTier.value.label}）`,
@@ -130,12 +112,5 @@ export function useSpatialDensity(): UseSpatialDensityResult {
     applyDensityTier(next.id)
   }
 
-  return {
-    currentTier,
-    densityLabel,
-    densityTitle,
-    cycleDensity,
-    applyDensityTier,
-    onCtrlWheel,
-  }
+  return { currentTier, densityLabel, densityTitle, cycleDensity, applyDensityTier, onCtrlWheel }
 }

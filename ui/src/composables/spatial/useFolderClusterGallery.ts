@@ -5,29 +5,14 @@ import type { GalleryResponse } from '../../api'
 import { subscribeLibraryDelta, type LibraryDeltaPayload } from '../libraryDeltaBus.ts'
 import type { CreatorItem, PluginItem } from '../../types'
 import { getAllSourceMeta, getSourceMeta, getSourceSortOrder } from '../../utils/pluginRegistry'
-import {
-  DEFAULT_CLUSTER_MAX_PREVIEWS, DEFAULT_FOLDER_CLUSTER_ZOOM, layoutFolderClusters, queryVisibleClusters,
-  type FolderClusterInput, type FolderClusterLayoutResult, type PlacedFolderCluster,
-} from './folderClusterLayoutCore'
-import {
-  areCreatorListsEquivalent,
-  creatorToClusterInput,
-  makeCreatorKey,
-  mergeHeadClusterCreators,
-  mergeTargetedClusterCreators,
-  normalizeClusterGallerySortBy,
-  splitDeltaCreatorIds,
-  type ClusterGallerySortBy,
-  type SpatialGalleryPrefsPatch,
-} from './folderClusterGalleryHelpers.ts'
+import { DEFAULT_CLUSTER_MAX_PREVIEWS, DEFAULT_FOLDER_CLUSTER_ZOOM, layoutFolderClusters, queryVisibleClusters,
+  type FolderClusterInput, type FolderClusterLayoutResult, type PlacedFolderCluster } from './folderClusterLayoutCore'
+import { areCreatorListsEquivalent, creatorToClusterInput, makeCreatorKey, mergeHeadClusterCreators,
+  mergeTargetedClusterCreators, normalizeClusterGallerySortBy, splitDeltaCreatorIds, type ClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch } from './folderClusterGalleryHelpers.ts'
 
-export {
-  mergeHeadClusterCreators,
-  mergeTargetedClusterCreators,
-  splitDeltaCreatorIds,
-  type ClusterGallerySortBy,
-  type SpatialGalleryPrefsPatch,
-}
+export { mergeHeadClusterCreators, mergeTargetedClusterCreators, splitDeltaCreatorIds, type ClusterGallerySortBy,
+  type SpatialGalleryPrefsPatch }
 
 export interface ClusterSiteTab {
   source: string
@@ -42,6 +27,7 @@ export interface UseFolderClusterGalleryOptions {
   containerWidth: Ref<number>
   viewportHeight: Ref<number>
   zoom?: Ref<number>
+  wideCanvas?: Ref<boolean>
   paused?: Ref<boolean>
   initialSource?: Ref<string>
   initialSortBy?: Ref<string>
@@ -89,11 +75,8 @@ export function resetFolderClusterGallerySession(): void {
   }
 }
 
-function isMatchingSnapshot(
-  snap: ClusterGallerySessionSnapshot | null,
-  source: string,
-  sortBy: ClusterGallerySortBy,
-): snap is ClusterGallerySessionSnapshot {
+function isMatchingSnapshot(snap: ClusterGallerySessionSnapshot | null, source: string,
+  sortBy: ClusterGallerySortBy): snap is ClusterGallerySessionSnapshot {
   return snap !== null && snap.source === source && snap.sortBy === sortBy
 }
 
@@ -102,8 +85,7 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
   const initialPersistedSort = normalizeClusterGallerySortBy(options.initialSortBy?.value)
   const selectedSource = ref<string>(sessionSnapshot?.source ?? initialPersistedSource)
   const sortBy = ref<ClusterGallerySortBy>(
-    sessionSnapshot ? normalizeClusterGallerySortBy(sessionSnapshot.sortBy) : initialPersistedSort,
-  )
+    sessionSnapshot ? normalizeClusterGallerySortBy(sessionSnapshot.sortBy) : initialPersistedSort)
   const initialSnap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value)
     ? sessionSnapshot
     : null
@@ -114,11 +96,8 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
   const errorMessage = ref('')
   const scrollTop = ref<number>(initialSnap?.scrollTop ?? 0)
   const restoreTargetScrollTop = ref<number | null>(
-    initialSnap && initialSnap.scrollTop > 0 ? initialSnap.scrollTop : null,
-  )
-  const isRestoringScroll = computed(
-    () => restoreTargetScrollTop.value !== null && restoreTargetScrollTop.value > 0,
-  )
+    initialSnap && initialSnap.scrollTop > 0 ? initialSnap.scrollTop : null)
+  const isRestoringScroll = computed(() => restoreTargetScrollTop.value !== null && restoreTargetScrollTop.value > 0)
 
   let activeAbort: AbortController | null = null
   let deltaAbort: AbortController | null = null
@@ -154,11 +133,7 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
       const list = tree[src]
       if (!Array.isArray(list) || list.length === 0) continue
       seen.add(src)
-      tabs.push({
-        source: src,
-        label: p.manifest?.short_name || p.manifest?.name || src,
-        count: list.length,
-      })
+      tabs.push({ source: src, label: p.manifest?.short_name || p.manifest?.name || src, count: list.length })
     }
 
     const extraTabs: Array<{ tab: ClusterSiteTab; sortOrder: number; idx: number }> = []
@@ -169,16 +144,9 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
       const p = pluginMap.get(src)
       const meta = getSourceMeta(src) || sourceMeta[src]
       extraTabs.push({
-        tab: {
-          source: src,
-          label:
-            p?.manifest?.short_name ||
-            p?.manifest?.name ||
-            meta?.label ||
-            meta?.short_name ||
-            src,
-          count: list.length,
-        },
+        tab: { source: src,
+          label: p?.manifest?.short_name || p?.manifest?.name || meta?.label || meta?.short_name || src,
+          count: list.length },
         sortOrder: getSourceSortOrder(src),
         idx: extraTabs.length,
       })
@@ -192,43 +160,29 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     return tabs
   })
 
-  const totalAcrossSites = computed(() =>
-    siteTabs.value.reduce((sum, tab) => sum + tab.count, 0),
-  )
+  const totalAcrossSites = computed(() => siteTabs.value.reduce((sum, tab) => sum + tab.count, 0))
 
   const hasMore = computed(() => items.value.length < total.value)
 
-  const clusterInputs = computed<FolderClusterInput[]>(() =>
-    items.value.map((creator) => creatorToClusterInput(creator, CLUSTER_PREVIEW_LIMIT)),
-  )
+  const clusterInputs = computed<FolderClusterInput[]>(
+    () => items.value.map((creator) => creatorToClusterInput(creator, CLUSTER_PREVIEW_LIMIT)))
 
   const layout = computed<FolderClusterLayoutResult>(() =>
-    layoutFolderClusters(clusterInputs.value, {
-      containerWidth: Math.max(320, options.containerWidth.value || 1280),
+    layoutFolderClusters(clusterInputs.value, { containerWidth: Math.max(320, options.containerWidth.value || 1280),
       maxPreviewsPerCluster: CLUSTER_PREVIEW_LIMIT,
       zoom: options.zoom ? options.zoom.value : DEFAULT_FOLDER_CLUSTER_ZOOM,
-    }),
+      wideCanvas: Boolean(options.wideCanvas?.value) }),
   )
 
   const visibleClusters = computed<PlacedFolderCluster[]>(() =>
-    queryVisibleClusters(
-      layout.value.clusters,
-      scrollTop.value,
-      Math.max(320, options.viewportHeight.value || 800),
-      CLUSTER_OVERSCAN_PX,
-    ),
+    queryVisibleClusters(layout.value.clusters, scrollTop.value, Math.max(320, options.viewportHeight.value || 800),
+      CLUSTER_OVERSCAN_PX),
   )
 
   function syncSessionSnapshot(): void {
     if (instanceEpoch !== sessionResetEpoch) return
-    sessionSnapshot = {
-      source: selectedSource.value,
-      sortBy: sortBy.value,
-      scrollTop: scrollTop.value,
-      items: items.value,
-      total: total.value,
-      refreshTick: options.refreshTick.value,
-    }
+    sessionSnapshot = { source: selectedSource.value, sortBy: sortBy.value, scrollTop: scrollTop.value,
+      items: items.value, total: total.value, refreshTick: options.refreshTick.value }
   }
 
   function clearPendingDeltas(): void {
@@ -435,18 +389,10 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     const snap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value)
       ? sessionSnapshot
       : null
-    if (
-      items.value.length > 0 &&
-      snap &&
-      snap.refreshTick === options.refreshTick.value
-    ) {
+    if (items.value.length > 0 && snap && snap.refreshTick === options.refreshTick.value) {
       return
     }
-    const preserveCount = Math.max(
-      CLUSTER_PAGE_SIZE,
-      snap ? snap.items.length : 0,
-      items.value.length,
-    )
+    const preserveCount = Math.max(CLUSTER_PAGE_SIZE, snap ? snap.items.length : 0, items.value.length)
     const hasStaleItems = items.value.length > 0 && snap !== null
     void fetchPage(true, hasStaleItems, preserveCount)
   }
@@ -570,13 +516,9 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     abortPending()
   })
 
-  return {
-    selectedSource, sortBy, items, total, loading, loadingMore, errorMessage,
-    hasMore, scrollTop, isRestoringScroll, restoreTargetScrollTop,
-    thumbBustVersion, clusterThumbVersions, getClusterThumbVersion,
-    siteTabs, totalAcrossSites, layout, visibleClusters,
-    ensureInitialLoaded, loadMoreIfNeeded, beginScrollRestore, finishScrollRestore,
-    cancelScrollRestore, hasExhaustedRestorePages, requestRestoreMorePages,
-    setSource, setSortBy, reload,
-  }
+  return { selectedSource, sortBy, items, total, loading, loadingMore, errorMessage, hasMore, scrollTop,
+    isRestoringScroll, restoreTargetScrollTop, thumbBustVersion, clusterThumbVersions, getClusterThumbVersion, siteTabs,
+    totalAcrossSites, layout, visibleClusters, ensureInitialLoaded, loadMoreIfNeeded, beginScrollRestore,
+    finishScrollRestore, cancelScrollRestore, hasExhaustedRestorePages, requestRestoreMorePages, setSource, setSortBy,
+    reload }
 }

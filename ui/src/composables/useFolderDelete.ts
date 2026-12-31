@@ -44,29 +44,12 @@ export interface FolderDeleteModalState {
   removedTargetPayload?: Record<string, any>
 }
 
-const contextMenuState = reactive<FolderContextMenuState>({
-  open: false,
-  x: 0,
-  y: 0,
-  source: '',
-  creatorId: 0,
-  displayName: '',
-  fullFolderPath: '',
-})
+const contextMenuState = reactive<FolderContextMenuState>({ open: false, x: 0, y: 0, source: '', creatorId: 0,
+  displayName: '', fullFolderPath: '' })
 
-const deleteModalState = reactive<FolderDeleteModalState>({
-  open: false,
-  source: '',
-  creatorId: 0,
-  displayName: '',
-  loading: false,
-  submitting: false,
-  error: '',
-  preview: null,
-  onlineUnfavorite: false,
-  mode: 'delete_folder',
-  removedTargetPayload: undefined,
-})
+const deleteModalState = reactive<FolderDeleteModalState>({ open: false, source: '', creatorId: 0, displayName: '',
+  loading: false, submitting: false, error: '', preview: null, onlineUnfavorite: false, mode: 'delete_folder',
+  removedTargetPayload: undefined })
 
 let onlyRemoveTargetCb: (() => void) | null = null
 let onDeletedCb: ((ev: FolderDeletedEvent) => void) | null = null
@@ -153,10 +136,8 @@ export function closeFolderContextMenu(): void {
   contextMenuState.open = false
 }
 
-export function requestDeleteFolder(
-  target: FolderDeleteTarget,
-  opts?: { onDeleted?: (ev: FolderDeletedEvent) => void },
-): void {
+export function requestDeleteFolder(target: FolderDeleteTarget,
+  opts?: { onDeleted?: (ev: FolderDeletedEvent) => void }): void {
   if (!isValidPluginTarget(target)) return
   closeFolderContextMenu()
   onlyRemoveTargetCb = null
@@ -237,10 +218,7 @@ export function confirmDeleteFolder(notify?: (msg: string) => void): boolean {
   const creatorId = deleteModalState.creatorId
   const displayName = deleteModalState.displayName || preview.display_name || preview.handle || `#${creatorId}`
   const onlineUnfavorite = Boolean(
-    preview.is_likes_folder &&
-      preview.supports_online_unfavorite &&
-      deleteModalState.onlineUnfavorite,
-  )
+    preview.is_likes_folder && preview.supports_online_unfavorite && deleteModalState.onlineUnfavorite)
   const removedTargetPayload = deleteModalState.removedTargetPayload
   const localCb = onDeletedCb
   const key = makeDeleteFolderKey(source, creatorId)
@@ -267,22 +245,12 @@ export function confirmDeleteFolder(notify?: (msg: string) => void): boolean {
 
   void (async () => {
     try {
-      const res = await moveFolderToTrash({
-        source,
-        creator_id: creatorId,
-        online_unfavorite: onlineUnfavorite,
-        skip_config_unlink: false,
-        removed_target_payload: removedTargetPayload,
-      })
+      const res = await moveFolderToTrash({ source, creator_id: creatorId, online_unfavorite: onlineUnfavorite,
+        skip_config_unlink: false, removed_target_payload: removedTargetPayload })
 
-      const ev: FolderDeletedEvent = {
-        source,
-        creatorId,
-        displayName,
-        configUnlinked: Boolean(res.config_unlinked),
+      const ev: FolderDeletedEvent = { source, creatorId, displayName, configUnlinked: Boolean(res.config_unlinked),
         configSummary: String(res.config_summary || '').trim(),
-        trashCount: typeof res.trash_count === 'number' ? res.trash_count : undefined,
-      }
+        trashCount: typeof res.trash_count === 'number' ? res.trash_count : undefined }
 
       try {
         localCb?.(ev)
@@ -308,19 +276,7 @@ export function confirmDeleteFolder(notify?: (msg: string) => void): boolean {
 }
 
 export function useFolderDelete() {
-  return {
-    contextMenuState,
-    deleteModalState,
-    pendingDeleteFolders,
-    isFolderDeletePending,
-    openFolderContextMenu,
-    closeFolderContextMenu,
-    requestDeleteFolder,
-    requestRemoveTargetWithFolderOption,
-    closeDeleteModal,
-    triggerOnlyRemoveTarget,
-    confirmDeleteFolder,
-    onFolderDeleted,
-    formatFolderDeletedToast,
-  }
+  return { contextMenuState, deleteModalState, pendingDeleteFolders, isFolderDeletePending, openFolderContextMenu,
+    closeFolderContextMenu, requestDeleteFolder, requestRemoveTargetWithFolderOption, closeDeleteModal,
+    triggerOnlyRemoveTarget, confirmDeleteFolder, onFolderDeleted, formatFolderDeletedToast }
 }

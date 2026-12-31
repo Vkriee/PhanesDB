@@ -43,15 +43,8 @@ function computeOverlapLen(a0: number, a1: number, b0: number, b1: number): numb
   return end > start ? end - start : 0
 }
 
-export function overlapsWithGap(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  placed: ReadonlyArray<ClusterPlacedRect>,
-  gapX: number,
-  gapY: number,
-): boolean {
+export function overlapsWithGap(x: number, y: number, w: number, h: number, placed: ReadonlyArray<ClusterPlacedRect>,
+  gapX: number, gapY: number): boolean {
   const right = x + w
   const bottom = y + h
   for (let i = 0; i < placed.length; i++) {
@@ -81,15 +74,8 @@ export function measureClusterBounds(rects: ReadonlyArray<ClusterPlacedRect>): C
   return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY }
 }
 
-export function measureContact(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  placed: ReadonlyArray<ClusterPlacedRect>,
-  gapX: number,
-  gapY: number,
-): { contactLength: number; sidesTouched: number } {
+export function measureContact(x: number, y: number, w: number, h: number, placed: ReadonlyArray<ClusterPlacedRect>,
+  gapX: number, gapY: number): { contactLength: number; sidesTouched: number } {
   const right = x + w
   const bottom = y + h
   let contactLength = 0
@@ -125,21 +111,14 @@ export function measureContact(
 }
 
 /** 轻量向心收紧 pass：逐块尝试朝聚簇中心紧贴最近邻居，消除微小空隙 */
-function compactClusterTowardCenter(
-  rects: ClusterPlacedRect[],
-  gapX: number,
-  gapY: number,
-): ClusterPlacedRect[] {
+function compactClusterTowardCenter(rects: ClusterPlacedRect[], gapX: number, gapY: number): ClusterPlacedRect[] {
   if (rects.length < 3) return rects
   const bounds = measureClusterBounds(rects)
   const centerX = (bounds.minX + bounds.maxX) / 2
   const centerY = (bounds.minY + bounds.maxY) / 2
 
   const order = rects
-    .map((r, i) => ({
-      i,
-      dist: Math.hypot(r.x + r.width / 2 - centerX, r.y + r.height / 2 - centerY),
-    }))
+    .map((r, i) => ({ i, dist: Math.hypot(r.x + r.width / 2 - centerX, r.y + r.height / 2 - centerY) }))
     .sort((a, b) => b.dist - a.dist)
 
   for (let k = 0; k < order.length; k++) {
@@ -212,16 +191,8 @@ function compactClusterTowardCenter(
 }
 
 /** 围绕中心种子卡片进行单次碰撞感知贴边聚簇装箱 */
-export function packClusterOnce(
-  specs: ReadonlyArray<ClusterCardSpec>,
-  unitArea: number,
-  gapX: number,
-  gapY: number,
-  targetAspect: number,
-  minDimX: number,
-  minDimY: number,
-  rng: () => number,
-): ClusterPlacedRect[] {
+export function packClusterOnce(specs: ReadonlyArray<ClusterCardSpec>, unitArea: number, gapX: number, gapY: number,
+  targetAspect: number, minDimX: number, minDimY: number, rng: () => number): ClusterPlacedRect[] {
   const placed: ClusterPlacedRect[] = []
   if (specs.length === 0) return placed
   const safeTargetAspect = clamp(targetAspect, 0.82, 1.32)
@@ -234,14 +205,8 @@ export function packClusterOnce(
     const h = Math.max(minDimY, Math.round(w / spec.aspect))
 
     if (i === 0) {
-      placed.push({
-        x: -Math.round(w / 2),
-        y: -Math.round(h / 2),
-        width: w,
-        height: h,
-        aspect: w / Math.max(1, h),
-        preferredItemKey: spec.preferredItemKey,
-      })
+      placed.push({ x: -Math.round(w / 2), y: -Math.round(h / 2), width: w, height: h, aspect: w / Math.max(1, h),
+        preferredItemKey: spec.preferredItemKey })
       continue
     }
 
@@ -323,26 +288,16 @@ export function packClusterOnce(
       }
     }
 
-    placed.push({
-      x: bestX,
-      y: bestY,
-      width: w,
-      height: h,
-      aspect: w / Math.max(1, h),
-      preferredItemKey: spec.preferredItemKey,
-    })
+    placed.push({ x: bestX, y: bestY, width: w, height: h, aspect: w / Math.max(1, h),
+      preferredItemKey: spec.preferredItemKey })
   }
 
   return compactClusterTowardCenter(placed, gapX, gapY)
 }
 
 /** 极小容器保底：安全缩放并按容器比例均衡行列平铺在 safeBox 内，保证零越界、零负尺寸、零重叠 */
-export function buildTinyFallbackCluster(
-  specs: ReadonlyArray<ClusterCardSpec>,
-  safeBox: ClusterSafeBox,
-  gapX: number,
-  gapY = gapX,
-): ClusterPlacedRect[] {
+export function buildTinyFallbackCluster(specs: ReadonlyArray<ClusterCardSpec>, safeBox: ClusterSafeBox, gapX: number,
+  gapY = gapX): ClusterPlacedRect[] {
   const count = Math.max(1, specs.length)
   const usableW = Math.max(1, safeBox.width)
   const usableH = Math.max(1, safeBox.height)
@@ -361,14 +316,9 @@ export function buildTinyFallbackCluster(
     const spec = specs[i]
     const w = Math.max(1, Math.min(cellW, Math.round(cellH * spec.aspect)))
     const h = Math.max(1, Math.min(cellH, Math.round(w / spec.aspect)))
-    out.push({
-      x: safeBox.left + col * (cellW + safeGapX) + Math.floor((cellW - w) / 2),
-      y: safeBox.top + row * (cellH + safeGapY) + Math.floor((cellH - h) / 2),
-      width: w,
-      height: h,
-      aspect: w / Math.max(1, h),
-      preferredItemKey: spec.preferredItemKey,
-    })
+    out.push({ x: safeBox.left + col * (cellW + safeGapX) + Math.floor((cellW - w) / 2),
+      y: safeBox.top + row * (cellH + safeGapY) + Math.floor((cellH - h) / 2), width: w, height: h,
+      aspect: w / Math.max(1, h), preferredItemKey: spec.preferredItemKey })
   }
   return out
 }

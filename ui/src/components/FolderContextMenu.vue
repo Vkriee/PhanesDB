@@ -51,7 +51,6 @@ watch(
   () => [contextMenuState.open, contextMenuState.x, contextMenuState.y] as const,
   ([open]) => {
     if (open) updatePosition()
-    else positioned.value = false
   },
   { immediate: true },
 )
@@ -99,12 +98,8 @@ async function onOpenLocalFolder(): Promise<void> {
 }
 
 function onDeleteFolder(): void {
-  const target = {
-    source: contextMenuState.source,
-    creatorId: contextMenuState.creatorId,
-    displayName: contextMenuState.displayName,
-    fullFolderPath: contextMenuState.fullFolderPath,
-  }
+  const target = { source: contextMenuState.source, creatorId: contextMenuState.creatorId,
+    displayName: contextMenuState.displayName, fullFolderPath: contextMenuState.fullFolderPath }
   closeFolderContextMenu()
   requestDeleteFolder(target)
 }
@@ -112,141 +107,59 @@ function onDeleteFolder(): void {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="contextMenuState.open"
-      ref="menuEl"
-      class="folder-ctx-menu"
-      role="menu"
+    <Transition name="spatial-menu-pop" @after-leave="positioned = false">
+    <div v-if="contextMenuState.open" ref="menuEl" class="folder-ctx-menu" role="menu"
       :aria-label="`${contextMenuState.displayName} 操作菜单`"
       :style="{
         left: `${pos.x}px`,
         top: `${pos.y}px`,
         visibility: positioned ? 'visible' : 'hidden',
       }"
-      @contextmenu.prevent
-    >
+      @contextmenu.prevent>
       <div class="fcm-title" :title="contextMenuState.displayName">
         {{ contextMenuState.displayName }}
       </div>
 
-      <button
-        v-if="contextMenuState.fullFolderPath"
-        type="button"
-        class="fcm-item"
-        role="menuitem"
-        @click="onOpenLocalFolder"
-      >
+      <button v-if="contextMenuState.fullFolderPath" type="button" class="fcm-item" role="menuitem"
+        @click="onOpenLocalFolder">
         <span class="fcm-ico" v-html="ICONS.folderExplorer"></span>
         <span>打开本地文件夹</span>
       </button>
 
       <div class="fcm-sep"></div>
 
-      <button
-        type="button"
-        class="fcm-item danger"
-        role="menuitem"
-        @click="onDeleteFolder"
-      >
+      <button type="button" class="fcm-item danger" role="menuitem" @click="onDeleteFolder">
         <span class="fcm-ico" v-html="ICONS.trash"></span>
         <span>删除本地文件夹</span>
       </button>
     </div>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
-.folder-ctx-menu {
-  position: fixed;
-  z-index: 9650;
-  min-width: 178px;
-  max-width: 260px;
-  padding: 5px;
-  border-radius: 8px;
-  background: var(--bg-menu);
-  border: 1px solid var(--border-menu);
-  box-shadow: var(--shadow-menu);
-  backdrop-filter: blur(26px) saturate(155%);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  user-select: none;
-  animation: fcmIn 0.11s cubic-bezier(0.16, 1, 0.3, 1);
-}
+.folder-ctx-menu { position: fixed; z-index: 9650; min-width: 178px; max-width: 260px; padding: 5px; border-radius: 8px;
+  background: var(--bg-menu); border: 1px solid var(--border-menu); box-shadow: var(--shadow-menu);
+  backdrop-filter: blur(26px) saturate(155%); display: flex; flex-direction: column; gap: 2px; user-select: none; }
 
-@keyframes fcmIn {
-  from {
-    opacity: 0;
-    transform: translateY(-3px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
+.fcm-title { padding: 4px 10px 5px; font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
 
-.fcm-title {
-  padding: 4px 10px 5px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.fcm-item { width: 100%; border: none; background: transparent; color: var(--text-primary); font-size: 12.5px; line-height: 1.3;
+  padding: 7px 10px; border-radius: 5px; display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+  transition: background 0.12s ease, color 0.12s ease; }
 
-.fcm-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  line-height: 1.3;
-  padding: 7px 10px;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.12s ease, color 0.12s ease;
-}
+.fcm-item:hover { background: var(--bg-hover); }
 
-.fcm-item:hover {
-  background: var(--bg-hover);
-}
+.fcm-item:active { background: var(--bg-active); }
 
-.fcm-item:active {
-  background: var(--bg-active);
-}
+.fcm-item.danger { color: var(--status-danger); }
 
-.fcm-item.danger {
-  color: var(--status-danger);
-}
+.fcm-item.danger:hover { background: var(--status-danger-bg); color: var(--status-danger); }
 
-.fcm-item.danger:hover {
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-}
+.fcm-ico { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: 0.9; }
 
-.fcm-ico {
-  width: 15px;
-  height: 15px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  opacity: 0.9;
-}
+.fcm-ico :deep(svg) { width: 14px; height: 14px; }
 
-.fcm-ico :deep(svg) {
-  width: 14px;
-  height: 14px;
-}
-
-.fcm-sep {
-  height: 1px;
-  margin: 3px 6px;
-  background: var(--border-subtle);
-}
+.fcm-sep { height: 1px; margin: 3px 6px; background: var(--border-subtle); }
 </style>

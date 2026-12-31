@@ -2,13 +2,8 @@
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  BLOCKING_OVERLAY_SELECTOR,
-  hasVisibleBlockingOverlay,
-  isEditableOrInteractiveTarget,
-  shouldFocusSearchOnKeydown,
-  type SearchShortcutTargetLike,
-} from '../useSearchFocusShortcut.ts'
+import { BLOCKING_OVERLAY_SELECTOR, hasVisibleBlockingOverlay, isEditableOrInteractiveTarget,
+  shouldFocusSearchOnKeydown, type SearchShortcutTargetLike } from '../useSearchFocusShortcut.ts'
 
 function makeEl(partial: Partial<SearchShortcutTargetLike> & { role?: string; href?: string | null; hasTabindex?: boolean } = {}): SearchShortcutTargetLike {
   const { role, href, hasTabindex, ...rest } = partial
@@ -38,12 +33,8 @@ test('Ctrl+K and Meta+K focus search regardless of case, input focus, or overlay
   assert.equal(shouldFocusSearchOnKeydown({ key: 'k', ctrlKey: true }), true)
   assert.equal(shouldFocusSearchOnKeydown({ key: 'K', metaKey: true }), true)
   assert.equal(
-    shouldFocusSearchOnKeydown(
-      { key: 'k', ctrlKey: true, target: makeEl({ tagName: 'INPUT' }) },
-      { hasBlockingOverlay: true, activeElement: makeEl({ tagName: 'TEXTAREA' }) },
-    ),
-    true,
-  )
+    shouldFocusSearchOnKeydown({ key: 'k', ctrlKey: true, target: makeEl({ tagName: 'INPUT' }) }, { hasBlockingOverlay: true, activeElement: makeEl({ tagName: 'TEXTAREA' }) }),
+    true)
 })
 
 test('Ctrl+K / Meta+K respect shortcutDisabled, extra modifiers, defaultPrevented, and IME', () => {
@@ -80,26 +71,15 @@ test('bare Enter is rejected when a blocking overlay is open', () => {
 })
 
 test('bare Enter is rejected on editable elements, native controls, ARIA roles, tabindex>=0, or nested interactive ancestors', () => {
-  const blockedTargets: SearchShortcutTargetLike[] = [
-    makeEl({ tagName: 'INPUT' }),
-    makeEl({ tagName: 'TEXTAREA' }),
-    makeEl({ tagName: 'SELECT' }),
-    makeEl({ tagName: 'DIV', isContentEditable: true }),
-    makeEl({ tagName: 'BUTTON' }),
-    makeEl({ tagName: 'A', href: 'https://example.com' }),
-    makeEl({ tagName: 'SUMMARY' }),
-    makeEl({ tagName: 'DIV', role: 'button' }),
-    makeEl({ tagName: 'DIV', role: 'switch' }),
-    makeEl({ tagName: 'DIV', role: 'tab' }),
-    makeEl({ tagName: 'DIV', role: 'menuitem' }),
-    makeEl({ tagName: 'DIV', role: 'option' }),
-    makeEl({ tagName: 'DIV', role: 'checkbox' }),
-    makeEl({ tagName: 'DIV', role: 'radio' }),
-    makeEl({ tagName: 'DIV', role: 'slider' }),
-    makeEl({ tagName: 'DIV', role: 'combobox' }),
-    makeEl({ tagName: 'DIV', tabIndex: 0, hasTabindex: true }),
-    makeEl({ tagName: 'SPAN', closest: () => ({}) }),
-  ]
+  const blockedTargets: SearchShortcutTargetLike[] = [makeEl({ tagName: 'INPUT' }), makeEl({ tagName: 'TEXTAREA' }),
+    makeEl({ tagName: 'SELECT' }), makeEl({ tagName: 'DIV', isContentEditable: true }), makeEl({ tagName: 'BUTTON' }),
+    makeEl({ tagName: 'A', href: 'https://example.com' }), makeEl({ tagName: 'SUMMARY' }),
+    makeEl({ tagName: 'DIV', role: 'button' }), makeEl({ tagName: 'DIV', role: 'switch' }),
+    makeEl({ tagName: 'DIV', role: 'tab' }), makeEl({ tagName: 'DIV', role: 'menuitem' }),
+    makeEl({ tagName: 'DIV', role: 'option' }), makeEl({ tagName: 'DIV', role: 'checkbox' }),
+    makeEl({ tagName: 'DIV', role: 'radio' }), makeEl({ tagName: 'DIV', role: 'slider' }),
+    makeEl({ tagName: 'DIV', role: 'combobox' }), makeEl({ tagName: 'DIV', tabIndex: 0, hasTabindex: true }),
+    makeEl({ tagName: 'SPAN', closest: () => ({}) })]
 
   for (const el of blockedTargets) {
     assert.equal(isEditableOrInteractiveTarget(el), true, `expected blocked target: ${JSON.stringify({ tag: el.tagName, role: el.getAttribute?.('role'), tabIndex: el.tabIndex })}`)

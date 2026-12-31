@@ -1,12 +1,8 @@
 // @role: 沉浸空间 LRU 缓冲池与视口优先调度队列单测与故障注入验证（node --test）
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  buildSpatialLruKey,
-  createSpatialLruQueue,
-  SPATIAL_PRIORITY,
-  type SpatialLruTimerApi,
-} from '../spatialLruQueueCore.ts'
+import { buildSpatialLruKey, createSpatialLruQueue, SPATIAL_PRIORITY,
+  type SpatialLruTimerApi } from '../spatialLruQueueCore.ts'
 
 interface Deferred<T> {
   promise: Promise<T>
@@ -59,18 +55,10 @@ async function flushMicrotasks(rounds = 4): Promise<void> {
 test('viewport items always preempt near and background items even when enqueued last', async () => {
   const started: string[] = []
   const gate = createDeferred<string>()
-  const queue = createSpatialLruQueue<string>({
-    maxEntries: 32,
-    maxConcurrency: 1,
-    taskTimeoutMs: 0,
-  })
+  const queue = createSpatialLruQueue<string>({ maxEntries: 32, maxConcurrency: 1, taskTimeoutMs: 0 })
 
   // 占位任务先占满唯一并发槽
-  const pBlocker = queue.enqueue({
-    key: 'src:blocker:0',
-    priority: SPATIAL_PRIORITY.VIEWPORT,
-    run: () => gate.promise,
-  })
+  const pBlocker = queue.enqueue({ key: 'src:blocker:0', priority: SPATIAL_PRIORITY.VIEWPORT, run: () => gate.promise })
 
   // 故意按低优 -> 中优 -> 高优顺序入队
   const pBg = queue.enqueue({
@@ -112,11 +100,7 @@ test('re-enqueuing or updateViewport upgrades queued item priority to head', asy
   const gate = createDeferred<string>()
   const queue = createSpatialLruQueue<string>({ maxEntries: 16, maxConcurrency: 1, taskTimeoutMs: 0 })
 
-  const pBlocker = queue.enqueue({
-    key: 's:0:0',
-    priority: SPATIAL_PRIORITY.VIEWPORT,
-    run: () => gate.promise,
-  })
+  const pBlocker = queue.enqueue({ key: 's:0:0', priority: SPATIAL_PRIORITY.VIEWPORT, run: () => gate.promise })
   const p1 = queue.enqueue({
     key: 's:1:0',
     priority: SPATIAL_PRIORITY.NEAR,
@@ -164,11 +148,7 @@ test('re-enqueuing or updateViewport upgrades queued item priority to head', asy
 test('bounded LRU evicts oldest non-visible item and protects visible/pinned entries', () => {
   const evicted: string[] = []
   let tick = 100
-  const queue = createSpatialLruQueue<string>({
-    maxEntries: 3,
-    now: () => ++tick,
-    onEvict: (key) => evicted.push(key),
-  })
+  const queue = createSpatialLruQueue<string>({ maxEntries: 3, now: () => ++tick, onEvict: (key) => evicted.push(key) })
 
   queue.set('src:a:0', 'A')
   queue.set('src:b:0', 'B')
@@ -202,11 +182,7 @@ test('bounded LRU evicts oldest non-visible item and protects visible/pinned ent
 
 test('maxBytes weight budget evicts oldest entries accurately', () => {
   const evicted: string[] = []
-  const queue = createSpatialLruQueue<string>({
-    maxEntries: 10,
-    maxBytes: 100,
-    onEvict: (key) => evicted.push(key),
-  })
+  const queue = createSpatialLruQueue<string>({ maxEntries: 10, maxBytes: 100, onEvict: (key) => evicted.push(key) })
 
   queue.set('src:1:0', '1', { bytes: 40 })
   queue.set('src:2:0', '2', { bytes: 40 })
@@ -225,16 +201,13 @@ test('multi-library (source, id) isolation prevents cross-source collisions', as
   const kTwitterP1 = buildSpatialLruKey({ source: 'twitter', id: 42, media_index: 1, work_id: 'w42' })
   assert.notEqual(kTwitter, kPixiv)
   assert.notEqual(kTwitter, kTwitterP1)
-  assert.notEqual(
-    buildSpatialLruKey({ source: 'twitter', id: 42, media_index: 0, work_id: 'w42' }, 'h480'),
-    buildSpatialLruKey({ source: 'pixiv', id: 42, media_index: 0, work_id: 'w42' }, 'h480'),
-  )
+  assert.notEqual(buildSpatialLruKey({ source: 'twitter', id: 42, media_index: 0, work_id: 'w42' }, 'h480'),
+    buildSpatialLruKey({ source: 'pixiv', id: 42, media_index: 0, work_id: 'w42' }, 'h480'))
 
   const queue = createSpatialLruQueue<string>({ maxEntries: 10, maxConcurrency: 4 })
   const [r1, r2] = await Promise.all([
     queue.enqueue({ key: kTwitter, priority: SPATIAL_PRIORITY.VIEWPORT, run: async () => 'tw-img' }),
-    queue.enqueue({ key: kPixiv, priority: SPATIAL_PRIORITY.VIEWPORT, run: async () => 'px-img' }),
-  ])
+    queue.enqueue({ key: kPixiv, priority: SPATIAL_PRIORITY.VIEWPORT, run: async () => 'px-img' })])
 
   assert.equal(r1.value, 'tw-img')
   assert.equal(r2.value, 'px-img')
@@ -338,10 +311,7 @@ test('fault injection: throw, reject, abort, and timeout release slots and allow
   assert.equal(queue.has('s:retry:0'), false)
   assert.equal(queue.getStats().inFlight, 0)
 
-  const rRetry = await queue.enqueue({
-    key: 's:retry:0',
-    run: async () => 'recovered-ok',
-  })
+  const rRetry = await queue.enqueue({ key: 's:retry:0', run: async () => 'recovered-ok' })
   assert.equal(rRetry.status, 'loaded')
   assert.equal(rRetry.value, 'recovered-ok')
   assert.equal(queue.get('s:retry:0'), 'recovered-ok')
@@ -374,11 +344,7 @@ test('generation switch cancels stale queued/in-flight tasks and discards late r
       return late.promise
     },
   })
-  const pOldQueued = queue.enqueue({
-    key: 's:oldq:0',
-    priority: SPATIAL_PRIORITY.NEAR,
-    run: async () => 'old-queued',
-  })
+  const pOldQueued = queue.enqueue({ key: 's:oldq:0', priority: SPATIAL_PRIORITY.NEAR, run: async () => 'old-queued' })
 
   const cancelledCount = queue.setGeneration(queue.getGeneration() + 1)
   assert.equal(cancelledCount, 2)
@@ -411,11 +377,8 @@ test('generation switch cancels stale queued/in-flight tasks and discards late r
   assert.equal(ranStale, false)
 
   // 新代际任务正常入队与缓存
-  const rNew = await queue.enqueue({
-    key: 's:old:0',
-    priority: SPATIAL_PRIORITY.VIEWPORT,
-    run: async () => 'fresh-gen-1',
-  })
+  const rNew = await queue.enqueue({ key: 's:old:0', priority: SPATIAL_PRIORITY.VIEWPORT,
+    run: async () => 'fresh-gen-1' })
   assert.equal(rNew.status, 'loaded')
   assert.equal(rNew.value, 'fresh-gen-1')
   assert.equal(queue.get('s:old:0'), 'fresh-gen-1')
@@ -620,18 +583,10 @@ test('updateViewport preserves in-flight NEAR tasks when free slots cover VIEWPO
   assert.equal(queue.isInFlight('buf:20'), true)
 
   // 3. cancelScope 支持 keepKeys，保留视口内任务并中止其余任务
-  const pScopeKeep = queue.enqueue({
-    key: 'sc:keep',
-    scopeId: 'folder-a',
-    priority: SPATIAL_PRIORITY.VIEWPORT,
-    run: () => createDeferred<string>().promise,
-  })
-  const pScopeDrop = queue.enqueue({
-    key: 'sc:drop',
-    scopeId: 'folder-a',
-    priority: SPATIAL_PRIORITY.NEAR,
-    run: () => createDeferred<string>().promise,
-  })
+  const pScopeKeep = queue.enqueue({ key: 'sc:keep', scopeId: 'folder-a', priority: SPATIAL_PRIORITY.VIEWPORT,
+    run: () => createDeferred<string>().promise })
+  const pScopeDrop = queue.enqueue({ key: 'sc:drop', scopeId: 'folder-a', priority: SPATIAL_PRIORITY.NEAR,
+    run: () => createDeferred<string>().promise })
   const cancelledCount = queue.cancelScope('folder-a', new Set(['sc:keep']))
   assert.equal(cancelledCount, 1)
   assert.equal((await pScopeDrop).status, 'cancelled')

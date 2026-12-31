@@ -1,17 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, formatNumber } from '../api'
-import {
-  SEARCH_RESULT_TABS,
-  getSearchTabEmptyText,
-  getSearchTabHeading,
-  getSearchTabListTitle,
-  getSearchTabLoadingText,
-  normalizeSearchResultTab,
-  workKindForSearchTab,
-  type SearchResultTab,
-  type WorkKindFilter,
-} from '../composables/search/searchResultTabs'
+import { SEARCH_RESULT_TABS, getSearchTabEmptyText, getSearchTabHeading, getSearchTabListTitle, getSearchTabLoadingText,
+  normalizeSearchResultTab, workKindForSearchTab, type SearchResultTab,
+  type WorkKindFilter } from '../composables/search/searchResultTabs'
 import type { AiSearchMeta } from '../composables/useAiTagSearch'
 import { useWorksStreamLoader } from '../composables/useWorksStreamLoader'
 import { useWorkActionBus } from '../composables/workActionBus'
@@ -56,36 +48,23 @@ const workActions = useWorkActionBus()
 const ratingLevel = ref<WorkRatingLevel | ''>('')
 
 const sortOptions = computed(() => {
-  const base = [
-    { label: '发布时间 (最新优先)', value: 'published_desc' },
-    { label: '发布时间 (最早优先)', value: 'published_asc' },
-    { label: '原推点赞数最高', value: 'likes_desc' },
-    { label: '入库时间最新', value: 'crawled_desc' },
-  ]
+  const base = [{ label: '发布时间 (最新优先)', value: 'published_desc' }, { label: '发布时间 (最早优先)', value: 'published_asc' },
+    { label: '原推点赞数最高', value: 'likes_desc' }, { label: '入库时间最新', value: 'crawled_desc' }]
   if (props.mode === 'favorites') {
     base.splice(2, 0, { label: '收藏时间 (最新优先)', value: 'favorited_desc' })
   }
   return base
 })
 
-const mediaTypeOptions = [
-  { label: '全部媒体', value: 'all' },
-  { label: '仅看插画/图片', value: 'image' },
-  { label: '仅看视频', value: 'video' },
-]
+const mediaTypeOptions = [{ label: '全部媒体', value: 'all' }, { label: '仅看插画/图片', value: 'image' },
+  { label: '仅看视频', value: 'video' }]
 
-const ratingOptions = [
-  { label: '全部分级', value: '' },
-  { label: '全年龄', value: 'all_ages' },
-  { label: 'R15', value: 'r15' },
-  { label: 'R18', value: 'r18' },
-  { label: 'R18G', value: 'r18g' },
-  { label: '未分级', value: 'unrated' },
-]
+const ratingOptions = [{ label: '全部分级', value: '' }, { label: '全年龄', value: 'all_ages' },
+  { label: 'R15', value: 'r15' }, { label: 'R18', value: 'r18' }, { label: 'R18G', value: 'r18g' },
+  { label: '未分级', value: 'unrated' }]
 
-const currentTab = computed<SearchResultTab>(() =>
-  props.mode === 'search' ? normalizeSearchResultTab(props.activeSearchTab) : 'works',
-)
+const currentTab = computed<SearchResultTab>(
+  () => props.mode === 'search' ? normalizeSearchResultTab(props.activeSearchTab) : 'works')
 const isCreatorsTab = computed(() => props.mode === 'search' && currentTab.value === 'creators')
 const lastWorkKind = ref<WorkKindFilter>(workKindForSearchTab(currentTab.value, props.mode === 'favorites'))
 const effectiveWorkKind = computed<WorkKindFilter>(() =>
@@ -154,12 +133,10 @@ const selectMode = ref(false)
 const selectedIds = ref<Set<number>>(new Set())
 
 const isAiSearchActive = computed(
-  () => props.mode === 'search' && Array.isArray(props.aiGroups) && props.aiGroups.length > 0,
-)
+  () => props.mode === 'search' && Array.isArray(props.aiGroups) && props.aiGroups.length > 0)
 
-const rawCreatorQuery = computed(() =>
-  String(props.aiRawQuery || props.authorHandle || props.searchQuery || '').trim().replace(/^@+/, '').trim(),
-)
+const rawCreatorQuery = computed(
+  () => String(props.aiRawQuery || props.authorHandle || props.searchQuery || '').trim().replace(/^@+/, '').trim())
 const creators = ref<CreatorItem[]>([])
 const creatorsTotal = ref(0)
 const creatorsLoading = ref(false)
@@ -193,10 +170,8 @@ async function loadMatchedCreators(): Promise<void> {
   creatorsLoading.value = true
   creatorsError.value = ''
   try {
-    const res = await api.gallery(
-      { search: q, sort_by: 'works_desc', offset: 0, limit: 80, preview_limit: 4 },
-      ac.signal,
-    )
+    const res = await api.gallery({ search: q, sort_by: 'works_desc', offset: 0, limit: 80, preview_limit: 4 },
+      ac.signal)
     if (gen !== creatorReqGen || ac.signal.aborted) return
     const list = Array.isArray(res?.items) ? res.items : []
     creators.value = list
@@ -247,11 +222,8 @@ function onCreatorHeartClick(work: WorkItem): void {
 function onOpenCreatorPreview(creator: CreatorItem, work: WorkItem, fallbackIdx: number): void {
   const list = creator.preview_works && creator.preview_works.length > 0 ? creator.preview_works : [work]
   const idx = list.findIndex((w) => w.id === work.id && w.source === work.source)
-  emit('openWorkInList', {
-    listTitle: creator.display_name || creator.handle,
-    items: list,
-    index: idx >= 0 ? idx : fallbackIdx,
-  })
+  emit('openWorkInList', { listTitle: creator.display_name || creator.handle, items: list,
+    index: idx >= 0 ? idx : fallbackIdx })
 }
 
 function toggleSelectMode() {
@@ -272,8 +244,7 @@ function cycleRowHeight() {
   if (curIdx < 0) {
     curIdx = sizes.reduce(
       (best, val, i) => (Math.abs(val - props.targetRowHeight) < Math.abs(sizes[best] - props.targetRowHeight) ? i : best),
-      0,
-    )
+      0)
   }
   const next = sizes[(curIdx + 1) % sizes.length]
   emit('update:targetRowHeight', next)
@@ -282,16 +253,9 @@ function cycleRowHeight() {
 function onOpenWork(index: number) {
   const title = props.mode === 'favorites'
     ? '收藏夹'
-    : getSearchTabListTitle(currentTab.value, {
-        aiRawQuery: props.aiRawQuery,
-        authorHandle: props.authorHandle,
-        searchQuery: props.searchQuery,
-      })
-  emit('openWorkInList', {
-    listTitle: title,
-    items: items.value,
-    index,
-  })
+    : getSearchTabListTitle(currentTab.value, { aiRawQuery: props.aiRawQuery, authorHandle: props.authorHandle,
+      searchQuery: props.searchQuery })
+  emit('openWorkInList', { listTitle: title, items: items.value, index })
 }
 
 function onRatingChange(val: string) {
@@ -319,16 +283,9 @@ function onBatchDelete() {
     <div class="pane-header">
       <div class="pane-header-left">
         <div v-if="mode === 'search'" class="stream-tab-switch" role="tablist" aria-label="搜索结果切换">
-          <button
-            v-for="tab in SEARCH_RESULT_TABS"
-            :key="tab.id"
-            type="button"
-            role="tab"
-            class="stream-tab-btn"
-            :class="{ active: currentTab === tab.id }"
-            :aria-selected="currentTab === tab.id"
-            @click="onSelectTab(tab.id)"
-          >{{ tab.label }}</button>
+          <button v-for="tab in SEARCH_RESULT_TABS" :key="tab.id" type="button" role="tab" class="stream-tab-btn"
+            :class="{ active: currentTab === tab.id }" :aria-selected="currentTab === tab.id"
+            @click="onSelectTab(tab.id)">{{ tab.label }}</button>
         </div>
 
         <div>
@@ -361,72 +318,36 @@ function onBatchDelete() {
 
       <!-- Windows 10 照片同款工具栏 -->
       <div v-if="!isCreatorsTab" class="toolbar">
-        <button
-          class="tb-pill"
-          :class="{ active: selectMode }"
-          @click="toggleSelectMode"
-        >
+        <button class="tb-pill" :class="{ active: selectMode }" @click="toggleSelectMode">
           <span v-html="ICONS.tbSelect"></span>
           <span>{{ selectMode ? `已选 ${selectedIds.size}` : '选择' }}</span>
         </button>
 
-        <button
-          v-if="selectMode && selectedIds.size > 0"
-          class="tb-danger"
-          @click="onBatchDelete"
-        >
+        <button v-if="selectMode && selectedIds.size > 0" class="tb-danger" @click="onBatchDelete">
           <span v-html="ICONS.trash"></span>
           <span>删除选中</span>
         </button>
 
-        <button
-          v-if="items.length > 0"
-          class="tb-icon"
-          data-tip="从第 1 张开始进入大图浏览"
-          @click="onOpenWork(0)"
-          v-html="ICONS.tbSlide"
-        ></button>
+        <button v-if="items.length > 0" class="tb-icon" data-tip="从第 1 张开始进入大图浏览" @click="onOpenWork(0)"
+          v-html="ICONS.tbSlide"></button>
 
-        <FluentSelect
-          :model-value="sortBy"
-          :options="sortOptions"
-          min-width="158px"
-          tip="排序方式"
-          @update:model-value="emit('update:sortBy', $event)"
-        />
+        <FluentSelect :model-value="sortBy" :options="sortOptions" min-width="158px" tip="排序方式"
+          @update:model-value="emit('update:sortBy', $event)" />
 
-        <FluentSelect
-          :model-value="mediaType"
-          :options="mediaTypeOptions"
-          min-width="126px"
-          tip="媒体类型筛选"
-          @update:model-value="emit('update:mediaType', $event)"
-        />
+        <FluentSelect :model-value="mediaType" :options="mediaTypeOptions" min-width="126px" tip="媒体类型筛选"
+          @update:model-value="emit('update:mediaType', $event)" />
 
-        <FluentSelect
-          :model-value="ratingLevel"
-          :options="ratingOptions"
-          min-width="112px"
-          tip="按内容分级筛选"
-          @update:model-value="onRatingChange"
-        />
+        <FluentSelect :model-value="ratingLevel" :options="ratingOptions" min-width="112px" tip="按内容分级筛选"
+          @update:model-value="onRatingChange" />
 
-        <button
-          class="tb-icon"
-          data-tip="切换行高尺寸"
-          @click="cycleRowHeight"
-        >
+        <button class="tb-icon" data-tip="切换行高尺寸" @click="cycleRowHeight">
           <span v-html="ICONS.tbGrid"></span>
         </button>
       </div>
     </div>
 
-    <AiTagGroupsBar
-      v-if="isAiSearchActive && !isCreatorsTab && aiGroups"
-      :groups="aiGroups"
-      :meta="aiMeta ?? null"
-      @remove-group="emit('removeAiGroup', $event)"
-    />
+    <AiTagGroupsBar v-if="isAiSearchActive && !isCreatorsTab && aiGroups" :groups="aiGroups" :meta="aiMeta ?? null"
+      @remove-group="emit('removeAiGroup', $event)" />
 
     <div v-if="!isCreatorsTab && (dateRange || searchQuery.trim() || authorHandle)" class="date-range-row">
       <span v-if="dateRange && !showInitialLoading">{{ dateRange }}</span>
@@ -455,15 +376,9 @@ function onBatchDelete() {
         <div class="stream-loading-title">{{ rawCreatorQuery ? getSearchTabEmptyText('creators') : '请输入关键词检索作者' }}</div>
       </div>
       <div v-else class="creators-scroll">
-        <CreatorGalleryRow
-          v-for="c in creators"
-          :key="`${c.source}:${c.id}`"
-          :creator="c"
-          :bouncing-ids="bouncingIds"
+        <CreatorGalleryRow v-for="c in creators" :key="`${c.source}:${c.id}`" :creator="c" :bouncing-ids="bouncingIds"
           @open-creator="emit('selectCreator', c.id, c.source)"
-          @open-preview="(w, idx) => onOpenCreatorPreview(c, w, idx)"
-          @heart-click="onCreatorHeartClick"
-        />
+          @open-preview="(w, idx) => onOpenCreatorPreview(c, w, idx)" @heart-click="onCreatorHeartClick" />
       </div>
     </template>
 
@@ -481,127 +396,36 @@ function onBatchDelete() {
       <div class="stream-loading-title">{{ getSearchTabEmptyText(currentTab) }}</div>
     </div>
 
-    <JustifiedGrid
-      v-else
-      :key="scrollKey || `grid-${mode}-${currentTab}`"
-      :items="items"
-      :timeline="timeline"
-      :target-row-height="targetRowHeight"
-      :enable-tooltips="enableTooltips"
-      :select-mode="selectMode"
-      :selected-ids="selectedIds"
-      :initial-scroll-top="initialScrollTop || 0"
-      :total-count="total"
-      :loading-more="loadingMore"
-      :paused="paused"
-      @open-work="onOpenWork"
-      @toggle-select="onToggleSelect"
-      @scroll-position-change="emit('scrollPositionChange', $event, scrollKey)"
-      @need-more-for-index="boostToIndex"
-    />
+    <JustifiedGrid v-else :key="scrollKey || `grid-${mode}-${currentTab}`" :items="items" :timeline="timeline"
+      :target-row-height="targetRowHeight" :enable-tooltips="enableTooltips" :select-mode="selectMode"
+      :selected-ids="selectedIds" :initial-scroll-top="initialScrollTop || 0" :total-count="total"
+      :loading-more="loadingMore" :paused="paused" @open-work="onOpenWork" @toggle-select="onToggleSelect"
+      @scroll-position-change="emit('scrollPositionChange', $event, scrollKey)" @need-more-for-index="boostToIndex" />
   </div>
 </template>
 
 <style scoped>
-.pane-header-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-.stream-tab-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-.stream-tab-btn {
-  padding: 5px 12px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-.stream-tab-btn:hover {
-  color: var(--text-primary);
-}
-.stream-tab-btn.active {
-  background: var(--dialog-seg-active-bg);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.creators-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0 10px 24px;
-}
-.stream-loading {
-  flex: 1;
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--text-secondary);
-  user-select: none;
-}
-.stream-spinner {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 2.5px solid var(--border-strong);
-  border-top-color: var(--accent);
-  animation: stream-spin 0.75s linear infinite;
-}
+.pane-header-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.stream-tab-switch { display: inline-flex; align-items: center; padding: 2px; border-radius: 8px; background: var(--bg-input);
+  border: 1px solid var(--border-subtle); flex-shrink: 0; }
+.stream-tab-btn { padding: 5px 12px; border: none; border-radius: 6px; background: transparent; color: var(--text-secondary);
+  font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer; white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease; }
+.stream-tab-btn:hover { color: var(--text-primary); }
+.stream-tab-btn.active { background: var(--dialog-seg-active-bg); color: var(--text-primary); font-weight: 600; }
+.creators-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 10px 24px; }
+.stream-loading { flex: 1; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; color: var(--text-secondary); user-select: none; }
+.stream-spinner { width: 28px; height: 28px; border-radius: 50%; border: 2.5px solid var(--border-strong); border-top-color: var(--accent);
+  animation: stream-spin 0.75s linear infinite; }
 @keyframes stream-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
-.stream-loading-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-.stream-loading-sub {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.date-range-row {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0 0 11px 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
-.fts-pill {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--status-success);
-  background: var(--status-success-bg);
-  border: 1px solid var(--status-success-border);
-  padding: 1px 9px;
-  border-radius: 10px;
-}
-.fts-pill.subtle {
-  color: var(--text-secondary);
-  background: var(--bg-hover);
-  border-color: var(--border-subtle);
-}
+.stream-loading-title { font-size: 14px; font-weight: 500; color: var(--text-primary); }
+.stream-loading-sub { font-size: 12px; color: var(--text-muted); }
+.date-range-row { font-size: 13px; font-weight: 600; color: var(--text-primary); margin: 0 0 11px 0; display: flex; align-items: center;
+  gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+.fts-pill { font-size: 11px; font-weight: 400; color: var(--status-success); background: var(--status-success-bg);
+  border: 1px solid var(--status-success-border); padding: 1px 9px; border-radius: 10px; }
+.fts-pill.subtle { color: var(--text-secondary); background: var(--bg-hover); border-color: var(--border-subtle); }
 </style>

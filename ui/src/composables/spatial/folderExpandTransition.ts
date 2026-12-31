@@ -54,12 +54,7 @@ function roundPx(value: number): number {
 export function captureElementRect(el: Element | null | undefined): FolderExpandRect | null {
   if (!el || typeof el.getBoundingClientRect !== 'function') return null
   const r = el.getBoundingClientRect()
-  const rect: FolderExpandRect = {
-    left: r.left,
-    top: r.top,
-    width: r.width,
-    height: r.height,
-  }
+  const rect: FolderExpandRect = { left: r.left, top: r.top, width: r.width, height: r.height }
   return isValidRect(rect) ? rect : null
 }
 
@@ -72,35 +67,22 @@ export function shouldRunFolderExpandAnimation(enableAnimations = true): boolean
   return Boolean(enableAnimations) && !prefersReducedMotion()
 }
 
-export function computeFolderExpandClip(
-  origin: FolderExpandRect | null | undefined,
-  target: FolderExpandRect | null | undefined,
-): FolderExpandClipKeyframes | null {
+export function computeFolderExpandClip(origin: FolderExpandRect | null | undefined,
+  target: FolderExpandRect | null | undefined): FolderExpandClipKeyframes | null {
   if (!isValidRect(origin) || !isValidRect(target)) return null
 
   const insetTop = roundPx(clamp(origin.top - target.top, 0, target.height))
   const insetLeft = roundPx(clamp(origin.left - target.left, 0, target.width))
-  const insetBottom = roundPx(
-    clamp(target.top + target.height - (origin.top + origin.height), 0, target.height),
-  )
-  const insetRight = roundPx(
-    clamp(target.left + target.width - (origin.left + origin.width), 0, target.width),
-  )
+  const insetBottom = roundPx(clamp(target.top + target.height - (origin.top + origin.height), 0, target.height))
+  const insetRight = roundPx(clamp(target.left + target.width - (origin.left + origin.width), 0, target.width))
 
   // Avoid degenerate fully-clipped frame when origin sits entirely outside target
   const visibleW = target.width - insetLeft - insetRight
   const visibleH = target.height - insetTop - insetBottom
   if (visibleW < 8 || visibleH < 8) {
-    return {
-      fromClipPath: 'inset(0px 0px 0px 0px round 0px)',
-      toClipPath: 'inset(0px 0px 0px 0px round 0px)',
-      fromTransform: 'translate3d(-18px, 0px, 0px) scale(0.98)',
-      toTransform: 'translate3d(0px, 0px, 0px) scale(1)',
-      fromOpacity: 0.2,
-      toOpacity: 1,
-      durationMs: FOLDER_EXPAND_DURATION_MS,
-      easing: FOLDER_EXPAND_EASING,
-    }
+    return { fromClipPath: 'inset(0px 0px 0px 0px round 0px)', toClipPath: 'inset(0px 0px 0px 0px round 0px)',
+      fromTransform: 'translate3d(-18px, 0px, 0px) scale(0.98)', toTransform: 'translate3d(0px, 0px, 0px) scale(1)',
+      fromOpacity: 0.2, toOpacity: 1, durationMs: FOLDER_EXPAND_DURATION_MS, easing: FOLDER_EXPAND_EASING }
   }
 
   const originCenterX = origin.left + origin.width * 0.5
@@ -108,16 +90,10 @@ export function computeFolderExpandClip(
   const dx = roundPx(clamp((originCenterX - targetCenterX) * 0.05, -20, 20))
   const dy = roundPx(clamp((origin.top - target.top) * 0.04, -14, 14))
 
-  return {
-    fromClipPath: `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px round 10px)`,
-    toClipPath: 'inset(0px 0px 0px 0px round 0px)',
-    fromTransform: `translate3d(${dx}px, ${dy}px, 0px) scale(0.985)`,
-    toTransform: 'translate3d(0px, 0px, 0px) scale(1)',
-    fromOpacity: 0.35,
-    toOpacity: 1,
-    durationMs: FOLDER_EXPAND_DURATION_MS,
-    easing: FOLDER_EXPAND_EASING,
-  }
+  return { fromClipPath: `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px round 10px)`,
+    toClipPath: 'inset(0px 0px 0px 0px round 0px)', fromTransform: `translate3d(${dx}px, ${dy}px, 0px) scale(0.985)`,
+    toTransform: 'translate3d(0px, 0px, 0px) scale(1)', fromOpacity: 0.35, toOpacity: 1,
+    durationMs: FOLDER_EXPAND_DURATION_MS, easing: FOLDER_EXPAND_EASING }
 }
 
 export interface FolderExpandControllerOptions {
@@ -131,23 +107,14 @@ export function createFolderExpandController(options: FolderExpandControllerOpti
   let seq = 0
   let current: FolderExpandTransitionPayload | null = null
 
-  function trigger(
-    origin: FolderExpandRect | null | undefined,
-    creatorId: number,
-    source: string,
-  ): FolderExpandTransitionPayload | null {
+  function trigger(origin: FolderExpandRect | null | undefined, creatorId: number,
+    source: string): FolderExpandTransitionPayload | null {
     if (!isValidRect(origin) || !source || !Number.isFinite(creatorId)) {
       current = null
       return null
     }
     seq += 1
-    current = {
-      seq,
-      creatorId,
-      source,
-      origin: { ...origin },
-      createdAt: now(),
-    }
+    current = { seq, creatorId, source, origin: { ...origin }, createdAt: now() }
     return current
   }
 
@@ -173,10 +140,5 @@ export function createFolderExpandController(options: FolderExpandControllerOpti
     current = null
   }
 
-  return {
-    trigger,
-    peek,
-    consume,
-    clear,
-  }
+  return { trigger, peek, consume, clear }
 }

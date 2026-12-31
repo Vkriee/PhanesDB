@@ -5,11 +5,8 @@ export const DEFAULT_FOLDER_CLUSTER_ZOOM = 1.0
 export const MIN_FOLDER_CLUSTER_ZOOM = 0.6
 export const MAX_FOLDER_CLUSTER_ZOOM = 1.8
 
-export const FOLDER_CLUSTER_ZOOM_LIMITS = {
-  min: MIN_FOLDER_CLUSTER_ZOOM,
-  max: MAX_FOLDER_CLUSTER_ZOOM,
-  default: DEFAULT_FOLDER_CLUSTER_ZOOM,
-} as const
+export const FOLDER_CLUSTER_ZOOM_LIMITS = { min: MIN_FOLDER_CLUSTER_ZOOM, max: MAX_FOLDER_CLUSTER_ZOOM,
+  default: DEFAULT_FOLDER_CLUSTER_ZOOM } as const
 
 export interface ClusterAnchorBox {
   key: string
@@ -58,11 +55,7 @@ export function clampContinuousClusterZoom(value: number): number {
 }
 
 /** 根据 wheel 事件计算平滑指数缩放后的连续倍率 */
-export function computeNextClusterZoom(
-  currentZoom: number,
-  deltaY: number,
-  deltaMode = 0,
-): number {
+export function computeNextClusterZoom(currentZoom: number, deltaY: number, deltaMode = 0): number {
   const safeCurrent = clampContinuousClusterZoom(currentZoom)
   if (!Number.isFinite(deltaY) || deltaY === 0) return safeCurrent
   const modeScale = deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1
@@ -77,11 +70,8 @@ function horizontalDistanceToBox(x: number, box: ClusterAnchorBox): number {
   return 0
 }
 
-function findAnchorCluster(
-  clusters: ReadonlyArray<ClusterAnchorBox>,
-  anchorX: number,
-  contentY: number,
-): ClusterAnchorBox | null {
+function findAnchorCluster(clusters: ReadonlyArray<ClusterAnchorBox>, anchorX: number,
+  contentY: number): ClusterAnchorBox | null {
   if (clusters.length === 0) return null
 
   let bestRow: ClusterAnchorBox | null = null

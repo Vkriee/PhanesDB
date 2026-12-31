@@ -17,44 +17,24 @@ from .theme import handle_theme_routes
 from .trash import handle_trash_routes
 from .wallpaper import handle_wallpaper_routes
 
-
-_UI_BUSY_PREFIXES = (
-    "/api/thumb/",
-    "/api/media/",
-    "/api/works",
-    "/api/gallery",
-    "/api/creators/",
-)
-
+_UI_BUSY_PREFIXES = ("/api/thumb/", "/api/media/", "/api/works", "/api/gallery", "/api/creators/")
 
 async def dispatch_api_request(ctx: RequestContext) -> bool:
-    """按领域顺序分发 /api/* 请求；命中返回 True，未命中返回 False。"""
-    if ctx.path.startswith(_UI_BUSY_PREFIXES):
-        ai_jm = getattr(ctx.server, "ai_job_manager", None)
-        notify = getattr(ai_jm, "notify_ui_busy", None)
-        if callable(notify):
-            try:
-                notify()
-            except Exception:
-                pass
-    for handler in (
-        handle_internal_routes,
-        handle_hunter_routes,
-        handle_system_routes,
-        handle_wallpaper_routes,
-        handle_theme_routes,
-        handle_trash_routes,
-        handle_series_routes,
-        handle_ai_tagger_routes,
-        handle_local_folders_routes,
-        handle_library_routes,
-        handle_media_routes,
-        handle_plugin_jobs_routes,
-        handle_plugin_routes,
-    ):
-        if await handler(ctx):
-            return True
-    return False
-
+  """按领域顺序分发 /api/* 请求；命中返回 True，未命中返回 False。"""
+  if ctx.path.startswith(_UI_BUSY_PREFIXES):
+    ai_jm = getattr(ctx.server, "ai_job_manager", None)
+    notify = getattr(ai_jm, "notify_ui_busy", None)
+    if callable(notify):
+      try:
+        notify()
+      except Exception:
+        pass
+  for handler in (handle_internal_routes, handle_hunter_routes, handle_system_routes, handle_wallpaper_routes,
+    handle_theme_routes, handle_trash_routes, handle_series_routes, handle_ai_tagger_routes,
+    handle_local_folders_routes, handle_library_routes, handle_media_routes, handle_plugin_jobs_routes,
+    handle_plugin_routes):
+    if await handler(ctx):
+      return True
+  return False
 
 __all__ = ["RequestContext", "dispatch_api_request"]

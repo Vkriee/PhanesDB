@@ -1,5 +1,6 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch } from 'vue'
 import { api } from '../api'
+import { onMediaClear } from './app/mediaClearSignal'
 import { normalizeWorkKind, type WorkKindFilter } from './search/searchResultTabs'
 import { buildBucketForWork, resolveTimelineMode } from './timelineBuckets'
 import type {
@@ -39,13 +40,7 @@ interface TeenModeEvictEvent {
 const lastTeenModeEvict = ref<TeenModeEvictEvent | null>(null)
 let teenModeEvictSeq = 0
 
-export const ALL_CONTENT_FILTER_RATINGS = [
-  'all_ages',
-  'r15',
-  'r18',
-  'r18g',
-  'unrated',
-] as const
+export const ALL_CONTENT_FILTER_RATINGS = ['all_ages', 'r15', 'r18', 'r18g', 'unrated'] as const
 
 export type ContentFilterRating = (typeof ALL_CONTENT_FILTER_RATINGS)[number]
 
@@ -66,10 +61,8 @@ export function normalizeContentFilterRatings(raw: unknown): ContentFilterRating
   return ALL_CONTENT_FILTER_RATINGS.filter((r) => picked.has(r))
 }
 
-export function resolveEffectiveAllowedRatings(
-  teenMode: unknown,
-  selectedRatings: unknown,
-): Set<ContentFilterRating> | null {
+export function resolveEffectiveAllowedRatings(teenMode: unknown,
+  selectedRatings: unknown): Set<ContentFilterRating> | null {
   if (teenMode === true) {
     return new Set<ContentFilterRating>(['all_ages'])
   }
@@ -80,19 +73,13 @@ export function resolveEffectiveAllowedRatings(
   return new Set<ContentFilterRating>(list)
 }
 
-export function getEffectiveRatingFilterKey(
-  teenMode: unknown,
-  selectedRatings: unknown,
-): string {
+export function getEffectiveRatingFilterKey(teenMode: unknown, selectedRatings: unknown): string {
   const allowed = resolveEffectiveAllowedRatings(teenMode, selectedRatings)
   if (allowed === null) return '*'
   return [...allowed].sort().join(',')
 }
 
-export function isRatingAllowedByFilter(
-  ratingLevel: unknown,
-  allowed: Set<ContentFilterRating> | null,
-): boolean {
+export function isRatingAllowedByFilter(ratingLevel: unknown, allowed: Set<ContentFilterRating> | null): boolean {
   if (allowed === null) return true
   if (allowed.size === 0) return false
   const norm = typeof ratingLevel === 'string' ? ratingLevel.trim().toLowerCase() : ''
@@ -154,6 +141,7 @@ export interface WorksStreamLoaderProps {
   mode: 'favorites' | 'search'
   searchQuery: string
   authorHandle?: string
+  excludeAuthor?: boolean
   aiLoading?: boolean
   sortBy: string
   mediaType: 'all' | 'image' | 'video'
@@ -170,12 +158,8 @@ export interface LoadStreamOptions {
   silent?: boolean
 }
 
-function isStreamSnapshotEqual(
-  prevItems: WorkItem[],
-  prevTotal: number,
-  nextItems: WorkItem[],
-  nextTotal: number,
-): boolean {
+function isStreamSnapshotEqual(prevItems: WorkItem[], prevTotal: number, nextItems: WorkItem[],
+  nextTotal: number): boolean {
   if (prevTotal !== nextTotal || prevItems.length !== nextItems.length) return false
   for (let i = 0; i < prevItems.length; i++) {
     const a = prevItems[i]
@@ -223,20 +207,16 @@ export function useWorksStreamLoader(props: WorksStreamLoaderProps) {
   const videoCountInList = computed(() => items.value.filter((x) => Boolean(x.has_video)).length)
 
   function currentCacheKey(): string {
-    return `${props.mode}|${normalizeWorkKind(props.workKind)}|${props.authorHandle || ''}|${props.searchQuery}|${props.sortBy}|${props.mediaType}|${props.ratingLevel || ''}`
+    return `${props.mode}|${normalizeWorkKind(props.workKind)}|${props.excludeAuthor ? 'noauth' : 'withauth'}|${props.authorHandle || ''}|${props.searchQuery}|${props.sortBy}|${props.mediaType}|${props.ratingLevel || ''}`
   }
 
   function buildBaseParams() {
     const workKind = normalizeWorkKind(props.workKind)
-    return {
-      favorites_only: props.mode === 'favorites',
-      query: props.authorHandle ? '' : props.searchQuery,
+    return { favorites_only: props.mode === 'favorites', query: props.authorHandle ? '' : props.searchQuery,
       author_handle: props.authorHandle || undefined,
-      media_type: props.mediaType,
-      rating_level: props.ratingLevel || undefined,
-      sort_by: props.sortBy,
-      work_kind: workKind !== 'all' ? workKind : undefined,
-    }
+      exclude_author: props.excludeAuthor || undefined, media_type: props.mediaType,
+      rating_level: props.ratingLevel || undefined, sort_by: props.sortBy,
+      work_kind: workKind !== 'all' ? workKind : undefined }
   }
 
   function wakePendingYield() {
@@ -288,17 +268,9 @@ export function useWorksStreamLoader(props: WorksStreamLoaderProps) {
     const cachedTimeline = overCap
       ? timeline.value.filter((b) => b.first_index < STREAM_AUTO_PREFETCH_CAP)
       : timeline.value
-    saveStreamCache(currentCacheKey(), {
-      items: cachedItems,
-      timeline: cachedTimeline,
-      total: total.value,
-      dateRange: dateRange.value,
-      elapsedMs: elapsedMs.value,
-      minTsSeen,
-      maxTsSeen,
-      complete: overCap ? false : complete,
-      refreshTick: props.refreshTick,
-    })
+    saveStreamCache(currentCacheKey(), { items: cachedItems, timeline: cachedTimeline, total: total.value,
+      dateRange: dateRange.value, elapsedMs: elapsedMs.value, minTsSeen, maxTsSeen,
+      complete: overCap ? false : complete, refreshTick: props.refreshTick })
   }
 
   function resetTimelineState(firstItems: WorkItem[]) {
@@ -396,14 +368,7 @@ export function useWorksStreamLoader(props: WorksStreamLoaderProps) {
           boostTargetIndex > nextOffset ? STREAM_BOOST_PAGE_SIZE : STREAM_NEXT_PAGE_SIZE
         const nextLimit = Math.min(batchSize, targetCap - nextOffset)
         if (nextLimit <= 0) break
-        const more = await api.works(
-          {
-            ...baseParams,
-            offset: nextOffset,
-            limit: nextLimit,
-          },
-          signal,
-        )
+        const more = await api.works({ ...baseParams, offset: nextOffset, limit: nextLimit }, signal)
         if (seq !== loadSeq || signal.aborted) return
         if (!more.items || more.items.length === 0) break
         const rawBatch = more.items.map((x) => markRaw(x))
@@ -431,21 +396,13 @@ export function useWorksStreamLoader(props: WorksStreamLoaderProps) {
     return !props.searchQuery.trim() && !(props.authorHandle || '').trim()
   }
 
-  function applyStreamSnapshot(
-    nextItems: WorkItem[],
-    nextTotal: number,
-    nextDateRange: string,
-    nextTimeline: TimelineBucket[],
-  ) {
+  function applyStreamSnapshot(nextItems: WorkItem[], nextTotal: number, nextDateRange: string,
+    nextTimeline: TimelineBucket[]) {
     items.value = nextItems
     total.value = nextTotal
     dateRange.value = nextDateRange
     resetTimelineState(nextItems)
-    if (
-      nextTimeline.length > 0 &&
-      timelineBucketsMap.size === 0 &&
-      resolveTimelineMode(props.sortBy) === 'published'
-    ) {
+    if (nextTimeline.length > 0 && timelineBucketsMap.size === 0 && resolveTimelineMode(props.sortBy) === 'published') {
       timeline.value = nextTimeline
     }
   }
@@ -652,9 +609,7 @@ export function useWorksStreamLoader(props: WorksStreamLoaderProps) {
       const ev = lastTeenModeEvict.value
       if (!ev || ev.workIds.length === 0) return
       const idSet = new Set(ev.workIds)
-      const next = items.value.filter(
-        (it) => !(idSet.has(it.id) && (!ev.source || it.source === ev.source)),
-      )
+      const next = items.value.filter((it) => !(idSet.has(it.id) && (!ev.source || it.source === ev.source)))
       if (next.length !== items.value.length) {
         const removed = items.value.length - next.length
         items.value = next
@@ -665,24 +620,30 @@ export function useWorksStreamLoader(props: WorksStreamLoaderProps) {
     },
   )
 
+  const offMediaClear = onMediaClear(() => {
+    cancelActiveRequests()
+    lastLoadedKey = ''
+    items.value = []
+    timeline.value = []
+    total.value = 0
+    dateRange.value = ''
+    elapsedMs.value = 0
+    minTsSeen = null
+    maxTsSeen = null
+    timelineBucketsMap = new Map<string, TimelineBucket>()
+    loadingMore.value = false
+    loading.value = !props.paused && !shouldSkipSearchFetch()
+  })
+
   onMounted(() => loadStream())
   onBeforeUnmount(() => {
+    offMediaClear()
     if (items.value.length > 0) {
       persistCurrentToCache(items.value.length >= total.value)
     }
     cancelActiveRequests()
   })
 
-  return {
-    items,
-    timeline,
-    total,
-    dateRange,
-    elapsedMs,
-    loading,
-    loadingMore,
-    photoCountInList,
-    videoCountInList,
-    boostToIndex,
-  }
+  return { items, timeline, total, dateRange, elapsedMs, loading, loadingMore, photoCountInList, videoCountInList,
+    boostToIndex }
 }

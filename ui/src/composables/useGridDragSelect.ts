@@ -322,11 +322,5 @@ export function useGridDragSelect(deps: UseGridDragSelectDeps) {
     if (suppressClickTimer) clearTimeout(suppressClickTimer)
   })
 
-  return {
-    isDragSelecting,
-    onCardPointerDown,
-    onCardPointerEnter,
-    endDragSelect,
-    consumeSuppressedClick,
-  }
+  return { isDragSelecting, onCardPointerDown, onCardPointerEnter, endDragSelect, consumeSuppressedClick }
 }

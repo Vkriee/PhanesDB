@@ -24,14 +24,8 @@ export interface SavedAiTagOptions {
   force_recompute: boolean
 }
 
-export const DEFAULT_AI_TAG_OPTIONS: SavedAiTagOptions = {
-  enable_wd14: true,
-  enable_rating: true,
-  enable_face_extract: false,
-  gallery_sampling: 'adaptive',
-  sample_k: 5,
-  force_recompute: false,
-}
+export const DEFAULT_AI_TAG_OPTIONS: SavedAiTagOptions = { enable_wd14: true, enable_rating: true,
+  enable_face_extract: false, gallery_sampling: 'adaptive', sample_k: 5, force_recompute: false }
 
 export function loadSavedAiTagOptions(): SavedAiTagOptions {
   try {
@@ -64,13 +58,9 @@ export function saveAiTagOptions(opts: SavedAiTagOptions): void {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({
-        enable_wd14: opts.enable_wd14,
-        enable_rating: opts.enable_rating,
-        enable_face_extract: opts.enable_face_extract,
-        gallery_sampling: opts.gallery_sampling,
-        sample_k: opts.sample_k,
-      }),
+      JSON.stringify({ enable_wd14: opts.enable_wd14, enable_rating: opts.enable_rating,
+        enable_face_extract: opts.enable_face_extract, gallery_sampling: opts.gallery_sampling,
+        sample_k: opts.sample_k }),
     )
   } catch {
     // 忽略隐私模式或配额限制
@@ -157,11 +147,8 @@ export function formatAiJobPercent(job: AiTagJobStatus | null): number {
 }
 
 /** 供 useRealtimeSync 调用：处理节流后的 ai_tag_progress / ai_tag_done */
-export function handleAiTagJobEvent(
-  type: 'ai_tag_progress' | 'ai_tag_done',
-  data: AiTagJobStatus | undefined,
-  notify?: (msg: string) => void,
-): void {
+export function handleAiTagJobEvent(type: 'ai_tag_progress' | 'ai_tag_done', data: AiTagJobStatus | undefined,
+  notify?: (msg: string) => void): void {
   if (!data || !data.job_id || !data.source) return
   putJob(data)
   if (type === 'ai_tag_done') {
@@ -175,10 +162,8 @@ export function handleAiTagJobEvent(
 }
 
 /** 供 useRealtimeSync 调用：处理 ai_model_download_progress */
-export function handleAiModelDownloadEvent(
-  data: AiModelDownloadState | undefined,
-  notify?: (msg: string) => void,
-): void {
+export function handleAiModelDownloadEvent(data: AiModelDownloadState | undefined,
+  notify?: (msg: string) => void): void {
   if (!data || !data.model_id) return
   modelDownloads.value = { ...modelDownloads.value, [data.model_id]: data }
   if (data.status === 'completed') {
@@ -194,11 +179,8 @@ export function handleAiThresholdsFtsProgressEvent(data: Record<string, any> | u
   const status: AiThresholdsFtsProgress['status'] = data.status === 'done' ? 'done' : 'running'
   const rawDone = Number(data.done ?? data.synced_total ?? 0)
   const rawTotal = Number(data.total ?? data.total_source ?? 0)
-  const next: AiThresholdsFtsProgress = {
-    status,
-    done: Number.isFinite(rawDone) ? rawDone : 0,
-    total: Number.isFinite(rawTotal) ? rawTotal : 0,
-  }
+  const next: AiThresholdsFtsProgress = { status, done: Number.isFinite(rawDone) ? rawDone : 0,
+    total: Number.isFinite(rawTotal) ? rawTotal : 0 }
   if (typeof data.source === 'string') next.source = data.source
   if (typeof data.synced_source === 'number') next.synced_source = data.synced_source
   if (typeof data.total_source === 'number') next.total_source = data.total_source
@@ -223,11 +205,8 @@ export function handleAiThresholdsFtsProgressEvent(data: Record<string, any> | u
  * 供 useRealtimeSync 调用：处理 work_tags_updated。
  * 严格遵循零卡顿原则：仅原地修补内存中的分级/详情信号，绝不触发瀑布流全量重拉或重排。
  */
-export function handleWorkTagsUpdatedEvent(
-  data: Record<string, any> | undefined,
-  detailContext: Ref<DetailContext | null>,
-  galleryCache: Ref<GalleryViewCache | null>,
-): void {
+export function handleWorkTagsUpdatedEvent(data: Record<string, any> | undefined,
+  detailContext: Ref<DetailContext | null>, galleryCache: Ref<GalleryViewCache | null>): void {
   if (!data) return
   const source = typeof data.source === 'string' ? data.source : ''
   const action = typeof data.action === 'string' ? data.action : undefined
@@ -261,15 +240,8 @@ export function handleWorkTagsUpdatedEvent(
   }
 
   workAiPatchSeq += 1
-  lastWorkAiPatch.value = {
-    source,
-    workIds,
-    action,
-    workId: singleWorkId,
-    ratingLevel,
-    ratingLocked,
-    seq: workAiPatchSeq,
-  }
+  lastWorkAiPatch.value = { source, workIds, action, workId: singleWorkId, ratingLevel, ratingLocked,
+    seq: workAiPatchSeq }
 }
 
 /** 供设置页与详情页读取模型下载进度与局部修补信号 */
@@ -292,20 +264,14 @@ async function refreshFolderStatsSilent(source: string, creatorId: number): Prom
   if (!source || !(creatorId > 0)) return null
   try {
     const stats = await api.aiTagFolderStats(source, creatorId)
-    folderStatsCache.value = {
-      ...folderStatsCache.value,
-      [folderKey(source, creatorId)]: stats,
-    }
+    folderStatsCache.value = { ...folderStatsCache.value, [folderKey(source, creatorId)]: stats }
     return stats
   } catch {
     return null
   }
 }
 
-export function useAiTagging(
-  source: MaybeRefOrGetter<string>,
-  creatorId: MaybeRefOrGetter<number>,
-) {
+export function useAiTagging(source: MaybeRefOrGetter<string>, creatorId: MaybeRefOrGetter<number>) {
   const starting = ref(false)
   const loadingStats = ref(false)
 
@@ -340,9 +306,7 @@ export function useAiTagging(
     if (!s || !(c > 0)) return
     try {
       const res = await api.aiTagRestoreJobs(s, c)
-      const active = (res.active_jobs || []).find(
-        (j) => j.source === s && j.creator_id === c && isJobActive(j),
-      )
+      const active = (res.active_jobs || []).find((j) => j.source === s && j.creator_id === c && isJobActive(j))
       if (active) {
         putJob(active)
       }
@@ -363,20 +327,13 @@ export function useAiTagging(
     }
   }
 
-  async function start(
-    options: AiTaggingOptions,
-    notify?: (msg: string) => void,
-  ): Promise<boolean> {
+  async function start(options: AiTaggingOptions, notify?: (msg: string) => void): Promise<boolean> {
     const s = toValue(source)
     const c = toValue(creatorId)
     if (!s || !(c > 0) || running.value) return false
     starting.value = true
     try {
-      const res = await api.aiTagStartJob({
-        ...options,
-        source: s,
-        creator_id: c,
-      })
+      const res = await api.aiTagStartJob({ ...options, source: s, creator_id: c })
       if (res.job) {
         putJob(res.job)
         if (!isJobActive(res.job)) {
@@ -405,15 +362,5 @@ export function useAiTagging(
     }
   }
 
-  return {
-    job,
-    folderStats,
-    loadingStats,
-    running,
-    progressText,
-    restore,
-    refreshStats,
-    start,
-    cancel,
-  }
+  return { job, folderStats, loadingStats, running, progressText, restore, refreshStats, start, cancel }
 }

@@ -7,26 +7,9 @@ const DEFAULT_DETAIL_SCALE = 0.72
 const DBLCLICK_WINDOW_MS = 360
 const DBLCLICK_MAX_DIST_PX = 16
 
-const HOTZONE_EXCLUDED_SELECTOR = [
-  'button',
-  'a',
-  'input',
-  'textarea',
-  'select',
-  'label',
-  '[role="button"]',
-  '.vid-progress-hit',
-  '.multi-seg-bar',
-  '.thumb-strip-wrap',
-  '.sh-ava',
-  '.sh-name',
-  '.sh-pill',
-  '.selectable-text',
-  '.url-chip',
-  '.eh-tag-pill',
-  '.t-item',
-  '.dual-attr',
-].join(', ')
+const HOTZONE_EXCLUDED_SELECTOR = ['button', 'a', 'input', 'textarea', 'select', 'label', '[role="button"]',
+  '.vid-progress-hit', '.multi-seg-bar', '.thumb-strip-wrap', '.sh-ava', '.sh-name', '.sh-pill', '.selectable-text',
+  '.url-chip', '.eh-tag-pill', '.t-item', '.dual-attr'].join(', ')
 
 export type StageClickOutcome = 'ignored' | 'edge' | 'dblclick' | 'center'
 
@@ -85,9 +68,7 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
     return { w: Math.max(1, w), h: Math.max(1, h) }
   })
 
-  const imgHeightOverWidth = computed(
-    () => effectiveImgDims.value.h / effectiveImgDims.value.w,
-  )
+  const imgHeightOverWidth = computed(() => effectiveImgDims.value.h / effectiveImgDims.value.w)
 
   const maxMediaViewportHeight = computed(() => Math.max(300, paneHeight.value))
 
@@ -113,10 +94,8 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
 
   const scaledImageBox = computed(() => {
     const z = zoom.value
-    return {
-      w: Math.max(80, Math.round(baseImageBox.value.w * z)),
-      h: Math.max(80, Math.round(baseImageBox.value.h * z)),
-    }
+    return { w: Math.max(80, Math.round(baseImageBox.value.w * z)),
+      h: Math.max(80, Math.round(baseImageBox.value.h * z)) }
   })
 
   // 缩放时舞台容器高度随媒体高度实时变矮/变高；上限为视口高度
@@ -127,16 +106,12 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
   })
 
   const canPanImage = computed(
-    () =>
-      scaledImageBox.value.w > paneWidth.value + 2 ||
-      scaledImageBox.value.h > stageViewportHeight.value + 2,
-  )
+    () => scaledImageBox.value.w > paneWidth.value + 2 || scaledImageBox.value.h > stageViewportHeight.value + 2)
 
   const isHoveringActiveEdge = computed(
     () =>
       !pageHoverBlocked.value &&
-      ((stageHoverZone.value === 'prev' && canGoPrev.value) ||
-        (stageHoverZone.value === 'next' && canGoNext.value)),
+      ((stageHoverZone.value === 'prev' && canGoPrev.value) || (stageHoverZone.value === 'next' && canGoNext.value)),
   )
 
   const pageEdgeNavCursor = computed(() => !dragging.value && isHoveringActiveEdge.value)
@@ -361,26 +336,7 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
     window.removeEventListener('mouseup', onWinMouseUp)
   })
 
-  return {
-    paneWidth,
-    paneHeight,
-    panX,
-    panY,
-    dragging,
-    scaledImageBox,
-    stageViewportHeight,
-    stageCursorClass,
-    pageEdgeNavCursor,
-    resetZoom,
-    resetPanAndExpand,
-    onMainImgLoad,
-    onVideoMetaLoad,
-    onDetailWheel,
-    onPageMouseMove,
-    onPageMouseLeave,
-    onPageClick,
-    onStageMouseMove,
-    resolveStageClick,
-    onImgMouseDown,
-  }
+  return { paneWidth, paneHeight, panX, panY, dragging, scaledImageBox, stageViewportHeight, stageCursorClass,
+    pageEdgeNavCursor, resetZoom, resetPanAndExpand, onMainImgLoad, onVideoMetaLoad, onDetailWheel, onPageMouseMove,
+    onPageMouseLeave, onPageClick, onStageMouseMove, resolveStageClick, onImgMouseDown }
 }

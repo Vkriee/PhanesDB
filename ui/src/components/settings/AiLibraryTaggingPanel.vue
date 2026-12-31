@@ -2,12 +2,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, formatNumber } from '../../api'
-import {
-  cancelAiLibraryTagJob,
-  getAiLibraryFailedWorks,
-  getAiLibraryTagStats,
-  startAiLibraryTagJob,
-} from '../../api/aiLibraryTag'
+import { cancelAiLibraryTagJob, getAiLibraryFailedWorks, getAiLibraryTagStats,
+  startAiLibraryTagJob } from '../../api/aiLibraryTag'
 import { aiCoverageSyncTick, useAiLibraryRealtimeSignals } from '../../composables/useRealtimeSync'
 import { ICONS } from '../../icons'
 import type {
@@ -26,11 +22,7 @@ const props = withDefaults(
     runtimeReady?: boolean
     busyDisabled?: boolean
   }>(),
-  {
-    pacingMode: 'balanced',
-    runtimeReady: true,
-    busyDisabled: false,
-  },
+  { pacingMode: 'balanced', runtimeReady: true, busyDisabled: false },
 )
 
 const emit = defineEmits<{
@@ -40,12 +32,8 @@ const emit = defineEmits<{
   (e: 'notify', message: string): void
 }>()
 
-const pacingOptions = [
-  { label: '低占用 · 后台静默', value: 'eco' },
-  { label: '平衡 · 推荐', value: 'balanced' },
-  { label: '高速优先', value: 'fast' },
-  { value: 'max', label: '极速 · 不限速' },
-]
+const pacingOptions = [{ label: '低占用 · 后台静默', value: 'eco' }, { label: '平衡 · 推荐', value: 'balanced' },
+  { label: '高速优先', value: 'fast' }, { value: 'max', label: '极速 · 不限速' }]
 
 const localPacingMode = ref<AiPacingMode>(props.pacingMode)
 const savingPacing = ref(false)
@@ -59,13 +47,8 @@ watch(
 
 const { lastAiLibraryTagEvent } = useAiLibraryRealtimeSignals()
 
-const stats = ref<AiLibraryTagStats>({
-  total_images: 0,
-  tagged_images: 0,
-  pending_images: 0,
-  percent: 0,
-  active_wd_model: '',
-})
+const stats = ref<AiLibraryTagStats>({ total_images: 0, tagged_images: 0, pending_images: 0, percent: 0,
+  active_wd_model: '' })
 const job = ref<AiLibraryTagJobState | null>(null)
 const loadingStats = ref(false)
 const submitting = ref(false)
@@ -196,11 +179,7 @@ async function loadMoreFailedWorks() {
   const gen = failedGen
   loadingMoreFailed.value = true
   try {
-    const res = await getAiLibraryFailedWorks(
-      FAILED_PAGE_SIZE,
-      failedItems.value.length,
-      controller.signal,
-    )
+    const res = await getAiLibraryFailedWorks(FAILED_PAGE_SIZE, failedItems.value.length, controller.signal)
     if (gen !== failedGen) return
     const next = Array.isArray(res.items) ? res.items : []
     const seen = new Set(failedItems.value.map((x) => `${x.source}:${x.work_id}`))
@@ -272,13 +251,8 @@ function onVisibilityChange() {
 watch(lastAiLibraryTagEvent, (ev) => {
   if (!ev?.job) return
   job.value = ev.job
-  stats.value = {
-    ...stats.value,
-    total_images: ev.job.total_images,
-    tagged_images: ev.job.tagged_images,
-    pending_images: ev.job.pending_images,
-    percent: ev.job.percent,
-  }
+  stats.value = { ...stats.value, total_images: ev.job.total_images, tagged_images: ev.job.tagged_images,
+    pending_images: ev.job.pending_images, percent: ev.job.percent }
   const curFailed = Number(ev.job.failed_in_run || 0)
   if (curFailed > lastSeenFailedInRun) {
     lastSeenFailedInRun = curFailed
@@ -335,24 +309,15 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          class="act-btn"
-          :class="isRunning ? 'act-btn-danger' : 'act-btn-primary'"
-          :disabled="buttonDisabled"
-          @click="onPrimaryAction"
-        >
+        <button type="button" class="act-btn" :class="isRunning ? 'act-btn-danger' : 'act-btn-primary'"
+          :disabled="buttonDisabled" @click="onPrimaryAction">
           {{ isRunning ? (submitting ? '停止中…' : '停止打标') : submitting ? '启动中…' : '开始打标' }}
         </button>
       </div>
 
       <div class="ai-lib-progress">
         <div class="ai-progress-track" role="progressbar" :aria-valuenow="Math.round(displayPercent)" aria-valuemin="0" aria-valuemax="100">
-          <div
-            class="ai-progress-fill"
-            :class="progressBarClass"
-            :style="{ width: `${displayPercent}%` }"
-          ></div>
+          <div class="ai-progress-fill" :class="progressBarClass" :style="{ width: `${displayPercent}%` }"></div>
         </div>
 
         <div class="ai-metrics-grid">
@@ -388,16 +353,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <AiFailedWorksStrip
-        v-if="failedTotal > 0"
-        :items="failedItems"
-        :total="failedTotal"
-        :loading="loadingFailed"
-        :has-more="failedHasMore"
-        :loading-more="loadingMoreFailed"
-        @open-failed-folder="emit('openFailedWorksFolder')"
-        @load-more="loadMoreFailedWorks"
-      />
+      <AiFailedWorksStrip v-if="failedTotal > 0" :items="failedItems" :total="failedTotal" :loading="loadingFailed"
+        :has-more="failedHasMore" :loading-more="loadingMoreFailed" @open-failed-folder="emit('openFailedWorksFolder')"
+        @load-more="loadMoreFailedWorks" />
 
       <div class="ai-lib-pacing" data-tip="仅作用于现有图库打标，单文件夹与新入库任务默认使用平衡档位">
         <div class="ai-lib-pacing-info">
@@ -415,12 +373,8 @@ onBeforeUnmount(() => {
             最高速会占满显卡，可能影响界面流畅度
           </div>
         </div>
-        <FluentSelect
-          :model-value="localPacingMode"
-          :options="pacingOptions"
-          min-width="210px"
-          @update:model-value="onPacingChange($event)"
-        />
+        <FluentSelect :model-value="localPacingMode" :options="pacingOptions" min-width="210px"
+          @update:model-value="onPacingChange($event)" />
       </div>
     </div>
 
@@ -434,253 +388,63 @@ onBeforeUnmount(() => {
       </div>
       <div class="s-ctrl">
         <span>{{ props.autoTagOnIngest ? '开' : '关' }}</span>
-        <div
-          class="fluent-switch"
-          :class="{ on: props.autoTagOnIngest, disabled: props.busyDisabled }"
-          role="switch"
-          tabindex="0"
-          :aria-checked="props.autoTagOnIngest"
-          @click="handleToggleAutoTag"
-          @keydown.enter.prevent="handleToggleAutoTag"
-          @keydown.space.prevent="handleToggleAutoTag"
-        ></div>
+        <div class="fluent-switch" :class="{ on: props.autoTagOnIngest, disabled: props.busyDisabled }" role="switch"
+          tabindex="0" :aria-checked="props.autoTagOnIngest" @click="handleToggleAutoTag"
+          @keydown.enter.prevent="handleToggleAutoTag" @keydown.space.prevent="handleToggleAutoTag"></div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.ai-lib-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.s-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  min-height: 52px;
-  padding: 11px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-.s-card-col {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-.s-row-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.s-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-.s-info {
-  min-width: 0;
-}
-.s-ico {
-  color: var(--text-secondary);
-  width: 22px;
-  display: flex;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.s-name {
-  font-size: 13.5px;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.s-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-.s-ctrl {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-.fluent-switch.disabled {
-  opacity: 0.55;
-  pointer-events: none;
-}
-.ai-pill {
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-}
-.ai-pill.ok {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-  border: 1px solid var(--status-success-border);
-}
-.ai-pill.warn {
-  color: var(--status-warning);
-  background: var(--status-warning-bg);
-  border: 1px solid var(--status-warning-border);
-}
-.ai-pill.danger {
-  color: var(--status-danger);
-  background: var(--status-danger-bg);
-  border: 1px solid var(--status-danger-border);
-}
-.ai-pill.muted {
-  color: var(--text-secondary);
-  background: var(--bg-active);
-  border: 1px solid var(--border-subtle);
-}
-.ai-lib-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.ai-progress-track {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-}
-.ai-progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 0.28s ease;
-}
-.ai-progress-fill.is-done {
-  background: var(--status-success);
-}
-.ai-progress-fill.is-failed {
-  background: var(--status-danger);
-}
-.ai-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-.ai-metric-item {
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.ai-metric-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ai-metric-value {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ai-lib-meta {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  line-height: 1.4;
-}
-.ai-lib-meta.is-error {
-  color: var(--status-danger);
-}
-.ai-lib-pacing {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.ai-lib-pacing-info {
-  min-width: 0;
-}
-.ai-lib-pacing-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-.ai-lib-pacing-ico {
-  color: var(--text-secondary);
-  width: 15px;
-  height: 15px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.s-hint-warn {
-  color: var(--status-warning);
-  line-height: 1.45;
-}
-.act-btn {
-  background: var(--bg-active);
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--text-primary);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.14s ease;
-}
-.act-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-.act-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.act-btn-primary {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-.act-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-.act-btn-danger {
-  background: var(--status-danger-bg);
-  border-color: var(--status-danger-border);
-  color: var(--status-danger);
-}
-.act-btn-danger:hover:not(:disabled) {
-  background: var(--status-danger-hover);
-}
+.ai-lib-wrap { display: flex; flex-direction: column; gap: 5px; }
+.s-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; min-height: 52px; padding: 11px 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.s-card-col { flex-direction: column; align-items: stretch; gap: 12px; }
+.s-row-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.s-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.s-info { min-width: 0; }
+.s-ico { color: var(--text-secondary); width: 22px; display: flex; justify-content: center; flex-shrink: 0; }
+.s-name { font-size: 13.5px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.s-hint { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.s-ctrl { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-secondary); flex-shrink: 0; }
+.fluent-switch.disabled { opacity: 0.55; pointer-events: none; }
+.ai-pill { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.ai-pill.ok { color: var(--status-success); background: var(--status-success-bg); border: 1px solid var(--status-success-border); }
+.ai-pill.warn { color: var(--status-warning); background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); }
+.ai-pill.danger { color: var(--status-danger); background: var(--status-danger-bg); border: 1px solid var(--status-danger-border); }
+.ai-pill.muted { color: var(--text-secondary); background: var(--bg-active); border: 1px solid var(--border-subtle); }
+.ai-lib-progress { display: flex; flex-direction: column; gap: 10px; }
+.ai-progress-track { width: 100%; height: 6px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border-subtle);
+  overflow: hidden; }
+.ai-progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.28s ease; }
+.ai-progress-fill.is-done { background: var(--status-success); }
+.ai-progress-fill.is-failed { background: var(--status-danger); }
+.ai-metrics-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.ai-metric-item { background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ai-metric-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-metric-value { font-size: 13.5px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.ai-lib-meta { font-size: 11.5px; color: var(--text-muted); line-height: 1.4; }
+.ai-lib-meta.is-error { color: var(--status-danger); }
+.ai-lib-pacing { border-top: 1px solid var(--border-subtle); padding-top: 10px; display: flex; align-items: center;
+  justify-content: space-between; gap: 16px; }
+.ai-lib-pacing-info { min-width: 0; }
+.ai-lib-pacing-title { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-primary); }
+.ai-lib-pacing-ico { color: var(--text-secondary); width: 15px; height: 15px; display: inline-flex; align-items: center;
+  justify-content: center; flex-shrink: 0; }
+.s-hint-warn { color: var(--status-warning); line-height: 1.45; }
+.act-btn { background: var(--bg-active); border: 1px solid var(--border-strong); border-radius: 5px; padding: 6px 12px; font-size: 12px;
+  color: var(--text-primary); cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.14s ease; }
+.act-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.act-btn:disabled { opacity: 0.55; cursor: default; }
+.act-btn-primary { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.act-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.act-btn-danger { background: var(--status-danger-bg); border-color: var(--status-danger-border); color: var(--status-danger); }
+.act-btn-danger:hover:not(:disabled) { background: var(--status-danger-hover); }
 @media (max-width: 720px) {
-  .ai-metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ai-lib-pacing {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+  .ai-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ai-lib-pacing { flex-direction: column; align-items: flex-start; }
 }
 </style>

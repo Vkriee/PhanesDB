@@ -12,8 +12,7 @@ export const TOKEN_GROUPS: readonly TokenGroupMeta[] = [
   { id: 'shadow', label: '阴影与高光', description: '卡片、菜单、弹窗投影及顶部内高光' },
   { id: 'scrollbar', label: '滚动条', description: '全局与局部窄滚动条滑块颜色' },
   { id: 'detail', label: '大图查看器与标尺', description: '详情页舞台、浮层按钮与时间轴标尺指示线' },
-  { id: 'neutral', label: '调色板基元 (L1)', description: '底层墨色、画布与中性阶梯调色板' },
-]
+  { id: 'neutral', label: '调色板基元 (L1)', description: '底层墨色、画布与中性阶梯调色板' }]
 
 export const TOKEN_REGISTRY: readonly TokenDef[] = [
   // L1 调色板层（14 个派生基元）
@@ -55,7 +54,7 @@ export const TOKEN_REGISTRY: readonly TokenDef[] = [
   { name: '--dialog-seg-active-bg', layer: 'semantic', group: 'surface', label: '对话框分段控件激活态', derive: '#1a1a20', deriveLight: '#ffffff', overridable: true },
 
   // L2 语义层 — text
-  { name: '--text-primary', layer: 'semantic', group: 'text', label: '主文本颜色', derive: 'color-mix(in srgb, var(--pal-ink) 95%, var(--pal-neutral-base))', deriveLight: '#000000', overridable: true },
+  { name: '--text-primary', layer: 'semantic', group: 'text', label: '主文本颜色', derive: '#ffffff', deriveLight: '#000000', overridable: true },
   { name: '--text-secondary', layer: 'semantic', group: 'text', label: '次级文本颜色', derive: 'color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base))', deriveLight: 'color-mix(in srgb, var(--pal-ink) 68%, var(--pal-neutral-base))', overridable: true },
   { name: '--text-muted', layer: 'semantic', group: 'text', label: '弱化提示文本', derive: 'color-mix(in srgb, var(--pal-ink) 49%, var(--pal-neutral-base))', deriveLight: 'color-mix(in srgb, var(--pal-ink) 56%, var(--pal-neutral-base))', overridable: true },
   { name: '--text-link', layer: 'semantic', group: 'text', label: '链接文本颜色', derive: 'var(--pal-accent-light)', deriveLight: 'var(--accent)', overridable: true },
@@ -148,8 +147,7 @@ export const TOKEN_REGISTRY: readonly TokenDef[] = [
 ]
 
 export const TOKEN_REGISTRY_MAP: Readonly<Record<string, TokenDef>> = Object.fromEntries(
-  TOKEN_REGISTRY.map((t) => [t.name, t]),
-)
+  TOKEN_REGISTRY.map((t) => [t.name, t]))
 
 export const OVERRIDABLE_TOKENS: readonly TokenDef[] = TOKEN_REGISTRY.filter((t) => t.overridable)
 

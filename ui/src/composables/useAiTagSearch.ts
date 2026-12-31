@@ -97,11 +97,8 @@ export function useAiTagSearch(opts: UseAiTagSearchOptions) {
     }
   }
 
-  async function runAiSearch(
-    rawInput: string,
-    source?: string,
-    override?: { model?: string; reasoning_effort?: string },
-  ): Promise<boolean> {
+  async function runAiSearch(rawInput: string, source?: string,
+    override?: { model?: string; reasoning_effort?: string }): Promise<boolean> {
     const clean = String(rawInput || '').trim()
     if (!clean) {
       opts.onClearAllSearch()
@@ -124,12 +121,9 @@ export function useAiTagSearch(opts: UseAiTagSearchOptions) {
       const sel = getActiveNlSearchSelection()
       const effModel = (override?.model ?? sel.model).trim()
       const effEffort = (override?.reasoning_effort ?? sel.reasoning_effort).trim()
-      const res = await api.nlTagSearch(clean, {
-        ...(source?.trim() ? { source: source.trim() } : {}),
-        ...(effModel ? { model: effModel } : {}),
-        ...(effEffort ? { reasoning_effort: effEffort } : {}),
-        signal: ac.signal,
-      })
+      const res = await api.nlTagSearch(clean, { ...(source?.trim() ? { source: source.trim() } : {}),
+        ...(effModel ? { model: effModel } : {}), ...(effEffort ? { reasoning_effort: effEffort } : {}),
+        signal: ac.signal })
       if (seq !== reqSeq || ac.signal.aborted) return false
       if (opts.isSearchViewActive && !opts.isSearchViewActive()) return false
 
@@ -141,10 +135,7 @@ export function useAiTagSearch(opts: UseAiTagSearchOptions) {
           res.error_code === 'llm_unreachable' ||
           res.error_code === 'llm_auth_error'
         if (needCfg) {
-          opts.showToast(msg, {
-            label: '去配置',
-            onClick: () => opts.onOpenNlSearchConfig(),
-          })
+          opts.showToast(msg, { label: '去配置', onClick: () => opts.onOpenNlSearchConfig() })
         } else {
           opts.showToast(msg)
         }
@@ -164,14 +155,8 @@ export function useAiTagSearch(opts: UseAiTagSearchOptions) {
       aiPendingQuery.value = ''
       aiGroups.value = groups
       aiRawQuery.value = res.raw_query || clean
-      aiMeta.value = {
-        model: res.model || '',
-        rounds: res.rounds || 0,
-        elapsedMs: res.elapsed_ms || 0,
-        vocabMs: res.vocab_ms,
-        totalMs: res.total_ms,
-        droppedCount: (res.dropped_tags || []).length,
-      }
+      aiMeta.value = { model: res.model || '', rounds: res.rounds || 0, elapsedMs: res.elapsed_ms || 0,
+        vocabMs: res.vocab_ms, totalMs: res.total_ms, droppedCount: (res.dropped_tags || []).length }
       opts.searchInput.value = aiRawQuery.value
       opts.onApplyAiBooleanSearch(boolQuery, aiRawQuery.value, true)
       return true
@@ -216,19 +201,6 @@ export function useAiTagSearch(opts: UseAiTagSearchOptions) {
     cancelAiRequest()
   })
 
-  return {
-    aiMode,
-    aiLoading,
-    aiGroups,
-    aiRawQuery,
-    aiPendingQuery,
-    aiError,
-    aiMeta,
-    toggleAiMode,
-    runAiSearch,
-    removeAiGroup,
-    cancelAiRequest,
-    clearAiState,
-    restoreAiState,
-  }
+  return { aiMode, aiLoading, aiGroups, aiRawQuery, aiPendingQuery, aiError, aiMeta, toggleAiMode, runAiSearch,
+    removeAiGroup, cancelAiRequest, clearAiState, restoreAiState }
 }

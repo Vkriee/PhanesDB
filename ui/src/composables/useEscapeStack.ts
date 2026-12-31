@@ -1,12 +1,7 @@
 // @role: 全局 Escape 键按优先级 LIFO 分发栈
 import { getCurrentInstance, getCurrentScope, onBeforeUnmount, onScopeDispose } from 'vue'
 
-export const ESCAPE_PRIORITY = {
-  CONFIRM: 300,
-  LIGHTBOX_ZOOM: 250,
-  OVERLAY: 200,
-  MINDMAP: 150,
-} as const
+export const ESCAPE_PRIORITY = { CONFIRM: 300, LIGHTBOX_ZOOM: 250, OVERLAY: 200, MINDMAP: 150 } as const
 
 export interface EscapeHandlerOptions {
   priority: number

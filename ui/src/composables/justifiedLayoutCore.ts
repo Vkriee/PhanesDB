@@ -166,21 +166,8 @@ export function computeJustifiedLayout(params: {
   }
 
   const totalHeight = Math.max(0, curTop - LAYOUT_GAP)
-  const cache: IncrementalLayoutCache = {
-    w: W,
-    targetH,
-    ratiosRef: ratios,
-    listRef: list,
-    firstKey,
-    lastKey,
-    itemCount: list.length,
-    completeRows,
-    completeCurTop,
-    completeItemCount,
-    rows,
-    itemIndexToRow,
-    totalHeight,
-  }
+  const cache: IncrementalLayoutCache = { w: W, targetH, ratiosRef: ratios, listRef: list, firstKey, lastKey,
+    itemCount: list.length, completeRows, completeCurTop, completeItemCount, rows, itemIndexToRow, totalHeight }
 
   return { rows, totalHeight, itemIndexToRow, cache }
 }

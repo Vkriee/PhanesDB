@@ -34,11 +34,8 @@ export function summarizeSeriesAutoLink(job: SeriesAutoLinkJob): string {
 }
 
 /** 供 useRealtimeSync 调用：处理 series_autolink_progress / series_autolink_done */
-export function handleSeriesAutoLinkEvent(
-  type: string,
-  data: SeriesAutoLinkJob | undefined,
-  notify?: (msg: string) => void,
-): void {
+export function handleSeriesAutoLinkEvent(type: string, data: SeriesAutoLinkJob | undefined,
+  notify?: (msg: string) => void): void {
   if (!data || !data.job_id || !data.source) return
   putJob(data)
   if (type === 'series_autolink_done') {

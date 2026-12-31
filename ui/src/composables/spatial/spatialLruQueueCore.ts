@@ -1,46 +1,15 @@
 // @role: 沉浸空间有界 LRU 缓冲池与视口优先并发调度队列纯函数核心
-import {
-  buildSpatialLruKey,
-  createSpatialLruCache,
-  DEFAULT_LRU_MAX_CONCURRENCY,
-  DEFAULT_LRU_MAX_ENTRIES,
-  DEFAULT_LRU_TASK_TIMEOUT_MS,
-  normalizeBytes,
-  normalizeMaxBytes,
-  normalizePositiveInt,
-  SPATIAL_PRIORITY,
-  type SpatialLoadPriority,
-  type SpatialLruCacheEntry,
-  type SpatialLruEnqueueItem,
-  type SpatialLruQueueController,
-  type SpatialLruQueueOptions,
-  type SpatialLruQueueStats,
-  type SpatialLruResult,
-  type SpatialLruTaskStatus,
-  type SpatialLruTaskValue,
-  type SpatialLruTimerApi,
-  type SpatialScrollDirection,
-} from './spatialLruCache.ts'
+import { buildSpatialLruKey, createSpatialLruCache, DEFAULT_LRU_MAX_CONCURRENCY, DEFAULT_LRU_MAX_ENTRIES,
+  DEFAULT_LRU_TASK_TIMEOUT_MS, normalizeBytes, normalizeMaxBytes, normalizePositiveInt, SPATIAL_PRIORITY,
+  type SpatialLoadPriority, type SpatialLruCacheEntry, type SpatialLruEnqueueItem, type SpatialLruQueueController,
+  type SpatialLruQueueOptions, type SpatialLruQueueStats, type SpatialLruResult, type SpatialLruTaskStatus,
+  type SpatialLruTaskValue, type SpatialLruTimerApi, type SpatialScrollDirection } from './spatialLruCache.ts'
 
-export {
-  buildSpatialLruKey,
-  createSpatialLruCache,
-  DEFAULT_LRU_MAX_CONCURRENCY,
-  DEFAULT_LRU_MAX_ENTRIES,
-  DEFAULT_LRU_TASK_TIMEOUT_MS,
-  SPATIAL_PRIORITY,
-  type SpatialLoadPriority,
-  type SpatialLruCacheEntry,
-  type SpatialLruEnqueueItem,
-  type SpatialLruQueueController,
-  type SpatialLruQueueOptions,
-  type SpatialLruQueueStats,
-  type SpatialLruResult,
-  type SpatialLruTaskStatus,
-  type SpatialLruTaskValue,
-  type SpatialLruTimerApi,
-  type SpatialScrollDirection,
-}
+export { buildSpatialLruKey, createSpatialLruCache, DEFAULT_LRU_MAX_CONCURRENCY, DEFAULT_LRU_MAX_ENTRIES,
+  DEFAULT_LRU_TASK_TIMEOUT_MS, SPATIAL_PRIORITY, type SpatialLoadPriority, type SpatialLruCacheEntry,
+  type SpatialLruEnqueueItem, type SpatialLruQueueController, type SpatialLruQueueOptions, type SpatialLruQueueStats,
+  type SpatialLruResult, type SpatialLruTaskStatus, type SpatialLruTaskValue, type SpatialLruTimerApi,
+  type SpatialScrollDirection }
 
 interface InternalTask<T> {
   key: string
@@ -63,10 +32,7 @@ interface InternalTask<T> {
   timer: unknown
 }
 
-function unwrapTaskResult<T>(
-  raw: T | SpatialLruTaskValue<T>,
-  fallbackBytes: number,
-): { value: T; bytes: number } {
+function unwrapTaskResult<T>(raw: T | SpatialLruTaskValue<T>, fallbackBytes: number): { value: T; bytes: number } {
   if (raw !== null && typeof raw === 'object' && 'value' in raw) {
     const rec = raw as unknown as Record<string, unknown>
     const hasValidByteSize =
@@ -80,17 +46,11 @@ function unwrapTaskResult<T>(
   return { value: raw as T, bytes: fallbackBytes }
 }
 
-const DEFAULT_TIMERS: SpatialLruTimerApi = {
-  setTimeout: (fn, delayMs) => setTimeout(fn, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-}
+const DEFAULT_TIMERS: SpatialLruTimerApi = { setTimeout: (fn, delayMs) => setTimeout(fn, delayMs),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) }
 
 function normalizePriority(value: SpatialLoadPriority | undefined): SpatialLoadPriority {
-  if (
-    value === SPATIAL_PRIORITY.VIEWPORT ||
-    value === SPATIAL_PRIORITY.NEAR ||
-    value === SPATIAL_PRIORITY.BACKGROUND
-  ) {
+  if (value === SPATIAL_PRIORITY.VIEWPORT || value === SPATIAL_PRIORITY.NEAR || value === SPATIAL_PRIORITY.BACKGROUND) {
     return value
   }
   return SPATIAL_PRIORITY.NEAR
@@ -101,9 +61,7 @@ function normalizeDirection(value: SpatialScrollDirection | undefined): SpatialS
 }
 
 /** 创建沉浸空间有界 LRU 缓冲与视口优先调度队列实例 */
-export function createSpatialLruQueue<T = unknown>(
-  options: SpatialLruQueueOptions = {},
-): SpatialLruQueueController<T> {
+export function createSpatialLruQueue<T = unknown>(options: SpatialLruQueueOptions = {}): SpatialLruQueueController<T> {
   const maxEntries = normalizePositiveInt(options.maxEntries, DEFAULT_LRU_MAX_ENTRIES, 1)
   const maxBytes = normalizeMaxBytes(options.maxBytes)
   const maxConcurrency = normalizePositiveInt(options.maxConcurrency, DEFAULT_LRU_MAX_CONCURRENCY, 1)
@@ -133,14 +91,8 @@ export function createSpatialLruQueue<T = unknown>(
   let failed = 0
   let timedOut = 0
 
-  const store = createSpatialLruCache<T>({
-    maxEntries,
-    maxBytes,
-    now,
-    visibleKeys,
-    getGeneration: () => currentGeneration,
-    onEvict: options.onEvict,
-  })
+  const store = createSpatialLruCache<T>({ maxEntries, maxBytes, now, visibleKeys,
+    getGeneration: () => currentGeneration, onEvict: options.onEvict })
 
   function safeNotify<A>(cb: ((key: string, arg: A) => void) | undefined, key: string, arg: A): void {
     if (!cb) return
@@ -180,14 +132,8 @@ export function createSpatialLruQueue<T = unknown>(
         // 忽略 AbortController 边界异常
       }
     }
-    task.resolve({
-      key: task.key,
-      status: 'cancelled',
-      value: undefined,
-      hit: false,
-      stale,
-      generation: task.generation,
-    })
+    task.resolve({ key: task.key, status: 'cancelled', value: undefined, hit: false, stale,
+      generation: task.generation })
   }
 
   function removePendingAt(index: number): InternalTask<T> {
@@ -218,10 +164,8 @@ export function createSpatialLruQueue<T = unknown>(
 
   function preemptInFlightForViewport(keepOutsideBuffer = false): number {
     if (!hasPendingViewportNeed()) return 0
-    let count = cancelInFlight(
-      (t) => !visibleKeys.has(t.key) && (keepOutsideBuffer ? !bufferKeys.has(t.key) : true),
-      true,
-    )
+    let count = cancelInFlight((t) => !visibleKeys.has(t.key) && (keepOutsideBuffer ? !bufferKeys.has(t.key) : true),
+      true)
     if (!keepOutsideBuffer) return count
     const neededVp = countPendingViewportNeed()
     const freeSlots = Math.max(0, maxConcurrency - activeCount)
@@ -279,15 +223,9 @@ export function createSpatialLruQueue<T = unknown>(
         } catch {
           // 忽略 AbortController 边界异常
         }
-        task.resolve({
-          key: task.key,
-          status: 'timeout',
-          value: undefined,
-          hit: false,
-          stale: task.generation !== currentGeneration,
-          generation: task.generation,
-          error: new Error(`Spatial LRU task timed out after ${taskTimeoutMs}ms: ${task.key}`),
-        })
+        task.resolve({ key: task.key, status: 'timeout', value: undefined, hit: false,
+          stale: task.generation !== currentGeneration, generation: task.generation,
+          error: new Error(`Spatial LRU task timed out after ${taskTimeoutMs}ms: ${task.key}`) })
         if (!disposed) pump()
       }, taskTimeoutMs)
     }
@@ -310,21 +248,11 @@ export function createSpatialLruQueue<T = unknown>(
           }
           task.settled = true
           const { value, bytes } = unwrapTaskResult(raw, task.bytes)
-          store.write(task.key, value, {
-            bytes,
-            pinned: task.pinned,
-            generation: task.generation,
-          })
+          store.write(task.key, value, { bytes, pinned: task.pinned, generation: task.generation })
           loaded += 1
           safeNotify(options.onLoad, task.key, value)
-          task.resolve({
-            key: task.key,
-            status: 'loaded',
-            value,
-            hit: false,
-            stale: false,
-            generation: task.generation,
-          })
+          task.resolve({ key: task.key, status: 'loaded', value, hit: false, stale: false,
+            generation: task.generation })
         },
         (error) => {
           releaseSlot(task)
@@ -336,15 +264,8 @@ export function createSpatialLruQueue<T = unknown>(
           task.settled = true
           failed += 1
           safeNotify(options.onError, task.key, error)
-          task.resolve({
-            key: task.key,
-            status: 'failed',
-            value: undefined,
-            hit: false,
-            stale: false,
-            generation: task.generation,
-            error,
-          })
+          task.resolve({ key: task.key, status: 'failed', value: undefined, hit: false, stale: false,
+            generation: task.generation, error })
         },
       )
       .finally(() => {
@@ -388,11 +309,8 @@ export function createSpatialLruQueue<T = unknown>(
     return count
   }
 
-  function applyViewportSets(
-    nextVisible: Iterable<string>,
-    nextBuffer?: Iterable<string>,
-    nextDirection?: SpatialScrollDirection,
-  ): void {
+  function applyViewportSets(nextVisible: Iterable<string>, nextBuffer?: Iterable<string>,
+    nextDirection?: SpatialScrollDirection): void {
     visibleKeys.clear()
     for (const k of nextVisible) if (k) visibleKeys.add(k)
     bufferKeys.clear()
@@ -433,27 +351,14 @@ export function createSpatialLruQueue<T = unknown>(
 
     if (disposed || gen !== currentGeneration) {
       cancelled += 1
-      return Promise.resolve({
-        key,
-        status: 'cancelled',
-        value: undefined,
-        hit: false,
-        stale: true,
-        generation: gen,
-      })
+      return Promise.resolve({ key, status: 'cancelled', value: undefined, hit: false, stale: true, generation: gen })
     }
 
     const cached = store.getEntry(key)
     if (cached) {
       if (item.pinned) cached.pinned = true
-      return Promise.resolve({
-        key,
-        status: 'hit',
-        value: cached.value,
-        hit: true,
-        stale: false,
-        generation: cached.generation,
-      })
+      return Promise.resolve({ key, status: 'hit', value: cached.value, hit: true, stale: false,
+        generation: cached.generation })
     }
 
     const inFlight = inFlightByKey.get(key)
@@ -483,26 +388,10 @@ export function createSpatialLruQueue<T = unknown>(
     const promise = new Promise<SpatialLruResult<T>>((resolve) => {
       resolveFn = resolve
     })
-    const task: InternalTask<T> = {
-      key,
-      scopeId: item.scopeId,
-      priority,
-      directionRank,
-      seq: ++seqCounter,
-      generation: gen,
-      bytes,
-      pinned: Boolean(item.pinned),
-      run: item.run,
-      abortController: new AbortController(),
-      promise,
-      resolve: resolveFn,
-      settled: false,
-      cancelled: false,
-      timedOut: false,
-      started: false,
-      slotReleased: false,
-      timer: null,
-    }
+    const task: InternalTask<T> = { key, scopeId: item.scopeId, priority, directionRank, seq: ++seqCounter,
+      generation: gen, bytes, pinned: Boolean(item.pinned), run: item.run, abortController: new AbortController(),
+      promise, resolve: resolveFn, settled: false, cancelled: false, timedOut: false, started: false,
+      slotReleased: false, timer: null }
     pendingQueue.push(task)
     pendingByKey.set(key, task)
     pump()
@@ -626,27 +515,10 @@ export function createSpatialLruQueue<T = unknown>(
       disposed = true
       clear()
     },
-    getStats: () => ({
-      size: store.size,
-      maxEntries: store.maxEntries,
-      totalBytes: store.totalBytes,
-      maxBytes: store.maxBytes,
-      queued: pendingQueue.length,
-      inFlight: activeCount,
-      maxConcurrency,
-      generation: currentGeneration,
-      paused,
-      fastScrolling,
-      direction,
-      visibleCount: visibleKeys.size,
-      bufferCount: bufferKeys.size,
-      hits: store.hits,
-      misses,
-      loaded,
-      evicted: store.evicted,
-      cancelled,
-      failed,
-      timedOut,
-    }),
+    getStats: () => ({ size: store.size, maxEntries: store.maxEntries, totalBytes: store.totalBytes,
+      maxBytes: store.maxBytes, queued: pendingQueue.length, inFlight: activeCount, maxConcurrency,
+      generation: currentGeneration, paused, fastScrolling, direction, visibleCount: visibleKeys.size,
+      bufferCount: bufferKeys.size, hits: store.hits, misses, loaded, evicted: store.evicted, cancelled, failed,
+      timedOut }),
   }
 }

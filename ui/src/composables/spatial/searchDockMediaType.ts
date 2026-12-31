@@ -9,10 +9,8 @@ export interface SearchDockMediaOption {
 }
 
 export const SEARCH_DOCK_MEDIA_OPTIONS: readonly SearchDockMediaOption[] = [
-  { value: 'all', label: '全部', iconKey: 'tbGrid' },
-  { value: 'image', label: '图片', iconKey: 'gallery' },
-  { value: 'video', label: '视频', iconKey: 'vidPlay' },
-] as const
+  { value: 'all', label: '全部', iconKey: 'tbGrid' }, { value: 'image', label: '图片', iconKey: 'gallery' },
+  { value: 'video', label: '视频', iconKey: 'vidPlay' }] as const
 
 export function normalizeSearchDockMediaType(value: unknown): SearchDockMediaType {
   return value === 'image' || value === 'video' ? value : 'all'

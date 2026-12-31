@@ -97,16 +97,8 @@ const activeControllers = new Map<string, AbortController>()
 
 export function getPluginPreviewSlot(slotKey: string): PluginPreviewSlotState {
   if (!slotStore[slotKey]) {
-    slotStore[slotKey] = {
-      targetInput: '',
-      running: false,
-      savingCache: false,
-      savedCacheKey: '',
-      requestError: '',
-      result: null,
-      activeTab: 'llm_dropped',
-      collapsed: false,
-    }
+    slotStore[slotKey] = { targetInput: '', running: false, savingCache: false, savedCacheKey: '', requestError: '',
+      result: null, activeTab: 'llm_dropped', collapsed: false }
   }
   return slotStore[slotKey]
 }
@@ -149,15 +141,8 @@ export async function startPluginPreview(
   slot.collapsed = false
 
   try {
-    const resp = await api.runPluginAction<PreviewResultData>(
-      opts.pluginId,
-      action,
-      {
-        payload: { target },
-        config_override: opts.config || {},
-      },
-      ctrl.signal,
-    )
+    const resp = await api.runPluginAction<PreviewResultData>(opts.pluginId, action,
+      { payload: { target }, config_override: opts.config || {} }, ctrl.signal)
     const data = resp?.data || null
     slot.result = data
     if (data) {
@@ -200,13 +185,9 @@ export async function savePluginPreviewCache(
 
   slot.savingCache = true
   try {
-    await api.runPluginAction(opts.pluginId, opts.saveAction, {
-      payload: { cache_payload: cachePayload },
-    })
+    await api.runPluginAction(opts.pluginId, opts.saveAction, { payload: { cache_payload: cachePayload } })
     slot.savedCacheKey = cachePayload.cache_key
-    opts.onNotify?.(
-      '已将预演结果保存至去重缓存（如修改了表单偏好，请记得保存插件配置以确保正式抓取命中）',
-    )
+    opts.onNotify?.('已将预演结果保存至去重缓存（如修改了表单偏好，请记得保存插件配置以确保正式抓取命中）')
   } catch (err: any) {
     opts.onNotify?.(`保存缓存失败：${String(err?.message || err || '未知错误')}`)
   } finally {

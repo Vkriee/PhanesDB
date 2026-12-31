@@ -74,118 +74,36 @@ defineExpose({ focusInput })
       @keydown="onChatInputKeydown"
     ></textarea>
 
-    <button
-      type="button"
-      class="dock-send-btn"
-      :disabled="sending || !chatDraft.trim()"
-      @click="submitChat"
-    >
+    <button type="button" class="dock-send-btn" :disabled="sending || !chatDraft.trim()" @click="submitChat">
       {{ sending ? '解析中' : '发送' }}
     </button>
   </div>
 </template>
 
 <style scoped>
-.bottom-input-dock {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-}
-.dock-hunt-ctrl {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
+.bottom-input-dock { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface); }
+.dock-hunt-ctrl { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .tb-pill.compact,
-.tb-danger.compact {
-  height: 28px;
-  padding: 0 11px;
-  font-size: 12px;
-}
-.hunt-go-btn {
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 8px;
-  border: 1px solid var(--accent-border);
-  background: linear-gradient(
-    135deg,
-    var(--accent) 0%,
-    color-mix(in srgb, var(--accent) 72%, var(--bg-window-solid)) 100%
-  );
-  color: var(--text-on-accent);
-  font-size: 13px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: filter 0.14s ease, transform 0.1s ease;
-}
+.tb-danger.compact { height: 28px; padding: 0 11px; font-size: 12px; }
+.hunt-go-btn { height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--accent-border);
+  background: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 72%, var(--bg-window-solid)) 100%);
+  color: var(--text-on-accent); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  transition: filter 0.14s ease, transform 0.1s ease; }
 .hunt-go-btn:hover:not(:disabled) { filter: brightness(1.06); }
 .hunt-go-btn:active:not(:disabled) { transform: scale(0.98); }
 .hunt-go-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.go-ico {
-  width: 15px;
-  height: 15px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.run-pill {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.run-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
+.go-ico { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.run-pill { height: 32px; padding: 0 10px; border-radius: 8px; background: var(--accent-soft); border: 1px solid var(--accent-border);
+  color: var(--accent); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.run-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .run-dot.paused { background: var(--status-warning); }
-.dock-textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 38px;
-  max-height: 88px;
-  resize: none;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  padding: 8px 12px;
-  outline: none;
-}
+.dock-textarea { flex: 1; min-width: 0; min-height: 38px; max-height: 88px; resize: none; border-radius: 8px;
+  border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-primary); font-family: inherit; font-size: 13px;
+  line-height: 1.45; padding: 8px 12px; outline: none; }
 .dock-textarea:focus { border-color: var(--accent); }
-.dock-send-btn {
-  height: 38px;
-  padding: 0 18px;
-  border-radius: 8px;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-}
+.dock-send-btn { height: 38px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--accent-border); background: var(--accent-soft);
+  color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
 .dock-send-btn:hover:not(:disabled) { background: var(--accent-hover); }
 .dock-send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

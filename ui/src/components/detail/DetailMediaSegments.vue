@@ -93,10 +93,7 @@ function onSegmentClick(segIdx: number) {
   emit('select', segIdx)
 }
 
-watch(
-  () => [props.activeIndex, Boolean(props.activeIsVideo)],
-  () => endScrub(),
-)
+watch(() => [props.activeIndex, Boolean(props.activeIsVideo)], () => endScrub())
 
 onBeforeUnmount(() => {
   endScrub()
@@ -104,129 +101,54 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    v-if="count > 1"
-    class="multi-seg-bar"
-    :style="{
+  <div v-if="count > 1" class="multi-seg-bar" :style="{
       width: `${barWidthPx}px`,
       gap: `${gapPx}px`,
     }"
-    @click.stop
-    @dblclick.stop
-    @mousedown.stop
-  >
-    <button
-      v-for="idx in count"
-      :key="idx"
-      type="button"
-      class="seg-hit"
+    @click.stop @dblclick.stop @mousedown.stop>
+    <button v-for="idx in count" :key="idx" type="button" class="seg-hit"
       :class="{
         active: activeIndex === idx - 1,
         completed: idx - 1 < activeIndex || (idx - 1 === activeIndex && !activeIsVideo),
         'is-active-video': isActiveVideoSeg(idx - 1),
         scrubbing: scrubbing && isActiveVideoSeg(idx - 1),
       }"
-      :aria-label="`第 ${idx} 页`"
-      @pointerdown.stop="onSegmentPointerDown($event, idx - 1)"
-      @pointermove.stop="onSegmentPointerMove"
-      @pointerup.stop="onSegmentPointerUp"
-      @pointercancel.stop="onSegmentPointerUp"
-      @click.stop="onSegmentClick(idx - 1)"
-    >
+      :aria-label="`第 ${idx} 页`" @pointerdown.stop="onSegmentPointerDown($event, idx - 1)"
+      @pointermove.stop="onSegmentPointerMove" @pointerup.stop="onSegmentPointerUp"
+      @pointercancel.stop="onSegmentPointerUp" @click.stop="onSegmentClick(idx - 1)">
       <span class="seg-line">
-        <span
-          class="seg-fill"
-          :style="{ width: `${segmentFillPct(idx - 1)}%` }"
-        ></span>
-        <span
-          v-if="isActiveVideoSeg(idx - 1)"
-          class="seg-thumb"
-          :style="{ left: `${clampedProgressPct}%` }"
-        ></span>
+        <span class="seg-fill" :style="{ width: `${segmentFillPct(idx - 1)}%` }"></span>
+        <span v-if="isActiveVideoSeg(idx - 1)" class="seg-thumb" :style="{ left: `${clampedProgressPct}%` }"></span>
       </span>
     </button>
   </div>
 </template>
 
 <style scoped>
-.multi-seg-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  z-index: 26;
-  pointer-events: auto;
-  user-select: none;
-}
+.multi-seg-bar { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; align-items: center; z-index: 26;
+  pointer-events: auto; user-select: none; }
 
-.seg-hit {
-  flex: 1 1 0;
-  min-width: 1px;
-  height: 18px;
-  padding: 6px 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-}
+.seg-hit { flex: 1 1 0; min-width: 1px; height: 18px; padding: 6px 0; border: none; background: transparent; cursor: pointer; display: flex;
+  align-items: center; }
 
-.seg-hit.is-active-video {
-  touch-action: none;
-}
+.seg-hit.is-active-video { touch-action: none; }
 
-.seg-line {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--media-track);
-  box-shadow: var(--shadow-media);
-  transition: height 0.14s ease, background 0.16s ease, transform 0.14s ease;
-}
+.seg-line { position: relative; display: block; width: 100%; height: 3px; border-radius: 999px; background: var(--media-track);
+  box-shadow: var(--shadow-media); transition: height 0.14s ease, background 0.16s ease, transform 0.14s ease; }
 
-.seg-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 999px;
-  background: var(--media-fg);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--media-fg) 32%, transparent);
-  pointer-events: none;
-}
+.seg-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--media-fg);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--media-fg) 32%, transparent); pointer-events: none; }
 
-.seg-thumb {
-  position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--media-fg);
-  box-shadow: var(--shadow-media);
-  transform: translate(-50%, -50%) scale(0.5);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.14s ease, transform 0.14s ease;
-}
+.seg-thumb { position: absolute; top: 50%; width: 9px; height: 9px; border-radius: 50%; background: var(--media-fg);
+  box-shadow: var(--shadow-media); transform: translate(-50%, -50%) scale(0.5); opacity: 0; pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease; }
 
-.seg-hit:not(.is-active-video):hover .seg-line {
-  background: color-mix(in srgb, var(--media-fg) 54%, transparent);
-  transform: scaleY(1.25);
-}
+.seg-hit:not(.is-active-video):hover .seg-line { background: color-mix(in srgb, var(--media-fg) 54%, transparent);
+  transform: scaleY(1.25); }
 
 .seg-hit.is-active-video:hover .seg-line,
-.seg-hit.is-active-video.scrubbing .seg-line {
-  height: 5px;
-  background: color-mix(in srgb, var(--media-fg) 38%, transparent);
-}
+.seg-hit.is-active-video.scrubbing .seg-line { height: 5px; background: color-mix(in srgb, var(--media-fg) 38%, transparent); }
 
 .seg-hit.is-active-video:hover .seg-thumb,
-.seg-hit.is-active-video.scrubbing .seg-thumb {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
-}
+.seg-hit.is-active-video.scrubbing .seg-thumb { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 </style>

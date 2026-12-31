@@ -8,10 +8,7 @@ const props = withDefaults(
     placeholder?: string
     tone?: 'default' | 'negative'
   }>(),
-  {
-    placeholder: '输入标签后回车添加...',
-    tone: 'default',
-  },
+  { placeholder: '输入标签后回车添加...', tone: 'default' },
 )
 
 const emit = defineEmits<{
@@ -129,161 +126,57 @@ onBeforeUnmount(() => {
 <template>
   <div class="chip-box" @click="focusInput">
     <TransitionGroup name="chip-fade" tag="div" class="chip-flow">
-      <span
-        v-for="(tag, idx) in tags"
-        :key="tag"
-        class="tag-chip"
-        :class="[tone, { dup: duplicateTag === tag }]"
-      >
+      <span v-for="(tag, idx) in tags" :key="tag" class="tag-chip" :class="[tone, { dup: duplicateTag === tag }]">
         <span class="chip-text selectable-text">{{ tag }}</span>
-        <button
-          type="button"
-          class="chip-rm"
-          :aria-label="`移除 ${tag}`"
-          data-tip="移除标签"
-          @click.stop="removeTag(idx)"
-          v-html="ICONS.clear"
-        ></button>
+        <button type="button" class="chip-rm" :aria-label="`移除 ${tag}`" data-tip="移除标签" @click.stop="removeTag(idx)"
+          v-html="ICONS.clear"></button>
       </span>
-      <input
-        ref="inputRef"
-        key="__chip_input__"
-        v-model="draft"
-        type="text"
-        class="chip-input"
-        :placeholder="tags.length === 0 ? placeholder : '+ 添加标签'"
-        @keydown="onKeydown"
-        @paste="onPaste"
-        @blur="onBlur"
-      />
+      <input ref="inputRef" key="__chip_input__" v-model="draft" type="text" class="chip-input"
+        :placeholder="tags.length === 0 ? placeholder : '+ 添加标签'" @keydown="onKeydown" @paste="onPaste"
+        @blur="onBlur" />
     </TransitionGroup>
   </div>
 </template>
 
 <style scoped>
-.chip-box {
-  width: 100%;
-  min-height: 38px;
-  max-height: 156px;
-  overflow-y: auto;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-input);
-  cursor: text;
-  transition: border-color 0.14s ease, background 0.14s ease;
-}
-.chip-box:hover {
-  border-color: var(--border-strong);
-}
-.chip-box:focus-within {
-  border-color: var(--accent);
-}
+.chip-box { width: 100%; min-height: 38px; max-height: 156px; overflow-y: auto; padding: 6px 8px; border-radius: 6px;
+  border: 1px solid var(--border-subtle); background: var(--bg-input); cursor: text;
+  transition: border-color 0.14s ease, background 0.14s ease; }
+.chip-box:hover { border-color: var(--border-strong); }
+.chip-box:focus-within { border-color: var(--accent); }
 
-.chip-flow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
+.chip-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
-.tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 6px 0 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  line-height: 1;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface-subtle);
-  color: var(--text-primary);
-  transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease;
-}
-.tag-chip:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
-}
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px 0 9px; border-radius: 999px;
+  font-size: 11.5px; line-height: 1; border: 1px solid var(--border-subtle); background: var(--bg-surface-subtle);
+  color: var(--text-primary); transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease; }
+.tag-chip:hover { border-color: var(--border-strong); background: var(--bg-hover); }
 
-.tag-chip.negative {
-  border-color: var(--status-danger-border);
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-}
-.tag-chip.negative:hover {
-  border-color: var(--status-danger);
-  background: var(--status-danger-hover);
-}
+.tag-chip.negative { border-color: var(--status-danger-border); background: var(--status-danger-bg); color: var(--status-danger); }
+.tag-chip.negative:hover { border-color: var(--status-danger); background: var(--status-danger-hover); }
 
-.tag-chip.dup {
-  animation: chip-dup-pulse 0.45s ease;
-}
+.tag-chip.dup { animation: chip-dup-pulse 0.45s ease; }
 
-.chip-text {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.chip-text { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.chip-rm {
-  width: 15px;
-  height: 15px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.72;
-  transition: opacity 0.12s ease, background 0.12s ease;
-}
-.chip-rm :deep(svg) {
-  width: 10px;
-  height: 10px;
-}
-.chip-rm:hover {
-  opacity: 1;
-  background: var(--bg-active);
-}
+.chip-rm { width: 15px; height: 15px; border-radius: 999px; border: none; background: transparent; color: inherit; cursor: pointer;
+  padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: 0.72;
+  transition: opacity 0.12s ease, background 0.12s ease; }
+.chip-rm :deep(svg) { width: 10px; height: 10px; }
+.chip-rm:hover { opacity: 1; background: var(--bg-active); }
 
-.chip-input {
-  flex: 1 1 120px;
-  min-width: 96px;
-  height: 24px;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12px;
-  padding: 0 2px;
-  outline: none;
-}
-.chip-input::placeholder {
-  color: var(--text-muted);
-}
+.chip-input { flex: 1 1 120px; min-width: 96px; height: 24px; border: none; background: transparent; color: var(--text-primary);
+  font-size: 12px; padding: 0 2px; outline: none; }
+.chip-input::placeholder { color: var(--text-muted); }
 
 .chip-fade-enter-active,
-.chip-fade-leave-active {
-  transition: opacity 0.14s ease, transform 0.14s ease;
-}
+.chip-fade-leave-active { transition: opacity 0.14s ease, transform 0.14s ease; }
 .chip-fade-enter-from,
-.chip-fade-leave-to {
-  opacity: 0;
-  transform: scale(0.92);
-}
+.chip-fade-leave-to { opacity: 0; transform: scale(0.92); }
 
 @keyframes chip-dup-pulse {
   0%,
-  100% {
-    transform: scale(1);
-  }
-  40% {
-    transform: scale(1.05);
-    border-color: var(--accent);
-  }
+  100% { transform: scale(1); }
+  40% { transform: scale(1.05); border-color: var(--accent); }
 }
 </style>

@@ -1,8 +1,8 @@
 // PhanesDB 原生 Windows 一键启动器 (host/PhanesDBLauncher.cs)
 // - 编译为根目录 PhanesDB.exe（嵌入 host/phanesdb.ico 应用图标），采用 C# 5 兼容语法
 // - 常规启动（已就绪）：零黑框直接以 .venv\Scripts\pythonw.exe 拉起 app_host.py 并立刻退出（不占用文件锁）
-// - 首次运行或环境缺失（全新克隆 / 依赖变更）：自动弹出进度控制台调用 tools/bootstrap.py
-//   完成 .venv 虚拟环境创建、Python 依赖安装、前端构建与宿主编译后再无缝启动主程序
+// - 首次运行或环境缺失（全新克隆 / 依赖变更）：优先以 pythonw.exe / pyw.exe 无黑框拉起 tools/bootstrap.py
+//   图形进度窗口（tools/update_window.py）完成初始化与构建；缺失图形组件或 pythonw.exe 时自动回退进度控制台 (--cli)
 
 using System;
 using System.Collections.Generic;
@@ -73,10 +73,23 @@ namespace PhanesDBLauncher
                 return 1;
             }
 
-            var baseArgs = new List<string>();
-            if (!string.IsNullOrEmpty(pyPrefixArgs))
+            string launchExe = pyExe;
+            string launchPrefix = pyPrefixArgs;
+            bool useGui = false;
+            string updateWindowPy = Path.Combine(root, "tools", "update_window.py");
+            string guiExe;
+            string guiPrefix;
+            if (File.Exists(updateWindowPy) && TryResolveWindowlessPython(pyExe, pyPrefixArgs, out guiExe, out guiPrefix))
             {
-                baseArgs.Add(pyPrefixArgs);
+                launchExe = guiExe;
+                launchPrefix = guiPrefix;
+                useGui = true;
+            }
+
+            var baseArgs = new List<string>();
+            if (!string.IsNullOrEmpty(launchPrefix))
+            {
+                baseArgs.Add(launchPrefix);
             }
             baseArgs.Add(bootstrapPy);
             baseArgs.Add("--root");
@@ -86,12 +99,16 @@ namespace PhanesDBLauncher
             {
                 baseArgs.Add("--pause-on-error");
             }
+            if (!useGui)
+            {
+                baseArgs.Add("--cli");
+            }
 
             return LaunchProcess(
-                pyExe,
+                launchExe,
                 BuildArgString(baseArgs.ToArray(), args),
                 root,
-                false
+                useGui
             );
         }
 
@@ -233,6 +250,58 @@ namespace PhanesDBLauncher
                 return true;
             }
 
+            return false;
+        }
+
+        private static bool TryResolveWindowlessPython(string pyExe, string pyPrefixArg, out string guiExe, out string guiPrefixArg)
+        {
+            guiExe = null;
+            guiPrefixArg = pyPrefixArg;
+            if (string.IsNullOrEmpty(pyExe))
+            {
+                return false;
+            }
+            string fileName = Path.GetFileName(pyExe);
+            if (string.Equals(fileName, "pythonw.exe", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, "pyw.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                guiExe = pyExe;
+                return true;
+            }
+            if (string.Equals(fileName, "python.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string dir = Path.GetDirectoryName(pyExe);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    string cand = Path.Combine(dir, "pythonw.exe");
+                    if (File.Exists(cand))
+                    {
+                        guiExe = cand;
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (string.Equals(fileName, "py.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string dir = Path.GetDirectoryName(pyExe);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    string sibling = Path.Combine(dir, "pyw.exe");
+                    if (File.Exists(sibling))
+                    {
+                        guiExe = sibling;
+                        return true;
+                    }
+                }
+                string onPath = FindOnPath("pyw.exe");
+                if (onPath != null)
+                {
+                    guiExe = onPath;
+                    return true;
+                }
+                return false;
+            }
             return false;
         }
 

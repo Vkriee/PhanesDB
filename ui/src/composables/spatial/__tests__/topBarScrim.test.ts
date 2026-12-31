@@ -1,15 +1,8 @@
 // @role: 沉浸空间顶栏跟随壁纸遮罩暗度联动纯函数单测
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  DEFAULT_TOPBAR_SCRIM_OPACITY,
-  DEFAULT_WALLPAPER_DIM,
-  TOPBAR_SCRIM_BASE_OVERLAY,
-  TOPBAR_SCRIM_MAX_COMPOSITE,
-  WALLPAPER_DIM_MAX,
-  clampWallpaperDim,
-  computeTopBarScrim,
-} from '../topBarScrim.ts'
+import { DEFAULT_TOPBAR_SCRIM_OPACITY, DEFAULT_WALLPAPER_DIM, TOPBAR_SCRIM_BASE_OVERLAY, TOPBAR_SCRIM_MAX_COMPOSITE,
+  WALLPAPER_DIM_MAX, clampWallpaperDim, computeTopBarScrim } from '../topBarScrim.ts'
 
 test('clampWallpaperDim handles valid range, custom max, and invalid values safely', () => {
   assert.equal(clampWallpaperDim(0), 0)
@@ -34,10 +27,7 @@ test('computeTopBarScrim keeps overlay strictly 0 across all dim levels in dark 
   }
   assert.equal(TOPBAR_SCRIM_BASE_OVERLAY, 0)
   assert.equal(DEFAULT_TOPBAR_SCRIM_OPACITY, 0)
-  assert.equal(
-    computeTopBarScrim(DEFAULT_WALLPAPER_DIM, { maxWallpaperDim: WALLPAPER_DIM_MAX }).overlayOpacity,
-    0,
-  )
+  assert.equal(computeTopBarScrim(DEFAULT_WALLPAPER_DIM, { maxWallpaperDim: WALLPAPER_DIM_MAX }).overlayOpacity, 0)
 })
 
 test('computeTopBarScrim respects suppressScrim and keeps overlay 0', () => {
@@ -71,11 +61,8 @@ test('computeTopBarScrim ignores wallpaper dim and keeps overlay 0 in light mode
     assert.equal(res.compositeOpacity, 0)
   }
 
-  const suppressed = computeTopBarScrim(0.45, {
-    mode: 'light',
-    suppressScrim: true,
-    maxWallpaperDim: WALLPAPER_DIM_MAX,
-  })
+  const suppressed = computeTopBarScrim(0.45, { mode: 'light', suppressScrim: true,
+    maxWallpaperDim: WALLPAPER_DIM_MAX })
   assert.equal(suppressed.wallpaperDim, 0)
   assert.equal(suppressed.overlayOpacity, 0)
   assert.equal(suppressed.compositeOpacity, 0)

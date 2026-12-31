@@ -1,11 +1,7 @@
 // @role: 沉浸空间有界 LRU 缓存池（项数/字节预算、可见保护与联合键隔离）纯函数模块
 import type { WorkItem } from '../../types/media.ts'
 
-export const SPATIAL_PRIORITY = {
-  VIEWPORT: 0,
-  NEAR: 1,
-  BACKGROUND: 2,
-} as const
+export const SPATIAL_PRIORITY = { VIEWPORT: 0, NEAR: 1, BACKGROUND: 2 } as const
 
 export type SpatialLoadPriority = (typeof SPATIAL_PRIORITY)[keyof typeof SPATIAL_PRIORITY]
 export type SpatialScrollDirection = -1 | 0 | 1
@@ -113,16 +109,9 @@ export interface SpatialLruQueueController<T = unknown> {
   isPaused(): boolean
   setFastScrolling(active: boolean): void
   isFastScrolling(): boolean
-  updateViewport(
-    visibleKeys: Iterable<string>,
-    bufferKeys?: Iterable<string>,
-    direction?: SpatialScrollDirection,
-  ): void
-  flushLanding(
-    visibleKeys: Iterable<string>,
-    directionalBufferKeys?: Iterable<string>,
-    direction?: SpatialScrollDirection,
-  ): number
+  updateViewport(visibleKeys: Iterable<string>, bufferKeys?: Iterable<string>, direction?: SpatialScrollDirection): void
+  flushLanding(visibleKeys: Iterable<string>, directionalBufferKeys?: Iterable<string>,
+    direction?: SpatialScrollDirection): number
   drain(): void
   clear(): void
   dispose(): void
@@ -141,11 +130,7 @@ export interface SpatialLruCacheStore<T = unknown> {
   peek(key: string): T | undefined
   has(key: string): boolean
   touch(key: string): boolean
-  write(
-    key: string,
-    value: T,
-    opts?: { bytes?: number; pinned?: boolean; generation?: number },
-  ): boolean
+  write(key: string, value: T, opts?: { bytes?: number; pinned?: boolean; generation?: number }): boolean
   delete(key: string): boolean
   setPinned(key: string, pinned: boolean): void
   promoteKeys(keys: Iterable<string>): void
@@ -170,10 +155,8 @@ export function normalizeMaxBytes(value: number | undefined): number {
 }
 
 /** 构造严格按 (source, id, media_index[, variant]) 联合隔离的缓冲键，禁止裸 work_id */
-export function buildSpatialLruKey(
-  item: Pick<WorkItem, 'source' | 'id' | 'media_index' | 'work_id'>,
-  variant?: string,
-): string {
+export function buildSpatialLruKey(item: Pick<WorkItem, 'source' | 'id' | 'media_index' | 'work_id'>,
+  variant?: string): string {
   const source = typeof item.source === 'string' ? item.source.trim() : ''
   const rawId =
     item.id !== undefined && item.id !== null && String(item.id).length > 0
@@ -305,15 +288,8 @@ export function createSpatialLruCache<T = unknown>(options: {
         evictIfNeeded()
         return false
       }
-      cache.set(key, {
-        key,
-        value,
-        bytes,
-        createdAt: timestamp,
-        lastAccessAt: timestamp,
-        generation: gen,
-        pinned: Boolean(opts.pinned),
-      })
+      cache.set(key, { key, value, bytes, createdAt: timestamp, lastAccessAt: timestamp, generation: gen,
+        pinned: Boolean(opts.pinned) })
       totalBytes += bytes
       evictIfNeeded()
       return true

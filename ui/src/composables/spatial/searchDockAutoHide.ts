@@ -8,22 +8,13 @@ export interface DockModeCopy {
 
 export function getDockModeCopy(aiMode: boolean): DockModeCopy {
   if (aiMode) {
-    return {
-      label: 'LLM辅助检索',
-      tip: '切换为本地文本匹配（Tab）',
-      placeholder: '描述你想找的画面，如：海边穿长裙的少女...',
-    }
+    return { label: 'LLM辅助检索', tip: '切换为本地文本匹配（Tab）', placeholder: '描述你想找的画面，如：海边穿长裙的少女...' }
   }
-  return {
-    label: '本地文本匹配',
-    tip: '切换为 LLM辅助检索（Tab）',
-    placeholder: '输入：关键词（不完整匹配所有元数据）、#标签（完整匹配标签）',
-  }
+  return { label: '本地文本匹配', tip: '切换为 LLM辅助检索（Tab）', placeholder: '输入：关键词（不完整匹配所有元数据）、#标签（完整匹配标签）' }
 }
 
-export function isDockModeToggleTabKey(
-  ev: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>,
-): boolean {
+export function isDockModeToggleTabKey(ev: Pick<KeyboardEvent,
+  'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>): boolean {
   return ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey
 }
 
@@ -88,10 +79,7 @@ export interface DockAutoHideState {
   shouldCancelCollapse: boolean
 }
 
-export function computeDockHiddenOffsetPx(
-  dockHeightPx: number,
-  options: DockHiddenOffsetOptions = {},
-): number {
+export function computeDockHiddenOffsetPx(dockHeightPx: number, options: DockHiddenOffsetOptions = {}): number {
   if (!Number.isFinite(dockHeightPx) || dockHeightPx <= 0) return 0
   const bottomOffsetPx = Number.isFinite(options.bottomOffsetPx)
     ? Math.max(0, options.bottomOffsetPx as number)
@@ -109,11 +97,8 @@ export function computeDockHiddenOffsetPx(
   return Math.round(Math.min(offset, maxOffsetPx))
 }
 
-export function isPointerInDockRevealHotzone(
-  clientY: number,
-  viewportHeight: number,
-  hotzonePx: number = DOCK_REVEAL_HOTZONE_PX,
-): boolean {
+export function isPointerInDockRevealHotzone(clientY: number, viewportHeight: number,
+  hotzonePx: number = DOCK_REVEAL_HOTZONE_PX): boolean {
   if (
     !Number.isFinite(clientY) ||
     !Number.isFinite(viewportHeight) ||
@@ -127,9 +112,8 @@ export function isPointerInDockRevealHotzone(
   return viewportHeight - clientY <= hotzonePx
 }
 
-export function isDockInteractionLocked(
-  inputs: Pick<DockAutoHideInputs, 'hovered' | 'focused' | 'dropdownOpen' | 'aiBusy'>,
-): boolean {
+export function isDockInteractionLocked(inputs: Pick<DockAutoHideInputs,
+  'hovered' | 'focused' | 'dropdownOpen' | 'aiBusy'>): boolean {
   return Boolean(inputs.hovered || inputs.focused || inputs.dropdownOpen || inputs.aiBusy)
 }
 
@@ -141,64 +125,26 @@ export function shouldDockStayRevealed(inputs: DockAutoHideInputs): boolean {
 
 export function resolveDockAutoHideEnterDetail(inputs: DockAutoHideInputs): DockAutoHideState {
   if (!inputs.detailOpen || shouldDockStayRevealed(inputs)) {
-    return {
-      revealed: true,
-      autoHidden: false,
-      shouldScheduleCollapse: false,
-      shouldCancelCollapse: true,
-    }
+    return { revealed: true, autoHidden: false, shouldScheduleCollapse: false, shouldCancelCollapse: true }
   }
-  return {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  }
+  return { revealed: false, autoHidden: true, shouldScheduleCollapse: false, shouldCancelCollapse: true }
 }
 
-export function evaluateDockAutoHideState(
-  inputs: DockAutoHideInputs,
-  currentRevealed: boolean,
-): DockAutoHideState {
+export function evaluateDockAutoHideState(inputs: DockAutoHideInputs, currentRevealed: boolean): DockAutoHideState {
   if (!inputs.detailOpen || shouldDockStayRevealed(inputs)) {
-    return {
-      revealed: true,
-      autoHidden: false,
-      shouldScheduleCollapse: false,
-      shouldCancelCollapse: true,
-    }
+    return { revealed: true, autoHidden: false, shouldScheduleCollapse: false, shouldCancelCollapse: true }
   }
   if (currentRevealed) {
-    return {
-      revealed: true,
-      autoHidden: false,
-      shouldScheduleCollapse: true,
-      shouldCancelCollapse: false,
-    }
+    return { revealed: true, autoHidden: false, shouldScheduleCollapse: true, shouldCancelCollapse: false }
   }
-  return {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: true,
-  }
+  return { revealed: false, autoHidden: true, shouldScheduleCollapse: false, shouldCancelCollapse: true }
 }
 
 export function resolveDockAutoHideCollapseTimeout(inputs: DockAutoHideInputs): DockAutoHideState {
   if (!inputs.detailOpen || shouldDockStayRevealed(inputs)) {
-    return {
-      revealed: true,
-      autoHidden: false,
-      shouldScheduleCollapse: false,
-      shouldCancelCollapse: true,
-    }
+    return { revealed: true, autoHidden: false, shouldScheduleCollapse: false, shouldCancelCollapse: true }
   }
-  return {
-    revealed: false,
-    autoHidden: true,
-    shouldScheduleCollapse: false,
-    shouldCancelCollapse: false,
-  }
+  return { revealed: false, autoHidden: true, shouldScheduleCollapse: false, shouldCancelCollapse: false }
 }
 
 export interface DockAutoHideControllerState {
@@ -225,21 +171,12 @@ export interface DockAutoHideController {
   dispose(): void
 }
 
-export function createDockAutoHideController(
-  options: DockAutoHideControllerOptions,
-): DockAutoHideController {
+export function createDockAutoHideController(options: DockAutoHideControllerOptions): DockAutoHideController {
   const delayMs = options.collapseDelayMs ?? DOCK_COLLAPSE_DELAY_MS
   const schedule = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const cancel = options.clearTimer ?? ((id) => clearTimeout(id))
-  const inputs: DockAutoHideInputs = {
-    detailOpen: false,
-    pointerInHotzone: false,
-    hovered: false,
-    focused: false,
-    dropdownOpen: false,
-    aiBusy: false,
-    overlayOpen: false,
-  }
+  const inputs: DockAutoHideInputs = { detailOpen: false, pointerInHotzone: false, hovered: false, focused: false,
+    dropdownOpen: false, aiBusy: false, overlayOpen: false }
   let revealed = true
   let collapseTimer: ReturnType<typeof setTimeout> | null = null
   let hotzoneSuppressed = false
@@ -257,11 +194,7 @@ export function createDockAutoHideController(
   }
 
   function snapshot(): DockAutoHideControllerState {
-    return {
-      revealed,
-      autoHidden: inputs.detailOpen && !revealed,
-      pointerInHotzone: inputs.pointerInHotzone,
-    }
+    return { revealed, autoHidden: inputs.detailOpen && !revealed, pointerInHotzone: inputs.pointerInHotzone }
   }
 
   function apply(next: DockAutoHideState): void {

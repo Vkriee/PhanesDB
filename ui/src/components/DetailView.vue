@@ -37,6 +37,7 @@ const emit = defineEmits<{
   (e: 'changeMediaIndex', mediaIdx: number): void
   (e: 'searchTag', tag: string): void
   (e: 'selectCreator', creatorId: number, source: string): void
+  (e: 'selectAuthor', payload: { handle: string; label: string; source: string; creatorId?: number | null }): void
   (e: 'toggleStrip', next: boolean): void
   (e: 'switchChapter', payload: DetailChapterSwitchPayload): void
   (e: 'notify', msg: string): void
@@ -51,14 +52,9 @@ const stripStageRef = ref<InstanceType<typeof DetailStripStage> | null>(null)
 const thumbStripRef = ref<InstanceType<typeof DetailThumbStrip> | null>(null)
 const videoPlayerRef = ref<InstanceType<typeof DetailVideoPlayer> | null>(null)
 
-const zoom = computed({
-  get: () => props.zoom || 1,
-  set: (v: number) => emit('update:zoom', v),
-})
+const zoom = computed({ get: () => props.zoom || 1, set: (v: number) => emit('update:zoom', v) })
 
-const currentSummaryItem = computed<WorkItem | undefined>(
-  () => props.context.items[props.context.currentIndex],
-)
+const currentSummaryItem = computed<WorkItem | undefined>(() => props.context.items[props.context.currentIndex])
 
 const currentMedia = computed<MediaFileItem | undefined>(() => {
   const list = detail.value?.media_files || []
@@ -118,12 +114,8 @@ function onSwitchChapter(p: DetailChapterSwitchPayload) {
   emit('switchChapter', p)
 }
 
-chapterNav = useDetailChapters({
-  detail,
-  context: computed(() => props.context),
-  onSwitch: onSwitchChapter,
-  onNotify: (msg) => emit('notify', msg),
-})
+chapterNav = useDetailChapters({ detail, context: computed(() => props.context), onSwitch: onSwitchChapter,
+  onNotify: (msg) => emit('notify', msg) })
 
 // 切回单页模式时保持当前页；切入条漫时以 context.currentIndex 为起点
 function onToggleStrip() {
@@ -148,17 +140,8 @@ const stripKey = computed(() => {
   return `${detail.value?.source}-${detail.value?.id}-${items[0]?.id}-${items[0]?.media_index}-${items.length}`
 })
 
-zp = useImageZoomPan({
-  detailRootEl,
-  detailScrollEl,
-  currentMedia,
-  zoom,
-  baseHeightMultiplier,
-  canGoPrev,
-  canGoNext,
-  onGoPrev: () => goPrev(),
-  onGoNext: () => goNext(),
-})
+zp = useImageZoomPan({ detailRootEl, detailScrollEl, currentMedia, zoom, baseHeightMultiplier, canGoPrev, canGoNext,
+  onGoPrev: () => goPrev(), onGoNext: () => goNext() })
 
 function advanceAutoSlidePage() {
   const mLen = detail.value?.media_files.length || 0
@@ -168,13 +151,8 @@ function advanceAutoSlidePage() {
   zp.resetPanAndExpand()
 }
 
-audioSlideshow = useDetailAudioSlideshow({
-  detail,
-  mediaCount,
-  zoom,
-  dragging: zp.dragging,
-  onAutoAdvancePage: advanceAutoSlidePage,
-})
+audioSlideshow = useDetailAudioSlideshow({ detail, mediaCount, zoom, dragging: zp.dragging,
+  onAutoAdvancePage: advanceAutoSlidePage })
 
 function onSegmentSeek(ratio: number) {
   audioSlideshow.notifyManualPageChange()
@@ -184,15 +162,8 @@ function onSegmentSeek(ratio: number) {
 const { lastWorkOnlinePatch } = useWorkOnlineSync()
 watch(lastWorkOnlinePatch, (patch) => {
   if (
-    patch &&
-    detail.value &&
-    detail.value.id === patch.id &&
-    (!patch.source || detail.value.source === patch.source)
-  ) {
-    detail.value.extra_metadata = {
-      ...(detail.value.extra_metadata || {}),
-      ...patch.extraMetadata,
-    }
+    patch && detail.value && detail.value.id === patch.id && (!patch.source || detail.value.source === patch.source)) {
+    detail.value.extra_metadata = { ...(detail.value.extra_metadata || {}), ...patch.extraMetadata }
   }
 })
 
@@ -208,369 +179,160 @@ watch(
 
 <template>
   <!-- 严格非全屏：直接渲染在主内容区 .main-pane 内，顶栏与左侧导航栏保持完整可见 -->
-  <div
-    ref="detailRootEl"
-    class="detail-pane-root"
-    :class="{ 'is-spatial': Boolean(spatialMode) }"
-    @wheel="zp.onDetailWheel"
-  >
-    <button
-      type="button"
-      class="floating-back-btn"
-      data-tip="返回"
-      @click="emit('closeDetail')"
-      v-html="ICONS.arrowLeft"
-    ></button>
+  <div ref="detailRootEl" class="detail-pane-root" :class="{ 'is-spatial': Boolean(spatialMode) }"
+    @wheel="zp.onDetailWheel">
+    <button type="button" class="floating-back-btn" data-tip="返回" @click="emit('closeDetail')" v-html="ICONS.arrowLeft"></button>
 
-    <button
-      v-if="isWorkFolderMode"
-      type="button"
-      class="floating-strip-btn"
-      :class="{ active: stripMode }"
-      :data-tip="stripMode ? '退出条漫滚动阅读' : '条漫滚动阅读'"
-      @click="onToggleStrip"
-      v-html="ICONS.stripReader"
-    ></button>
+    <button v-if="isWorkFolderMode" type="button" class="floating-strip-btn" :class="{ active: stripMode }"
+      :data-tip="stripMode ? '退出条漫滚动阅读' : '条漫滚动阅读'" @click="onToggleStrip" v-html="ICONS.stripReader"></button>
 
-    <button
-      type="button"
-      class="floating-zoom-pill"
-      data-tip="重置缩放为 100%"
-      @click="zp.resetZoom"
-    >
+    <button type="button" class="floating-zoom-pill" data-tip="重置缩放为 100%" @click="zp.resetZoom">
       {{ Math.round(zoom * 100) }}%
     </button>
 
-    <DetailStripRuler
-      v-if="stripMode && detail && stripStageRef"
-      :scroll-el="detailScrollEl"
-      :offsets="stripStageRef.offsets"
-      :inset="stripStageRef.inset"
-      :current-page="stripStageRef.currentPage"
-    />
+    <Transition name="spatial-fade">
+    <DetailStripRuler v-if="stripMode && detail && stripStageRef" :scroll-el="detailScrollEl"
+      :offsets="stripStageRef.offsets" :inset="stripStageRef.inset" :current-page="stripStageRef.currentPage" />
+    </Transition>
 
-    <div
-      ref="detailScrollEl"
-      class="detail-scroll"
+    <div ref="detailScrollEl" class="detail-scroll"
       :class="{ 'page-edge-nav': !stripMode && zp.pageEdgeNavCursor.value, strip: stripMode }"
-      @mousemove="!stripMode && zp.onPageMouseMove($event)"
-      @mouseleave="zp.onPageMouseLeave"
-      @click="!stripMode && zp.onPageClick($event)"
-    >
-      <DetailStripStage
-        v-if="stripMode && detail && detailMatchesCurrent"
-        ref="stripStageRef"
-        :key="stripKey"
-        :detail="detail"
-        :items="context.items"
-        :scroll-el="detailScrollEl"
-        :zoom="zoom"
-        :initial-page="context.currentIndex"
-        :prefer-saved-progress="Boolean(context.preferSavedStripProgress)"
-        :chapter-key="chapterNav.activeChapterKey.value"
-        :has-chapters="chapterNav.hasChapters.value"
-        :prev-chapter="chapterNav.prevChapter.value"
-        :next-chapter="chapterNav.nextChapter.value"
-        @page-change="stripPage = $event"
-        @switch-chapter="chapterNav.switchChapter"
-      >
+      @mousemove="!stripMode && zp.onPageMouseMove($event)" @mouseleave="zp.onPageMouseLeave"
+      @click="!stripMode && zp.onPageClick($event)">
+      <Transition name="spatial-fade" mode="out-in">
+      <DetailStripStage v-if="stripMode && detail && detailMatchesCurrent" ref="stripStageRef" :key="stripKey"
+        :detail="detail" :items="context.items" :scroll-el="detailScrollEl" :zoom="zoom"
+        :initial-page="context.currentIndex" :prefer-saved-progress="Boolean(context.preferSavedStripProgress)"
+        :chapter-key="chapterNav.activeChapterKey.value" :has-chapters="chapterNav.hasChapters.value"
+        :prev-chapter="chapterNav.prevChapter.value" :next-chapter="chapterNav.nextChapter.value"
+        @page-change="stripPage = $event" @switch-chapter="chapterNav.switchChapter">
         <template #header>
           <div class="strip-meta">
-            <DetailMetaSection
-              :detail="detail"
-              :current-media="currentMedia"
-              @search-tag="emit('searchTag', $event)"
-            />
+            <DetailMetaSection :detail="detail" :current-media="currentMedia"
+              :direct-author-jump="Boolean(spatialMode)" @search-tag="emit('searchTag', $event)"
+              @select-author="emit('selectAuthor', $event)" />
           </div>
         </template>
       </DetailStripStage>
 
-      <div v-else-if="detail && currentMedia" class="stage-fullwidth">
-        <DetailVideoPlayer
-          v-if="currentMedia.media_type === 'video'"
-          ref="videoPlayerRef"
+      <div v-else-if="detail && currentMedia" key="detail-single" class="stage-fullwidth">
+        <DetailVideoPlayer v-if="currentMedia.media_type === 'video'" ref="videoPlayerRef"
           :media-key="`${detail.source}-${detail.id}-${currentMedia.media_index}`"
           :src="mediaUrl(detail.id, currentMedia.media_index, detail.source)"
-          :fallback-duration-ms="currentMedia.duration_ms"
-          :default-muted="audioSlideshow.hasAudio.value"
+          :fallback-duration-ms="currentMedia.duration_ms" :default-muted="audioSlideshow.hasAudio.value"
           :external-paused="audioSlideshow.hasAudio.value ? audioSlideshow.isPaused.value : undefined"
           :hide-progress-bar="!isWorkFolderMode && detail.media_files.length > 1"
-          :stage-cursor-class="zp.stageCursorClass.value"
-          :stage-viewport-height="zp.stageViewportHeight.value"
-          :pane-width="zp.paneWidth.value"
-          :scaled-video-box="zp.scaledImageBox.value"
-          :pan-x="zp.panX.value"
-          :pan-y="zp.panY.value"
-          :dragging="zp.dragging.value"
-          :resolve-stage-click="zp.resolveStageClick"
-          @stage-mouse-move="zp.onStageMouseMove"
-          @video-mouse-down="zp.onImgMouseDown"
-          @video-meta-load="zp.onVideoMetaLoad"
-          @toggle-external-pause="audioSlideshow.togglePause"
-          @progress-change="activeVideoProgressPct = $event"
-        />
+          :stage-cursor-class="zp.stageCursorClass.value" :stage-viewport-height="zp.stageViewportHeight.value"
+          :pane-width="zp.paneWidth.value" :scaled-video-box="zp.scaledImageBox.value" :pan-x="zp.panX.value"
+          :pan-y="zp.panY.value" :dragging="zp.dragging.value" :resolve-stage-click="zp.resolveStageClick"
+          @stage-mouse-move="zp.onStageMouseMove" @video-mouse-down="zp.onImgMouseDown"
+          @video-meta-load="zp.onVideoMetaLoad" @toggle-external-pause="audioSlideshow.togglePause"
+          @progress-change="activeVideoProgressPct = $event" />
 
-        <DetailImageStage
-          v-else
-          :detail="detail"
-          :current-media="currentMedia"
-          :stage-cursor-class="zp.stageCursorClass.value"
-          :has-companion-audio="audioSlideshow.hasAudio.value"
-          :is-paused="audioSlideshow.isPaused.value"
-          :stage-viewport-height="zp.stageViewportHeight.value"
-          :scaled-image-box="zp.scaledImageBox.value"
-          :pan-x="zp.panX.value"
-          :pan-y="zp.panY.value"
-          :dragging="zp.dragging.value"
-          :resolve-stage-click="zp.resolveStageClick"
-          @stage-mouse-move="zp.onStageMouseMove"
-          @main-img-load="zp.onMainImgLoad"
-          @img-mouse-down="zp.onImgMouseDown"
-          @toggle-pause="audioSlideshow.togglePause"
-        />
+        <DetailImageStage v-else :detail="detail" :current-media="currentMedia"
+          :stage-cursor-class="zp.stageCursorClass.value" :has-companion-audio="audioSlideshow.hasAudio.value"
+          :is-paused="audioSlideshow.isPaused.value" :stage-viewport-height="zp.stageViewportHeight.value"
+          :scaled-image-box="zp.scaledImageBox.value" :pan-x="zp.panX.value" :pan-y="zp.panY.value"
+          :dragging="zp.dragging.value" :resolve-stage-click="zp.resolveStageClick"
+          @stage-mouse-move="zp.onStageMouseMove" @main-img-load="zp.onMainImgLoad" @img-mouse-down="zp.onImgMouseDown"
+          @toggle-pause="audioSlideshow.togglePause" />
 
-        <DetailMediaSegments
-          v-if="!isWorkFolderMode && detail.media_files.length > 1"
-          :count="detail.media_files.length"
-          :active-index="mediaPageIdx"
-          :media-width="zp.scaledImageBox.value.w"
-          :pane-width="zp.paneWidth.value"
-          :active-is-video="currentMedia.media_type === 'video'"
-          :active-progress-pct="activeVideoProgressPct"
-          @select="selectMediaSubPage"
-          @seek="onSegmentSeek"
-          @scrub-change="videoPlayerRef?.setExternalScrubbing($event)"
-        />
+        <DetailMediaSegments v-if="!isWorkFolderMode && detail.media_files.length > 1"
+          :count="detail.media_files.length" :active-index="mediaPageIdx" :media-width="zp.scaledImageBox.value.w"
+          :pane-width="zp.paneWidth.value" :active-is-video="currentMedia.media_type === 'video'"
+          :active-progress-pct="activeVideoProgressPct" @select="selectMediaSubPage" @seek="onSegmentSeek"
+          @scrub-change="videoPlayerRef?.setExternalScrubbing($event)" />
 
-        <div
-          v-if="canGoPrev || canGoNext"
-          class="stage-nav-overlay"
+        <div v-if="canGoPrev || canGoNext" class="stage-nav-overlay"
           :style="{
             height: `${zp.stageViewportHeight.value}px`,
             '--detail-pane-h': `${zp.paneHeight.value}px`,
-          }"
-        >
+          }">
           <div class="stage-nav-sticky">
-            <button
-              v-if="canGoPrev"
-              type="button"
-              class="win-nav-rect prev"
-              data-tip="上一张"
-              @click.stop="goPrev"
-              v-html="ICONS.winPhotosPrev"
-            ></button>
+            <Transition name="spatial-fade">
+            <button v-if="canGoPrev" type="button" class="win-nav-rect prev" data-tip="上一张" @click.stop="goPrev"
+              v-html="ICONS.winPhotosPrev"></button>
+            </Transition>
 
-            <button
-              v-if="canGoNext"
-              type="button"
-              class="win-nav-rect next"
-              data-tip="下一张"
-              @click.stop="goNext"
-              v-html="ICONS.winPhotosNext"
-            ></button>
+            <Transition name="spatial-fade">
+            <button v-if="canGoNext" type="button" class="win-nav-rect next" data-tip="下一张" @click.stop="goNext"
+              v-html="ICONS.winPhotosNext"></button>
+            </Transition>
           </div>
         </div>
       </div>
+      </Transition>
 
+      <Transition name="spatial-fade">
       <div v-if="detail && !stripMode" class="meta-container">
-        <DetailMetaSection
-          :detail="detail"
-          :current-media="currentMedia"
-          @search-tag="emit('searchTag', $event)"
-        />
+        <DetailMetaSection :detail="detail" :current-media="currentMedia"
+          :direct-author-jump="Boolean(spatialMode)" @search-tag="emit('searchTag', $event)"
+          @select-author="emit('selectAuthor', $event)" />
 
-        <DetailThumbStrip
-          v-if="!spatialMode"
-          ref="thumbStripRef"
-          :detail="detail"
-          :items="context.items"
-          :current-index="context.currentIndex"
-          :work-folder-mode="isWorkFolderMode"
+        <DetailThumbStrip v-if="!spatialMode" ref="thumbStripRef" :detail="detail" :items="context.items"
+          :current-index="context.currentIndex" :work-folder-mode="isWorkFolderMode"
           @change-index="(idx, mIdx) => emit('changeIndex', idx, mIdx)"
-          @select-creator="(id, src) => emit('selectCreator', id, src)"
-        />
+          @select-creator="(id, src) => emit('selectCreator', id, src)" />
       </div>
+      </Transition>
     </div>
   </div>
 </template>
 
 <style scoped>
-.detail-pane-root {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--detail-root-bg);
-}
-.detail-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.detail-scroll.page-edge-nav {
-  cursor: pointer;
-}
-.detail-scroll.strip {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
+.detail-pane-root { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--detail-root-bg); }
+.detail-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+.detail-scroll.page-edge-nav { cursor: pointer; }
+.detail-scroll.strip { overflow-x: auto; scrollbar-width: none; }
 .detail-scroll.strip::-webkit-scrollbar { display: none; }
-.strip-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.floating-strip-btn {
-  position: absolute;
-  right: 92px;
-  top: 14px;
-  width: 34px;
-  height: 30px;
-  border-radius: 6px;
-  background: var(--surface-transparent);
-  border: none;
-  color: var(--text-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 30;
-  transition: background 0.14s ease;
-}
+.strip-meta { display: flex; flex-direction: column; gap: 14px; }
+.floating-strip-btn { position: absolute; right: 92px; top: 14px; width: 34px; height: 30px; border-radius: 6px;
+  background: var(--surface-transparent); border: none; color: var(--text-primary); display: inline-flex; align-items: center;
+  justify-content: center; cursor: pointer; z-index: 30; transition: background 0.14s ease; }
 .floating-strip-btn:hover { background: var(--detail-float-hover); color: var(--text-primary); }
 .floating-strip-btn.active { background: var(--accent); color: var(--text-on-accent); }
-.floating-back-btn {
-  position: absolute;
-  left: 16px;
-  top: 14px;
-  width: 36px;
-  height: 34px;
-  border-radius: 6px;
-  background: var(--surface-transparent);
-  border: none;
-  color: var(--text-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 30;
-  transition: background 0.14s ease, transform 0.12s ease;
-}
+.floating-back-btn { position: absolute; left: 16px; top: 14px; width: 36px; height: 34px; border-radius: 6px;
+  background: var(--surface-transparent); border: none; color: var(--text-primary); display: inline-flex; align-items: center;
+  justify-content: center; cursor: pointer; z-index: 30; transition: background 0.14s ease, transform 0.12s ease; }
 .floating-back-btn:hover { background: var(--detail-float-hover); }
 .floating-back-btn:active { transform: scale(0.95); }
 
-.floating-zoom-pill {
-  position: absolute;
-  right: 22px;
-  top: 14px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 6px;
-  background: var(--surface-transparent);
-  border: none;
-  font-size: 12px;
-  color: var(--text-primary);
-  cursor: pointer;
-  z-index: 30;
-  transition: background 0.14s ease;
-}
-.floating-zoom-pill:hover {
-  background: var(--detail-float-hover);
-  color: var(--text-primary);
-}
+.floating-zoom-pill { position: absolute; right: 22px; top: 14px; height: 30px; padding: 0 11px; border-radius: 6px;
+  background: var(--surface-transparent); border: none; font-size: 12px; color: var(--text-primary); cursor: pointer; z-index: 30;
+  transition: background 0.14s ease; }
+.floating-zoom-pill:hover { background: var(--detail-float-hover); color: var(--text-primary); }
 
-.stage-nav-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  pointer-events: none;
-  z-index: 28;
-}
-.stage-nav-sticky {
-  position: sticky;
-  top: 0;
-  width: 100%;
-  height: min(100%, var(--detail-pane-h, 100vh));
-  pointer-events: none;
-}
-.win-nav-rect {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 28px;
-  height: 60px;
-  border-radius: 6px;
-  background: var(--surface-transparent);
-  border: none;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  pointer-events: auto;
-  box-shadow: none;
-  transition: background 0.14s ease, color 0.14s ease, opacity 0.16s ease;
-}
+.stage-nav-overlay { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; z-index: 28; }
+.stage-nav-sticky { position: sticky; top: 0; width: 100%; height: min(100%, var(--detail-pane-h, 100vh)); pointer-events: none; }
+.win-nav-rect { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 60px; border-radius: 6px;
+  background: var(--surface-transparent); border: none; color: var(--text-secondary); display: flex; align-items: center;
+  justify-content: center; cursor: pointer; pointer-events: auto; box-shadow: none;
+  transition: background 0.14s ease, color 0.14s ease, opacity 0.16s ease; }
 .win-nav-rect.prev { left: 14px; }
 .win-nav-rect.next { right: 14px; }
 .win-nav-rect:hover { background: var(--detail-float-hover); color: var(--text-primary); }
 .win-nav-rect:active { transform: translateY(-50%) scale(0.96); }
 
-.stage-fullwidth {
-  position: relative;
-  width: 100%;
-  background: var(--detail-stage-bg);
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--border-subtle);
-}
+.stage-fullwidth { position: relative; width: 100%; background: var(--detail-stage-bg); flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle); }
 
-.meta-container {
-  width: 1160px;
-  max-width: 95%;
-  margin: 0 auto;
-  padding: 18px 22px 34px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
+.meta-container { width: 1160px; max-width: 95%; margin: 0 auto; padding: 18px 22px 34px 22px; display: flex; flex-direction: column;
+  gap: 14px; }
 
-.detail-pane-root.is-spatial {
-  width: 100%;
-  height: 100%;
-  background: var(--surface-transparent);
-}
-.detail-pane-root.is-spatial .stage-fullwidth {
-  background: var(--surface-transparent);
-  border-bottom-color: var(--border-transparent);
-}
+.detail-pane-root.is-spatial { width: 100%; height: 100%; background: var(--surface-transparent); }
+.detail-pane-root.is-spatial .stage-fullwidth { background: var(--surface-transparent); border-bottom-color: var(--border-transparent); }
 .detail-pane-root.is-spatial :deep(.stage-img-viewport),
 .detail-pane-root.is-spatial :deep(.stage-video-viewport),
 .detail-pane-root.is-spatial :deep(.strip-stage),
-.detail-pane-root.is-spatial :deep(.strip-page) {
-  background: var(--surface-transparent);
-}
+.detail-pane-root.is-spatial :deep(.strip-page) { background: var(--surface-transparent); }
 .detail-pane-root.is-spatial .floating-back-btn,
 .detail-pane-root.is-spatial .floating-strip-btn:not(.active),
 .detail-pane-root.is-spatial .floating-zoom-pill,
-.detail-pane-root.is-spatial .win-nav-rect {
-  background: var(--surface-transparent);
-  border: none;
-  box-shadow: none;
-}
+.detail-pane-root.is-spatial .win-nav-rect { background: var(--surface-transparent); border: none; box-shadow: none; }
 .detail-pane-root.is-spatial .floating-back-btn:hover,
 .detail-pane-root.is-spatial .floating-strip-btn:not(.active):hover,
 .detail-pane-root.is-spatial .floating-zoom-pill:hover,
-.detail-pane-root.is-spatial .win-nav-rect:hover {
-  background: var(--detail-float-hover);
-  color: var(--text-primary);
-}
-.detail-pane-root.is-spatial .meta-container {
-  padding-bottom: 44px;
-}
+.detail-pane-root.is-spatial .win-nav-rect:hover { background: var(--detail-float-hover); color: var(--text-primary); }
+.detail-pane-root.is-spatial .meta-container { padding-bottom: 44px; }
 </style>

@@ -3,10 +3,7 @@ import type { PluginItem } from '../types'
 
 const DRAG_THRESHOLD_PX = 5
 
-export function useCatsDragReorder(
-  plugins: Ref<PluginItem[]>,
-  onReorder: (order: string[]) => void,
-) {
+export function useCatsDragReorder(plugins: Ref<PluginItem[]>, onReorder: (order: string[]) => void) {
   const groupContainerRef = ref<HTMLElement | null>(null)
   const draggingId = ref<string | null>(null)
   const draftOrder = ref<string[] | null>(null)
@@ -41,12 +38,7 @@ export function useCatsDragReorder(
   function setContainerEl(el: unknown) {
     if (el instanceof HTMLElement) {
       groupContainerRef.value = el
-    } else if (
-      el &&
-      typeof el === 'object' &&
-      '$el' in el &&
-      (el as { $el?: unknown }).$el instanceof HTMLElement
-    ) {
+    } else if (el && typeof el === 'object' && '$el' in el && (el as { $el?: unknown }).$el instanceof HTMLElement) {
       groupContainerRef.value = (el as { $el: HTMLElement }).$el
     } else {
       groupContainerRef.value = null
@@ -195,11 +187,5 @@ export function useCatsDragReorder(
     }
   })
 
-  return {
-    draggingId,
-    displayPlugins,
-    setContainerEl,
-    onPluginPointerDown,
-    shouldSuppressClick,
-  }
+  return { draggingId, displayPlugins, setContainerEl, onPluginPointerDown, shouldSuppressClick }
 }

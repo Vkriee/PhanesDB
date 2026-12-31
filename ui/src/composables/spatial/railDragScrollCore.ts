@@ -32,44 +32,16 @@ export interface InertiaStepResult {
   hitBoundary: boolean
 }
 
-export const RAIL_DRAG_SCROLL_DEFAULTS: Readonly<RailDragScrollConfig> = {
-  deadzonePx: 3,
-  velocityWindowMs: 120,
-  dwellTimeoutMs: 120,
-  stationaryDwellMs: 65,
-  maxVelocityPxPerMs: 6.5,
-  decelerationRate: 0.0019,
-  stopVelocityPxPerMs: 0.02,
-  maxStepDtMs: 64,
-  minSampleSpanMs: 1,
-  moveEpsilonPx: 0.5,
-  clickSuppressMs: 120,
-}
+export const RAIL_DRAG_SCROLL_DEFAULTS: Readonly<RailDragScrollConfig> = { deadzonePx: 3, velocityWindowMs: 120,
+  dwellTimeoutMs: 120, stationaryDwellMs: 65, maxVelocityPxPerMs: 6.5, decelerationRate: 0.0019,
+  stopVelocityPxPerMs: 0.02, maxStepDtMs: 64, minSampleSpanMs: 1, moveEpsilonPx: 0.5, clickSuppressMs: 120 }
 
-export const DEFAULT_RAIL_DRAG_IGNORE_SELECTOR = [
-  '.wing-zone',
-  '.select-check',
-  'button',
-  'a',
-  'input',
-  'textarea',
-  'select',
-  'label',
-  '[role="button"]',
-  '[role="checkbox"]',
-  '[role="slider"]',
-  '[role="menu"]',
-  '[role="menuitem"]',
-  '[contenteditable="true"]',
-  '[data-no-drag-scroll]',
-  '.work-ctx-menu',
-  '.grid-hover-preview',
-].join(', ')
+export const DEFAULT_RAIL_DRAG_IGNORE_SELECTOR = ['.wing-zone', '.select-check', 'button', 'a', 'input', 'textarea',
+  'select', 'label', '[role="button"]', '[role="checkbox"]', '[role="slider"]', '[role="menu"]', '[role="menuitem"]',
+  '[contenteditable="true"]', '[data-no-drag-scroll]', '.work-ctx-menu', '.grid-hover-preview'].join(', ')
 
-export function isDragScrollIgnoredElement(
-  el: { closest?: (selector: string) => unknown } | null | undefined,
-  ignoreSelector: string = DEFAULT_RAIL_DRAG_IGNORE_SELECTOR,
-): boolean {
+export function isDragScrollIgnoredElement(el: { closest?: (selector: string) => unknown } | null | undefined,
+  ignoreSelector: string = DEFAULT_RAIL_DRAG_IGNORE_SELECTOR): boolean {
   if (!el || !ignoreSelector || typeof el.closest !== 'function') return false
   return Boolean(el.closest(ignoreSelector))
 }
@@ -85,20 +57,15 @@ export function clampScrollLeft(scrollLeft: number, maxScrollLeft: number): numb
   return scrollLeft >= maxScrollLeft ? maxScrollLeft : scrollLeft
 }
 
-export function shouldStartRailDrag(
-  deltaX: number,
-  deadzonePx: number = RAIL_DRAG_SCROLL_DEFAULTS.deadzonePx,
-): boolean {
+export function shouldStartRailDrag(deltaX: number,
+  deadzonePx: number = RAIL_DRAG_SCROLL_DEFAULTS.deadzonePx): boolean {
   if (!Number.isFinite(deltaX)) return false
   const safeDeadzone = Number.isFinite(deadzonePx) ? Math.max(0, deadzonePx) : RAIL_DRAG_SCROLL_DEFAULTS.deadzonePx
   return Math.abs(deltaX) >= safeDeadzone
 }
 
-export function appendDragSample(
-  samples: readonly DragSample[],
-  sample: DragSample,
-  windowMs: number = RAIL_DRAG_SCROLL_DEFAULTS.velocityWindowMs,
-): DragSample[] {
+export function appendDragSample(samples: readonly DragSample[], sample: DragSample,
+  windowMs: number = RAIL_DRAG_SCROLL_DEFAULTS.velocityWindowMs): DragSample[] {
   const safeWindow =
     Number.isFinite(windowMs) && windowMs > 0 ? windowMs : RAIL_DRAG_SCROLL_DEFAULTS.velocityWindowMs
   if (!Number.isFinite(sample.x) || !Number.isFinite(sample.t)) {
@@ -147,11 +114,8 @@ export function appendDragSample(
  * - 若释放坐标相对上一有效样本有显著位移，则追加以保住短促快甩（避免 samples < 2）
  * - 若无显著位移，则不追加零位移尾样本，避免在单帧卡顿后误触发静止停顿判定
  */
-export function appendReleaseSample(
-  samples: readonly DragSample[],
-  releaseSample: DragSample,
-  config?: Partial<RailDragScrollConfig>,
-): DragSample[] {
+export function appendReleaseSample(samples: readonly DragSample[], releaseSample: DragSample,
+  config?: Partial<RailDragScrollConfig>): DragSample[] {
   const cfg = resolveConfig(config)
   const valid = samples.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.t))
   if (!Number.isFinite(releaseSample.x) || !Number.isFinite(releaseSample.t)) {
@@ -173,12 +137,8 @@ export function appendReleaseSample(
  *   回退为 fallbackDtMs 并锚定 rAF 时钟，防止首帧 dt <= 0 直接杀死惯性
  * - 后续帧若出现非有限/非单调时间戳返回 null，调用方跳过该帧并保持惯性
  */
-export function resolveInertiaStepDt(
-  frameTimeMs: number,
-  lastFrameTimeMs: number,
-  startWallTimeMs: number,
-  fallbackDtMs = 16,
-): number | null {
+export function resolveInertiaStepDt(frameTimeMs: number, lastFrameTimeMs: number, startWallTimeMs: number,
+  fallbackDtMs = 16): number | null {
   if (!Number.isFinite(frameTimeMs)) return null
   if (lastFrameTimeMs <= 0) {
     const elapsed = frameTimeMs - startWallTimeMs
@@ -197,11 +157,8 @@ export function resolveInertiaStepDt(
  *   时间差异常/逆序/非有限值均返回 0
  * - 快速甩动会被钳制在 [-maxVelocityPxPerMs, maxVelocityPxPerMs]
  */
-export function computeReleaseScrollVelocity(
-  samples: readonly DragSample[],
-  releaseTimeMs: number,
-  config?: Partial<RailDragScrollConfig>,
-): number {
+export function computeReleaseScrollVelocity(samples: readonly DragSample[], releaseTimeMs: number,
+  config?: Partial<RailDragScrollConfig>): number {
   const cfg = resolveConfig(config)
   if (!Number.isFinite(releaseTimeMs) || samples.length < 2) return 0
 
@@ -274,11 +231,8 @@ export function computeReleaseScrollVelocity(
  * 惯性指数阻尼解析积分单步（帧率无关）：
  * v(t) = v0 * exp(-k * t)，位移 dx = (v - v_next) / k
  */
-export function stepRailInertia(
-  state: InertiaState,
-  dtMs: number,
-  config?: Partial<RailDragScrollConfig>,
-): InertiaStepResult {
+export function stepRailInertia(state: InertiaState, dtMs: number,
+  config?: Partial<RailDragScrollConfig>): InertiaStepResult {
   const cfg = resolveConfig(config)
   const clampedStart = clampScrollLeft(state.scrollLeft, state.maxScrollLeft)
 
@@ -290,20 +244,12 @@ export function stepRailInertia(
     dtMs <= 0 ||
     Math.abs(state.velocity) < cfg.stopVelocityPxPerMs
   ) {
-    return {
-      scrollLeft: clampedStart,
-      velocity: 0,
-      active: false,
-      hitBoundary: false,
-    }
+    return { scrollLeft: clampedStart, velocity: 0, active: false, hitBoundary: false }
   }
 
   const dt = Math.min(dtMs, Math.max(1, cfg.maxStepDtMs))
   const rate = Math.max(0.0001, cfg.decelerationRate)
-  const safeVelocity = Math.max(
-    -cfg.maxVelocityPxPerMs,
-    Math.min(cfg.maxVelocityPxPerMs, state.velocity),
-  )
+  const safeVelocity = Math.max(-cfg.maxVelocityPxPerMs, Math.min(cfg.maxVelocityPxPerMs, state.velocity))
 
   const decay = Math.exp(-rate * dt)
   const nextVelocity = safeVelocity * decay
@@ -316,20 +262,10 @@ export function stepRailInertia(
   const hitBoundary = hitLeft || hitRight
 
   if (hitBoundary || Math.abs(nextVelocity) < cfg.stopVelocityPxPerMs) {
-    return {
-      scrollLeft: nextScrollLeft,
-      velocity: 0,
-      active: false,
-      hitBoundary,
-    }
+    return { scrollLeft: nextScrollLeft, velocity: 0, active: false, hitBoundary }
   }
 
-  return {
-    scrollLeft: nextScrollLeft,
-    velocity: nextVelocity,
-    active: true,
-    hitBoundary: false,
-  }
+  return { scrollLeft: nextScrollLeft, velocity: nextVelocity, active: true, hitBoundary: false }
 }
 
 export interface PointerDownBrakeInput {
@@ -350,17 +286,11 @@ export interface PointerDownBrakeDecision {
  * - 只要存在活跃惯性滚动或尚未衰减的滚动速度，按下即刹停惯性；
  * - 左键按下刹停时，无论目标是否为图片卡片/按钮，也不论是否产生位移，松开后均必须屏蔽 click。
  */
-export function resolvePointerDownBrakeDecision(
-  input: PointerDownBrakeInput,
-): PointerDownBrakeDecision {
-  const hasInertia = Boolean(
-    input.isCoasting || input.hasActiveInertiaVelocity || input.isExternalInertiaActive,
-  )
+export function resolvePointerDownBrakeDecision(input: PointerDownBrakeInput): PointerDownBrakeDecision {
+  const hasInertia = Boolean(input.isCoasting || input.hasActiveInertiaVelocity || input.isExternalInertiaActive)
   const isPrimaryMouseLike = input.button === 0 && input.pointerType !== 'touch'
-  return {
-    shouldStopInertia: Boolean(input.isCoasting || input.hasActiveInertiaVelocity),
-    shouldSuppressClick: hasInertia && isPrimaryMouseLike,
-  }
+  return { shouldStopInertia: Boolean(input.isCoasting || input.hasActiveInertiaVelocity),
+    shouldSuppressClick: hasInertia && isPrimaryMouseLike }
 }
 
 export interface ClickSuppressionState {

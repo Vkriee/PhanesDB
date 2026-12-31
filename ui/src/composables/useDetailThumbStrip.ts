@@ -55,10 +55,7 @@ export function useDetailThumbStrip(opts: {
       positions[i] = { left: curLeft, width: w }
       curLeft += w + STRIP_GAP
     }
-    return {
-      positions,
-      totalWidth: Math.max(0, curLeft - STRIP_GAP),
-    }
+    return { positions, totalWidth: Math.max(0, curLeft - STRIP_GAP) }
   })
 
   const totalStripWidth = computed(() => stripLayout.value.totalWidth)
@@ -243,17 +240,6 @@ export function useDetailThumbStrip(opts: {
     if (stripScrollRafId !== null) cancelAnimationFrame(stripScrollRafId)
   })
 
-  return {
-    stripScrollEl,
-    totalStripWidth,
-    canScrollLeft,
-    canScrollRight,
-    visibleStripEntries,
-    scrollStripBy,
-    shouldLoadStripImg,
-    onStripImgLoad,
-    scrollActiveThumbIntoStrip,
-    onStripScroll,
-    onStripWheel,
-  }
+  return { stripScrollEl, totalStripWidth, canScrollLeft, canScrollRight, visibleStripEntries, scrollStripBy,
+    shouldLoadStripImg, onStripImgLoad, scrollActiveThumbIntoStrip, onStripScroll, onStripWheel }
 }

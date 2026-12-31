@@ -49,15 +49,9 @@ function notifyWallpaperReload(): void {
 /**
  * 调用后端本地文件选择对话框（默认筛选壁纸媒体）。
  */
-export async function pickWallpaperFile(
-  options: PickFileOptions = {},
-  signal?: AbortSignal,
-): Promise<PickFileResponse> {
-  const res = await apiPost<PickFileResponse>(
-    '/api/system/pick-file',
-    { kind: 'wallpaper', ...options },
-    signal,
-  )
+export async function pickWallpaperFile(options: PickFileOptions = {},
+  signal?: AbortSignal): Promise<PickFileResponse> {
+  const res = await apiPost<PickFileResponse>('/api/system/pick-file', { kind: 'wallpaper', ...options }, signal)
   if (!res.cancelled && res.path) {
     notifyWallpaperReload()
   }

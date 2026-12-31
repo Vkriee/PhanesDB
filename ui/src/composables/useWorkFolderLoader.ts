@@ -8,27 +8,12 @@ import type {
   WorkItem,
   WorkSeriesDetail,
 } from '../types'
-import {
-  buildChapterTimeline,
-  buildPageTimeline,
-  extractWorkChapters,
-  projectChaptersToWorkItems,
-  projectMediaListToPageItems,
-  projectSeriesChapterPages,
-  seriesChapterAsDetail,
-  seriesToChapterGroups,
-  type WorkChapterGroup,
-  type WorkFolderSortBy,
-} from './workFolderChapters'
+import { buildChapterTimeline, buildPageTimeline, extractWorkChapters, projectChaptersToWorkItems,
+  projectMediaListToPageItems, projectSeriesChapterPages, seriesChapterAsDetail, seriesToChapterGroups,
+  type WorkChapterGroup, type WorkFolderSortBy } from './workFolderChapters'
 
-export {
-  extractWorkChapters,
-  projectMediaListToPageItems,
-  projectSeriesChapterPages,
-  seriesChapterAsDetail,
-  type WorkChapterGroup,
-  type WorkFolderSortBy,
-}
+export { extractWorkChapters, projectMediaListToPageItems, projectSeriesChapterPages, seriesChapterAsDetail,
+  type WorkChapterGroup, type WorkFolderSortBy }
 
 export interface UseWorkFolderLoaderProps {
   workId: number
@@ -41,17 +26,14 @@ export interface UseWorkFolderLoaderProps {
   favoriteSync?: FavoriteSyncEvent | null
 }
 
-
 interface WorkFolderCacheEntry {
   detail: WorkDetail
   refreshTick: number
   series?: WorkSeriesDetail | null
 }
 
-function areMediaListsEquivalent(
-  a: WorkDetail['media_files'] | undefined,
-  b: WorkDetail['media_files'] | undefined,
-): boolean {
+function areMediaListsEquivalent(a: WorkDetail['media_files'] | undefined,
+  b: WorkDetail['media_files'] | undefined): boolean {
   const la = Array.isArray(a) ? a : []
   const lb = Array.isArray(b) ? b : []
   if (la.length !== lb.length) return false
@@ -218,11 +200,8 @@ export function clearWorkFolderCache(): void {
 
 /** 将系列章节包装为该章所属底层图集的 WorkDetail 视图（id/work_id/title 切到对应成员） */
 
-export function useWorkFolderLoader(
-  props: UseWorkFolderLoaderProps,
-  onNotFound?: () => void,
-  onInvalidChapter?: () => void,
-) {
+export function useWorkFolderLoader(props: UseWorkFolderLoaderProps, onNotFound?: () => void,
+  onInvalidChapter?: () => void) {
   const detail = ref<WorkDetail | null>(null)
   const loading = ref(false)
   const loadError = ref(false)
@@ -239,9 +218,7 @@ export function useWorkFolderLoader(
     }
   }
 
-  const effectiveSortBy = computed<WorkFolderSortBy>(() =>
-    props.sortBy === 'page_desc' ? 'page_desc' : 'page_asc',
-  )
+  const effectiveSortBy = computed<WorkFolderSortBy>(() => props.sortBy === 'page_desc' ? 'page_desc' : 'page_asc')
 
   const chapters = shallowRef<WorkChapterGroup[]>([])
   const orderedChapterItems = shallowRef<WorkChapterGroup[]>([])
@@ -250,9 +227,7 @@ export function useWorkFolderLoader(
 
   const series = shallowRef<WorkSeriesDetail | null>(null)
   const isSeriesMode = computed(() => Boolean(props.seriesId))
-  const isMultiChapter = computed(() =>
-    isSeriesMode.value ? chapters.value.length >= 1 : chapters.value.length >= 2,
-  )
+  const isMultiChapter = computed(() => isSeriesMode.value ? chapters.value.length >= 1 : chapters.value.length >= 2)
 
   const activeChapterIndex = computed(() => {
     if (!isMultiChapter.value) return -1
@@ -291,18 +266,10 @@ export function useWorkFolderLoader(
         orderedChapterItems.value = []
         const projected = markRaw(
           isSeriesMode.value
-            ? projectSeriesChapterPages(
-                detail.value,
-                activeChapter.value,
-                effectiveSortBy.value,
-                detail.value.title || detail.value.work_id,
-              )
-            : projectMediaListToPageItems(
-                detail.value,
-                activeChapter.value.mediaFiles,
-                effectiveSortBy.value,
-                `${detail.value.title || detail.value.work_id} · ${activeChapter.value.title}`,
-              ),
+            ? projectSeriesChapterPages(detail.value, activeChapter.value, effectiveSortBy.value,
+              detail.value.title || detail.value.work_id)
+            : projectMediaListToPageItems(detail.value, activeChapter.value.mediaFiles, effectiveSortBy.value,
+              `${detail.value.title || detail.value.work_id} · ${activeChapter.value.title}`),
         )
         items.value = projected
         timeline.value = buildPageTimeline(projected.length, desc)
@@ -355,9 +322,7 @@ export function useWorkFolderLoader(
       : detail.value?.media_files?.length || 0,
   )
 
-  const displayBytes = computed(() =>
-    activeChapter.value ? activeChapter.value.totalBytes : totalBytes.value,
-  )
+  const displayBytes = computed(() => activeChapter.value ? activeChapter.value.totalBytes : totalBytes.value)
 
   function cacheKey(): string {
     return props.seriesId
@@ -367,22 +332,12 @@ export function useWorkFolderLoader(
 
   async function fetchSeriesDetail(signal: AbortSignal): Promise<{ detail: WorkDetail; series: WorkSeriesDetail }> {
     const s = await apiGet<WorkSeriesDetail>(
-      `/api/series/${Number(props.seriesId)}?source=${encodeURIComponent(props.workSource)}`,
-      signal,
-    )
+      `/api/series/${Number(props.seriesId)}?source=${encodeURIComponent(props.workSource)}`, signal)
     const firstRow = s.members?.[0]?.work_row_id || props.workId
     const base = await apiGet<WorkDetail>(
-      `/api/works/${firstRow}${props.workSource ? `?source=${encodeURIComponent(props.workSource)}` : ''}`,
-      signal,
-    )
-    const merged: WorkDetail = {
-      ...base,
-      title: s.title || base.title,
-      is_favorite: Boolean(s.is_favorite),
-      media_files: [],
-      tags: [],
-      series_id: s.id,
-    } as WorkDetail
+      `/api/works/${firstRow}${props.workSource ? `?source=${encodeURIComponent(props.workSource)}` : ''}`, signal)
+    const merged: WorkDetail = { ...base, title: s.title || base.title, is_favorite: Boolean(s.is_favorite),
+      media_files: [], tags: [], series_id: s.id } as WorkDetail
     return { detail: merged, series: s }
   }
 
@@ -428,8 +383,7 @@ export function useWorkFolderLoader(
       }
       const loaded = await apiGet<WorkDetail>(
         `/api/works/${props.workId}${props.workSource ? `?source=${encodeURIComponent(props.workSource)}` : ''}`,
-        ctrl.signal,
-      )
+        ctrl.signal)
       if (seq !== loadSeq || ctrl.signal.aborted) return
       touchWorkFolderCache(key, { detail: loaded, refreshTick: props.refreshTick })
       loadError.value = false
@@ -455,20 +409,11 @@ export function useWorkFolderLoader(
     }
   }
 
-  watch(
-    () => [props.workId, props.workSource, props.seriesId],
-    () => loadWorkFolder(false, false),
-  )
+  watch(() => [props.workId, props.workSource, props.seriesId], () => loadWorkFolder(false, false))
 
-  watch(
-    () => [props.sortBy, props.activeChapterKey],
-    () => rebuildProjection(),
-  )
+  watch(() => [props.sortBy, props.activeChapterKey], () => rebuildProjection())
 
-  watch(
-    () => props.refreshTick,
-    () => loadWorkFolder(true, true),
-  )
+  watch(() => props.refreshTick, () => loadWorkFolder(true, true))
 
   watch(
     () => props.favoriteSync?.seq,
@@ -481,10 +426,7 @@ export function useWorkFolderLoader(
       }
       if (detail.value.source === ev.source && detail.value.work_id === ev.work_id) {
         const updated = { ...detail.value, is_favorite: ev.is_favorite }
-        touchWorkFolderCache(cacheKey(), {
-          detail: updated,
-          refreshTick: props.refreshTick,
-        })
+        touchWorkFolderCache(cacheKey(), { detail: updated, refreshTick: props.refreshTick })
         applyLoadedDetail(updated)
       }
     },
@@ -498,26 +440,7 @@ export function useWorkFolderLoader(
     cancelActiveRequests()
   })
 
-  return {
-    detail,
-    series,
-    isSeriesMode,
-    chapters,
-    isMultiChapter,
-    isChapterListMode,
-    activeChapter,
-    activeChapterIndex,
-    prevChapter,
-    nextChapter,
-    items,
-    timeline,
-    totalBytes,
-    displayBytes,
-    totalPageCount,
-    loading,
-    loadError,
-    effectiveSortBy,
-    chapterForGridIndex,
-    reload: () => loadWorkFolder(true),
-  }
+  return { detail, series, isSeriesMode, chapters, isMultiChapter, isChapterListMode, activeChapter, activeChapterIndex,
+    prevChapter, nextChapter, items, timeline, totalBytes, displayBytes, totalPageCount, loading, loadError,
+    effectiveSortBy, chapterForGridIndex, reload: () => loadWorkFolder(true) }
 }

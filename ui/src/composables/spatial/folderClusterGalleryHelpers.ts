@@ -11,17 +11,22 @@ export interface ClusterGallerySortOption {
 }
 
 export const CLUSTER_GALLERY_SORT_OPTIONS: ReadonlyArray<ClusterGallerySortOption> = [
-  { id: 'published_desc', label: '最近更新' },
-  { id: 'crawled_desc', label: '最近入库' },
-  { id: 'works_desc', label: '作品数' },
-  { id: 'name_asc', label: '名称' },
-]
+  { id: 'published_desc', label: '最近更新' }, { id: 'crawled_desc', label: '最近入库' }, { id: 'works_desc', label: '作品数' },
+  { id: 'name_asc', label: '名称' }]
 
 export function normalizeClusterGallerySortBy(raw?: string | null): ClusterGallerySortBy {
   const val = String(raw || '').trim()
   if (val === 'updated_desc' || val === 'crawled_desc') return 'crawled_desc'
   if (val === 'published_desc' || val === 'works_desc' || val === 'name_asc') return val
   return 'works_desc'
+}
+
+export function resolveFolderSortFromGallerySort(
+  gallerySort?: string | null,
+): 'published_desc' | 'crawled_desc' | null {
+  const normalized = normalizeClusterGallerySortBy(gallerySort)
+  if (normalized === 'published_desc' || normalized === 'crawled_desc') return normalized
+  return null
 }
 
 export interface SpatialGalleryPrefsPatch {
@@ -112,38 +117,20 @@ export function resolveCreatorLocalFolderPath(creator: CreatorItem): string {
 export function creatorToClusterInput(creator: CreatorItem, previewLimit: number): FolderClusterInput {
   const source = String(creator.source || '').trim().toLowerCase()
   const rawPreviews = Array.isArray(creator.preview_works) ? creator.preview_works : []
-  const previews: ClusterPreviewInput[] = rawPreviews.slice(0, previewLimit).map((w) => ({
-    id: w.id,
-    source: String(w.source || source).trim().toLowerCase(),
-    width: w.cover_width,
-    height: w.cover_height,
-    isVideo: w.cover_type === 'video' || Boolean(w.has_video),
-    mediaCount: w.media_count,
-    workId: w.work_id,
-  }))
+  const previews: ClusterPreviewInput[] = rawPreviews.slice(0, previewLimit).map((w) => ({ id: w.id,
+    source: String(w.source || source).trim().toLowerCase(), width: w.cover_width, height: w.cover_height,
+    isVideo: w.cover_type === 'video' || Boolean(w.has_video), mediaCount: w.media_count, workId: w.work_id }))
   const crawledTs = creator.latest_crawled_at || creator.latest_updated_at || creator.updated_at || 0
-  return {
-    key: makeCreatorKey(creator),
-    creatorId: creator.id,
-    source,
-    displayName: creator.display_name || creator.handle || '',
-    handle: creator.handle || '',
-    workCount: creator.work_count || 0,
-    fullFolderPath: resolveCreatorLocalFolderPath(creator) || undefined,
-    publishedAt: creator.latest_published_at || 0,
-    crawledAt: crawledTs,
-    updatedAt: crawledTs,
-    previews,
-  }
+  return { key: makeCreatorKey(creator), creatorId: creator.id, source,
+    displayName: creator.display_name || creator.handle || '', handle: creator.handle || '',
+    workCount: creator.work_count || 0, fullFolderPath: resolveCreatorLocalFolderPath(creator) || undefined,
+    publishedAt: creator.latest_published_at || 0, crawledAt: crawledTs, updatedAt: crawledTs, previews }
 }
 
 const DELTA_CREATOR_BATCH_LIMIT = 100
 
-export function splitDeltaCreatorIds(
-  currentItems: ReadonlyArray<CreatorItem>,
-  source: string,
-  creatorIds: Iterable<number>,
-): { knownBatches: number[][]; unknownIds: number[] } {
+export function splitDeltaCreatorIds(currentItems: ReadonlyArray<CreatorItem>, source: string,
+  creatorIds: Iterable<number>): { knownBatches: number[][]; unknownIds: number[] } {
   const src = source.trim().toLowerCase()
   const existing = new Set<string>()
   for (const it of currentItems) existing.add(makeCreatorKey(it))
@@ -164,12 +151,9 @@ export function splitDeltaCreatorIds(
   return { knownBatches, unknownIds }
 }
 
-export function mergeTargetedClusterCreators(
-  currentItems: ReadonlyArray<CreatorItem>,
-  expectedSource: string,
+export function mergeTargetedClusterCreators(currentItems: ReadonlyArray<CreatorItem>, expectedSource: string,
   incoming: ReadonlyArray<CreatorItem>,
-  forceBumpThumb = false,
-): { items: CreatorItem[]; updatedKeys: string[]; changed: boolean } {
+  forceBumpThumb = false): { items: CreatorItem[]; updatedKeys: string[]; changed: boolean } {
   const src = expectedSource.trim().toLowerCase()
   const keyToIdx = new Map<string, number>()
   for (let i = 0; i < currentItems.length; i++) keyToIdx.set(makeCreatorKey(currentItems[i]), i)
@@ -192,10 +176,8 @@ export function mergeTargetedClusterCreators(
   return { items: nextItems ?? (currentItems as CreatorItem[]), updatedKeys, changed: nextItems !== null }
 }
 
-export function mergeHeadClusterCreators(
-  currentItems: ReadonlyArray<CreatorItem>,
-  headItems: ReadonlyArray<CreatorItem>,
-): { items: CreatorItem[]; changed: boolean } {
+export function mergeHeadClusterCreators(currentItems: ReadonlyArray<CreatorItem>,
+  headItems: ReadonlyArray<CreatorItem>): { items: CreatorItem[]; changed: boolean } {
   const seen = new Set<string>()
   const merged: CreatorItem[] = []
   for (const it of headItems) {

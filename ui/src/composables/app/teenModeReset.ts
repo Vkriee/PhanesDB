@@ -7,8 +7,7 @@ import { getSharedSpatialThumbPool } from '../spatial/spatialThumbTransport'
 import { clearArtistFolderCache } from '../useArtistBatchedLoader'
 import { clearWorkFolderCache, invalidateSeriesCache } from '../useWorkFolderLoader'
 import { clearWorksStreamCache } from '../useWorksStreamLoader'
-
-const SAVE_TIMEOUT_MS = 1500
+import { runWithMediaClearGuard } from './mediaClearSignal'
 
 export interface TeenModeResetContext {
   settings: Ref<AppSettings>
@@ -23,13 +22,15 @@ export interface TeenModeResetContext {
 }
 
 export function clearAllClientMediaCaches(galleryCache: Ref<GalleryViewCache | null>): void {
-  clearWorksStreamCache()
-  clearArtistFolderCache()
-  clearWorkFolderCache()
-  invalidateSeriesCache()
-  resetFolderClusterGallerySession()
-  galleryCache.value = null
-  getSharedSpatialThumbPool().clear()
+  runWithMediaClearGuard(() => {
+    clearWorksStreamCache()
+    clearArtistFolderCache()
+    clearWorkFolderCache()
+    invalidateSeriesCache()
+    resetFolderClusterGallerySession()
+    galleryCache.value = null
+    getSharedSpatialThumbPool().clear()
+  })
 }
 
 export async function runTeenModeHomeReset(ctx: TeenModeResetContext): Promise<void> {
@@ -50,41 +51,14 @@ export async function runTeenModeHomeReset(ctx: TeenModeResetContext): Promise<v
     const homeView: ActiveViewType =
       settings.value.preferences.ui_layout === 'spatial' ? 'favorites' : 'gallery'
     const ui = settings.value.ui_state
-    const homeUiState = {
-      ...ui,
-      active_view: homeView,
-      active_creator_id: null,
-      active_creator_source: '',
-      active_work_id: null,
-      active_work_source: '',
-      active_hunter_session_id: null,
-    }
-    Object.assign(ui, {
-      active_creator_id: null,
-      active_creator_source: '',
-      active_work_id: null,
-      active_work_source: '',
-      active_hunter_session_id: null,
-    })
+    const homeUiState = { ...ui, active_view: homeView, active_creator_id: null, active_creator_source: '',
+      active_work_id: null, active_work_source: '', active_hunter_session_id: null }
+    Object.assign(ui, { active_creator_id: null, active_creator_source: '', active_work_id: null,
+      active_work_source: '', active_hunter_session_id: null })
     forceReturnHomeForTeenMode?.(homeView)
     if (!isSecondaryWindow) {
-      await new Promise<void>((resolve) => {
-        let settled = false
-        let timer: ReturnType<typeof setTimeout> | null = null
-        const done = () => {
-          if (settled) return
-          settled = true
-          if (timer) {
-            clearTimeout(timer)
-            timer = null
-            onRegisterTimer?.(null)
-          }
-          resolve()
-        }
-        timer = setTimeout(done, SAVE_TIMEOUT_MS)
-        onRegisterTimer?.(timer)
-        api.saveSettings({ ui_state: homeUiState }).then(done, done)
-      })
+      // 异步持久化首页视图状态，不阻塞主页立即重新随机拉取全年龄内容
+      void api.saveSettings({ ui_state: homeUiState }).catch(() => {})
     }
     if (isDisposed()) return
     refreshTick.value += 1

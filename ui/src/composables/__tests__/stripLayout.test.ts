@@ -5,11 +5,7 @@ import test from 'node:test'
 import { buildOffsets, pagesInRange, planLoads, resolveRatios, type StripPageMeta } from '../stripLayout.ts'
 
 function makeOffsets(count: number, pageH = 1000, width = 500): Float64Array {
-  const pages: StripPageMeta[] = Array.from({ length: count }, () => ({
-    width,
-    height: pageH,
-    type: 'image',
-  }))
+  const pages: StripPageMeta[] = Array.from({ length: count }, () => ({ width, height: pageH, type: 'image' }))
   return buildOffsets(resolveRatios(pages), width)
 }
 
@@ -18,15 +14,8 @@ test('planLoads prioritizes visible pages, respects maxInflight, and revokes onl
   const granted = new Set<number>([0, 1, 15, 16])
   const done = new Set<number>([0, 16]) // 0 和 16 已完成；1 与 15 在途，但 15 已离窗
 
-  const plan = planLoads({
-    windowPages: [0, 1, 2, 3, 4, 5],
-    visiblePages: new Set([3, 4]),
-    granted,
-    done,
-    offsets,
-    viewportCenter: 3500,
-    maxInflight: 3,
-  })
+  const plan = planLoads({ windowPages: [0, 1, 2, 3, 4, 5], visiblePages: new Set([3, 4]), granted, done, offsets,
+    viewportCenter: 3500, maxInflight: 3 })
 
   // 15 未完成且离窗 -> 撤销；16 已完成且离窗 -> 保留；1 在途占 1 个槽位 -> 剩 2 个槽位优先给可见页 3、4
   assert.deepEqual(plan.revoke, [15])
@@ -39,15 +28,8 @@ test('fault injection: heals torn state where page is in done but missing from g
   const granted = new Set<number>([3, 5])
   const done = new Set<number>([3, 4, 5])
 
-  const plan = planLoads({
-    windowPages: [2, 3, 4, 5, 6],
-    visiblePages: new Set([4]),
-    granted,
-    done,
-    offsets,
-    viewportCenter: 4500,
-    maxInflight: 6,
-  })
+  const plan = planLoads({ windowPages: [2, 3, 4, 5, 6], visiblePages: new Set([4]), granted, done, offsets,
+    viewportCenter: 4500, maxInflight: 6 })
 
   assert.equal(plan.revoke.length, 0)
   assert.equal(plan.grant[0], 4, 'visible torn page must be re-granted instead of staying permanently blank')
@@ -65,15 +47,8 @@ test('fault injection: revoke during async decode followed by stale markDone nev
     const visiblePages = new Set<number>()
     if (win) for (let i = win[0]; i <= win[1]; i++) windowPages.push(i)
     if (vis) for (let i = vis[0]; i <= vis[1]; i++) visiblePages.add(i)
-    const plan = planLoads({
-      windowPages,
-      visiblePages,
-      granted,
-      done,
-      offsets,
-      viewportCenter: top + h / 2,
-      maxInflight: 6,
-    })
+    const plan = planLoads({ windowPages, visiblePages, granted, done, offsets, viewportCenter: top + h / 2,
+      maxInflight: 6 })
     for (const i of plan.revoke) {
       granted.delete(i)
       done.delete(i)
@@ -116,27 +91,13 @@ test('fault injection: releasing a failed/missing slot immediately unblocks queu
   const done = new Set<number>()
 
   // 6 个并发全满时，视口内的第 6 页暂时无法授权
-  const blocked = planLoads({
-    windowPages: [0, 1, 2, 3, 4, 5, 6],
-    visiblePages: new Set([6]),
-    granted,
-    done,
-    offsets,
-    viewportCenter: 6500,
-    maxInflight: 6,
-  })
+  const blocked = planLoads({ windowPages: [0, 1, 2, 3, 4, 5, 6], visiblePages: new Set([6]), granted, done, offsets,
+    viewportCenter: 6500, maxInflight: 6 })
   assert.deepEqual(blocked.grant, [])
 
   // 第 2 页缺失/失败释放槽位（保持在 granted 显示占位，但计入 done）
   done.add(2)
-  const unblocked = planLoads({
-    windowPages: [0, 1, 2, 3, 4, 5, 6],
-    visiblePages: new Set([6]),
-    granted,
-    done,
-    offsets,
-    viewportCenter: 6500,
-    maxInflight: 6,
-  })
+  const unblocked = planLoads({ windowPages: [0, 1, 2, 3, 4, 5, 6], visiblePages: new Set([6]), granted, done, offsets,
+    viewportCenter: 6500, maxInflight: 6 })
   assert.deepEqual(unblocked.grant, [6])
 })

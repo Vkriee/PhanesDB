@@ -11,11 +11,7 @@ import type {
   PluginSchemaPage,
   PluginsGlobalConfig,
 } from '../types'
-import {
-  buildDottedPatch,
-  getDottedValue,
-  PLUGINS_GLOBAL_PAGES,
-} from '../utils/pluginsGlobalSchema'
+import { buildDottedPatch, getDottedValue, PLUGINS_GLOBAL_PAGES } from '../utils/pluginsGlobalSchema'
 import CatsGlobalPluginsPanel from './config/CatsGlobalPluginsPanel.vue'
 import CatsSubnavList from './config/CatsSubnavList.vue'
 import ConfigFieldControl from './config/ConfigFieldControl.vue'
@@ -235,27 +231,15 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <nav v-else-if="visiblePages.length > 1" class="cats-embedded-tabs" role="tablist">
-      <button
-        v-for="p in visiblePages"
-        :key="p.id"
-        type="button"
-        role="tab"
-        class="cats-tab-pill"
-        :class="{ active: p.id === effectivePageId }"
-        :aria-selected="p.id === effectivePageId"
-        @click="emit('update:activePageId', p.id)"
-      >{{ p.title }}</button>
+      <button v-for="p in visiblePages" :key="p.id" type="button" role="tab" class="cats-tab-pill"
+        :class="{ active: p.id === effectivePageId }" :aria-selected="p.id === effectivePageId"
+        @click="emit('update:activePageId', p.id)">{{ p.title }}</button>
     </nav>
 
     <!-- 双栏主从体（风格 2） / 嵌入单栏 -->
     <div :class="embedded ? 'cats-embedded-body' : 'cats-split-shell'">
-      <CatsSubnavList
-        v-if="!embedded"
-        :pages="visiblePages"
-        :active-page-id="effectivePageId"
-        hide-logs
-        @select="(id) => emit('update:activePageId', id)"
-      />
+      <CatsSubnavList v-if="!embedded" :pages="visiblePages" :active-page-id="effectivePageId" hide-logs
+        @select="(id) => emit('update:activePageId', id)" />
 
       <div class="cats-detail-pane">
         <Transition name="pane-fade" mode="out-in">
@@ -266,25 +250,15 @@ onBeforeUnmount(() => {
               </header>
 
               <!-- 1. 插件管理 -->
-              <CatsGlobalPluginsPanel
-                v-if="effectivePageId === 'plugins'"
-                :plugins="plugins"
-                :hidden-plugins="pluginsGlobal.hidden_plugins || []"
-                :save-state="saveState.plugins"
-                :cdp-hub-status="cdpHubStatus ?? null"
-                :cdp-disconnecting="cdpDisconnecting"
-                @toggle-visible="onTogglePluginVisible"
-                @select-plugin="(id) => emit('selectPlugin', id)"
-                @disconnect-cdp="onDisconnectCdpHub"
-              />
+              <CatsGlobalPluginsPanel v-if="effectivePageId === 'plugins'" :plugins="plugins"
+                :hidden-plugins="pluginsGlobal.hidden_plugins || []" :save-state="saveState.plugins"
+                :cdp-hub-status="cdpHubStatus ?? null" :cdp-disconnecting="cdpDisconnecting"
+                @toggle-visible="onTogglePluginVisible" @select-plugin="(id) => emit('selectPlugin', id)"
+                @disconnect-cdp="onDisconnectCdpHub" />
 
               <!-- 2~5. 本地路径 / Chrome / 网络配置 / 语言模型 -->
               <div v-else class="cfg-sections-stack">
-                <section
-                  v-for="sec in activePage.sections"
-                  :key="sec.id"
-                  class="cfg-section"
-                >
+                <section v-for="sec in activePage.sections" :key="sec.id" class="cfg-section">
                   <header class="sec-head-row">
                     <div class="sec-head-left">
                       <span class="sec-label">{{ sec.title }}</span>
@@ -297,11 +271,7 @@ onBeforeUnmount(() => {
                     </div>
 
                     <div v-if="sec.id === 'global_chrome_addr'" class="chrome-probe-bar">
-                      <span
-                        class="probe-pill"
-                        :class="{ ready: chromeEnv?.ready }"
-                        data-tip="仅检测浏览器是否可连接，不会干扰你正在使用的网页"
-                      >
+                      <span class="probe-pill" :class="{ ready: chromeEnv?.ready }" data-tip="仅检测浏览器是否可连接，不会干扰你正在使用的网页">
                         <span class="probe-dot"></span>
                         <span>
                           {{
@@ -313,31 +283,19 @@ onBeforeUnmount(() => {
                           }}
                         </span>
                       </span>
-                      <button
-                        type="button"
-                        class="probe-refresh-btn"
-                        :disabled="probingChrome || loadingProfiles"
-                        data-tip="重新检测浏览器连接状态和本机 Chrome 账号列表"
-                        @click="refreshChromeState()"
-                        v-html="ICONS.refresh"
-                      ></button>
+                      <button type="button" class="probe-refresh-btn" :disabled="probingChrome || loadingProfiles"
+                        data-tip="重新检测浏览器连接状态和本机 Chrome 账号列表" @click="refreshChromeState()" v-html="ICONS.refresh"></button>
                     </div>
                   </header>
 
                   <div class="rows-surface">
-                    <ConfigFieldControl
-                      v-for="field in sec.fields || []"
-                      :key="field.key"
-                      :field="resolveField(field)"
-                      :value="getNestedValue(field.key)"
-                      :inheritable="Boolean(field.global_key)"
+                    <ConfigFieldControl v-for="field in sec.fields || []" :key="field.key" :field="resolveField(field)"
+                      :value="getNestedValue(field.key)" :inheritable="Boolean(field.global_key)"
                       :global-fallback="field.global_key ? getNestedValue(field.global_key) : undefined"
                       :llm-context="field.type === 'model_select' ? llmContext : undefined"
                       @update="(val) => onUpdateField(field, val, sec.id)"
-                      @pick-folder="(f) => onPickFolder(f as PluginSchemaField, sec.id)"
-                      @open-folder="onOpenFolder"
-                      @notify="emit('notify', $event)"
-                    />
+                      @pick-folder="(f) => onPickFolder(f as PluginSchemaField, sec.id)" @open-folder="onOpenFolder"
+                      @notify="emit('notify', $event)" />
                   </div>
                 </section>
               </div>
@@ -350,243 +308,77 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cats-flat-root, .cats-embedded-root {
-  display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow: hidden;
-}
+.cats-flat-root, .cats-embedded-root { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow: hidden; }
 .cats-embedded-root { width: 100%; }
-.cats-embedded-tabs {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0;
-  padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle);
-}
-.cats-tab-pill {
-  height: 28px; padding: 0 12px; border-radius: 999px;
-  border: 1px solid var(--border-subtle); background: var(--bg-surface);
-  color: var(--text-secondary); font-size: 12.5px; font-weight: 500;
-  cursor: pointer; transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
+.cats-embedded-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle); }
+.cats-tab-pill { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
+  color: var(--text-secondary); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease; }
 .cats-tab-pill:hover { background: var(--bg-hover); color: var(--text-primary); }
-.cats-tab-pill.active {
-  background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 600;
-}
+.cats-tab-pill.active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 600; }
 .cats-embedded-body { display: flex; flex: 1; min-height: 0; width: 100%; overflow: hidden; }
 .cats-embedded-root .cfg-page-scroll { padding: 2px 4px 20px 2px; }
 .cats-embedded-root .cfg-page-inner { max-width: none; }
 
-.cats-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
+.cats-topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle); flex-shrink: 0; }
 
-.cats-identity {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
+.cats-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
-.badge-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  flex-shrink: 0;
-}
+.badge-chip { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px;
+  background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); flex-shrink: 0; }
 
-.cats-title-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.cats-title-line { display: flex; align-items: center; gap: 8px; }
 
-.cats-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
+.cats-name { font-size: 16px; font-weight: 600; color: var(--text-primary); }
 
-.cats-split-shell {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
+.cats-split-shell { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 
-.cats-detail-pane {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
+.cats-detail-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 
-.cfg-page-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 10px 28px 20px;
-}
+.cfg-page-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 28px 20px; }
 
-.cfg-page-inner {
-  max-width: 780px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
+.cfg-page-inner { max-width: 780px; display: flex; flex-direction: column; gap: 20px; }
 
-.cfg-page-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-}
+.cfg-page-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
 
-.cfg-page-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--text-primary);
-  letter-spacing: -0.01em;
-}
+.cfg-page-title { margin: 0; font-size: 18px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
 
-.cfg-sections-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
+.cfg-sections-stack { display: flex; flex-direction: column; gap: 22px; }
 
-.cfg-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.cfg-section { display: flex; flex-direction: column; gap: 8px; }
 
-.sec-head-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 0 2px;
-}
+.sec-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 2px; }
 
-.sec-head-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
+.sec-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
-.sec-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
+.sec-label { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
 
-.save-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-.save-pill.saving {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.save-pill.saved {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-}
-.save-ico {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
-}
+.save-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 8px; border-radius: 999px; }
+.save-pill.saving { color: var(--accent); background: var(--accent-soft); }
+.save-pill.saved { color: var(--status-success); background: var(--status-success-bg); }
+.save-ico { display: inline-flex; width: 11px; height: 11px; }
 
-.rows-surface {
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  overflow: hidden;
-}
+.rows-surface { border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-surface); overflow: hidden; }
 
-.chrome-probe-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
+.chrome-probe-bar { display: inline-flex; align-items: center; gap: 6px; }
 
-.probe-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
-.probe-pill.ready {
-  color: var(--status-success);
-  border-color: var(--status-success-border);
-  background: var(--status-success-bg);
-}
+.probe-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-muted); font-size: 11.5px; }
+.probe-pill.ready { color: var(--status-success); border-color: var(--status-success-border); background: var(--status-success-bg); }
 
-.probe-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
+.probe-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-.probe-refresh-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-.probe-refresh-btn :deep(svg) {
-  width: 13px;
-  height: 13px;
-}
-.probe-refresh-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.probe-refresh-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+.probe-refresh-btn { width: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1px solid var(--border-subtle);
+  background: var(--bg-surface); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background 0.14s ease, color 0.14s ease; }
+.probe-refresh-btn :deep(svg) { width: 13px; height: 13px; }
+.probe-refresh-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.probe-refresh-btn:disabled { opacity: 0.45; cursor: default; }
 
 @media (max-width: 820px) {
-  .cats-split-shell {
-    flex-direction: column;
-  }
-  .cfg-page-scroll {
-    padding: 8px 6px 24px 6px;
-  }
+  .cats-split-shell { flex-direction: column; }
+  .cfg-page-scroll { padding: 8px 6px 24px 6px; }
 }
 </style>

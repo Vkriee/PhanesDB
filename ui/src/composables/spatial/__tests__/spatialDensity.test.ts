@@ -2,38 +2,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { SpatialRailPreferences } from '../../../types/system.ts'
-import {
-  SPATIAL_DENSITY_TIERS,
-  buildNextSpatialDensityPrefs,
-  buildSpatialDensityPrefs,
-  resolveSpatialDensityTier,
-  stepSpatialDensityTier,
-} from '../spatialDensity.ts'
+import { SPATIAL_DENSITY_TIERS, buildNextSpatialDensityPrefs, buildSpatialDensityPrefs, resolveSpatialDensityTier,
+  stepSpatialDensityTier } from '../spatialDensity.ts'
 
 function makePrefs(overrides: Partial<SpatialRailPreferences> = {}): SpatialRailPreferences {
-  return {
-    rows: 3,
-    row_gap: 10,
-    col_gap: 10,
-    padding_top: 18,
-    padding_bottom: 14,
-    padding_left: 84,
-    padding_right: 92,
-    mosaic_edge_padding: 40,
-    layout_mode: 'separated',
-    ...overrides,
-  }
+  return { rows: 3, row_gap: 10, col_gap: 10, padding_top: 18, padding_bottom: 14, padding_left: 84, padding_right: 92,
+    mosaic_edge_padding: 40, layout_mode: 'separated', ...overrides }
 }
 
 test('SPATIAL_DENSITY_TIERS defines compact(4/8) -> standard(3/10) -> large(2/12) order', () => {
-  assert.deepEqual(
-    SPATIAL_DENSITY_TIERS.map(({ id, label, rows, gap }) => ({ id, label, rows, gap })),
-    [
-      { id: 'compact', label: '紧凑', rows: 4, gap: 8 },
-      { id: 'standard', label: '标准', rows: 3, gap: 10 },
-      { id: 'large', label: '大图', rows: 2, gap: 12 },
-    ],
-  )
+  assert.deepEqual(SPATIAL_DENSITY_TIERS.map(({ id, label, rows, gap }) => ({ id, label, rows, gap })),
+    [{ id: 'compact', label: '紧凑', rows: 4, gap: 8 }, { id: 'standard', label: '标准', rows: 3, gap: 10 }, { id: 'large', label: '大图', rows: 2, gap: 12 }])
 })
 
 test('resolveSpatialDensityTier matches exact rows and gaps for all three tiers', () => {
@@ -77,30 +56,12 @@ test('stepSpatialDensityTier moves one tier at a time and clamps at both ends', 
 })
 
 test('buildSpatialDensityPrefs preserves all unrelated padding and layout_mode fields', () => {
-  const base = makePrefs({
-    rows: 3,
-    row_gap: 13,
-    col_gap: 16,
-    padding_top: 22,
-    padding_bottom: 19,
-    padding_left: 64,
-    padding_right: 72,
-    mosaic_edge_padding: 28,
-    layout_mode: 'separated',
-  })
+  const base = makePrefs({ rows: 3, row_gap: 13, col_gap: 16, padding_top: 22, padding_bottom: 19, padding_left: 64,
+    padding_right: 72, mosaic_edge_padding: 28, layout_mode: 'separated' })
 
   const updated = buildSpatialDensityPrefs(base, 'compact')
-  assert.deepEqual(updated, {
-    rows: 4,
-    row_gap: 8,
-    col_gap: 8,
-    padding_top: 22,
-    padding_bottom: 19,
-    padding_left: 64,
-    padding_right: 72,
-    mosaic_edge_padding: 28,
-    layout_mode: 'separated',
-  })
+  assert.deepEqual(updated, { rows: 4, row_gap: 8, col_gap: 8, padding_top: 22, padding_bottom: 19, padding_left: 64,
+    padding_right: 72, mosaic_edge_padding: 28, layout_mode: 'separated' })
   assert.notEqual(updated, base)
   assert.equal(base.rows, 3)
 })

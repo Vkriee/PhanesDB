@@ -1,23 +1,12 @@
 // @role: 沉浸空间搜索坞媒体类型循环切换纯函数单测
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  SEARCH_DOCK_MEDIA_OPTIONS,
-  getNextSearchDockMediaType,
-  getSearchDockMediaCycleTip,
-  getSearchDockMediaOption,
-  normalizeSearchDockMediaType,
-} from '../searchDockMediaType.ts'
+import { SEARCH_DOCK_MEDIA_OPTIONS, getNextSearchDockMediaType, getSearchDockMediaCycleTip, getSearchDockMediaOption,
+  normalizeSearchDockMediaType } from '../searchDockMediaType.ts'
 
 test('SEARCH_DOCK_MEDIA_OPTIONS defines all -> image -> video cycle order', () => {
-  assert.deepEqual(
-    SEARCH_DOCK_MEDIA_OPTIONS.map((item) => ({ value: item.value, label: item.label })),
-    [
-      { value: 'all', label: '全部' },
-      { value: 'image', label: '图片' },
-      { value: 'video', label: '视频' },
-    ],
-  )
+  assert.deepEqual(SEARCH_DOCK_MEDIA_OPTIONS.map((item) => ({ value: item.value, label: item.label })),
+    [{ value: 'all', label: '全部' }, { value: 'image', label: '图片' }, { value: 'video', label: '视频' }])
 })
 
 test('getNextSearchDockMediaType cycles strictly all -> image -> video -> all', () => {

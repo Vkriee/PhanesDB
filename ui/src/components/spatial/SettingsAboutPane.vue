@@ -2,10 +2,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { formatNumber } from '../../api'
-import {
-  ABOUT_CREDITS, EASTER_EGG_LETTER, clickCreditMember,
-  createCreditsEasterEggState, isCreditMemberLit, resetCreditsEasterEgg,
-} from '../../composables/spatial/aboutEasterEgg'
+import { ABOUT_CREDITS, EASTER_EGG_LETTER, clickCreditMember, createCreditsEasterEggState, isCreditMemberLit,
+  resetCreditsEasterEgg } from '../../composables/spatial/aboutEasterEgg'
 import { ICONS } from '../../icons'
 import type { SummaryCounts, UpdateStatus } from '../../types/system'
 
@@ -51,10 +49,7 @@ const statusBadge = computed<{ text: string; tone: 'info' | 'success' | 'warning
   const status = props.updateStatus
   if (!status) return null
   if (status.has_update) {
-    return {
-      text: status.behind_count > 0 ? `有 ${status.behind_count} 项新更新` : '有更新',
-      tone: 'info',
-    }
+    return { text: status.behind_count > 0 ? `有 ${status.behind_count} 项新更新` : '有更新', tone: 'info' }
   }
   if (status.dirty) return { text: '工作区有改动', tone: 'warning' }
   if (status.is_git_repo && !status.error && status.checked_at) {
@@ -109,11 +104,7 @@ const checkedAtText = computed(() => {
         <div class="sap-hero-title-row">
           <h3 class="sap-hero-title">PhanesDB</h3>
           <span class="sap-version-chip">{{ versionText }}</span>
-          <span
-            v-if="statusBadge"
-            class="sap-status-pill"
-            :data-tone="statusBadge.tone"
-          >
+          <span v-if="statusBadge" class="sap-status-pill" :data-tone="statusBadge.tone">
             {{ statusBadge.text }}
           </span>
         </div>
@@ -137,47 +128,28 @@ const checkedAtText = computed(() => {
               <span class="sap-row-label">检查更新</span>
               <span v-if="checkedAtText" class="sap-checked-at">{{ checkedAtText }}</span>
             </div>
-            <span
-              class="sap-row-desc"
-              :class="{ 'is-error': Boolean(updateStatus?.error) }"
-            >
+            <span class="sap-row-desc" :class="{ 'is-error': Boolean(updateStatus?.error) }">
               {{ versionSubtext }}
             </span>
           </div>
           <div class="sap-actions">
-            <button
-              v-if="updateStatus?.has_update && pendingCommits.length > 0"
-              type="button"
-              class="sap-btn"
-              @click="showCommits = !showCommits"
-            >
+            <button v-if="updateStatus?.has_update && pendingCommits.length > 0" type="button" class="sap-btn"
+              @click="showCommits = !showCommits">
               {{ showCommits ? '收起详情' : '查看详情' }}
             </button>
-            <button
-              type="button"
-              class="sap-btn"
-              :disabled="Boolean(checkingUpdate || applyingUpdate)"
-              @click="emit('checkUpdate')"
-            >
+            <button type="button" class="sap-btn" :disabled="Boolean(checkingUpdate || applyingUpdate)"
+              @click="emit('checkUpdate')">
               {{ checkingUpdate ? '检查中…' : '检查更新' }}
             </button>
-            <button
-              v-if="updateStatus?.is_git_repo"
-              type="button"
-              class="sap-btn"
+            <button v-if="updateStatus?.is_git_repo" type="button" class="sap-btn"
               :class="{ 'sap-btn-accent': Boolean(updateStatus?.has_update) }"
-              :disabled="Boolean(applyingUpdate || checkingUpdate)"
-              @click="emit('applyUpdate')"
-            >
+              :disabled="Boolean(applyingUpdate || checkingUpdate)" @click="emit('applyUpdate')">
               {{ applyingUpdate ? '更新中…' : '一键更新' }}
             </button>
           </div>
         </div>
 
-        <div
-          v-if="showCommits && updateStatus?.has_update && pendingCommits.length > 0"
-          class="sap-commits"
-        >
+        <div v-if="showCommits && updateStatus?.has_update && pendingCommits.length > 0" class="sap-commits">
           <div v-for="c in pendingCommits" :key="c.hash" class="sap-commit-row">
             <span class="sap-commit-hash">{{ c.hash.slice(0, 7) }}</span>
             <span class="sap-commit-subj">{{ c.subject }}</span>
@@ -194,16 +166,9 @@ const checkedAtText = computed(() => {
       </div>
       <div class="sap-card sap-credits-card">
         <div class="sap-credits-grid">
-          <button
-            v-for="entry in ABOUT_CREDITS"
-            :key="entry.name"
-            type="button"
-            class="sap-credit-tile"
-            :class="{ 'is-lit': isCreditLit(entry.name), 'is-celebrating': celebrating }"
-            :data-tone="entry.tone"
-            :aria-pressed="isCreditLit(entry.name)"
-            @click="handleCreditClick(entry.name)"
-          >
+          <button v-for="entry in ABOUT_CREDITS" :key="entry.name" type="button" class="sap-credit-tile"
+            :class="{ 'is-lit': isCreditLit(entry.name), 'is-celebrating': celebrating }" :data-tone="entry.tone"
+            :aria-pressed="isCreditLit(entry.name)" @click="handleCreditClick(entry.name)">
             <span class="sap-credit-badge" aria-hidden="true">{{ entry.initial }}</span>
             <span class="sap-credit-name">{{ entry.name }}</span>
             <span class="sap-credit-spark" aria-hidden="true" v-html="ICONS.sparkle"></span>
@@ -226,292 +191,105 @@ const checkedAtText = computed(() => {
 </template>
 
 <style scoped>
-.sap-root {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
+.sap-root { display: flex; flex-direction: column; gap: 18px; }
 
-.sap-hero {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  border-radius: 12px;
-  border: 1px solid var(--dialog-border);
-  background: var(--dialog-card-bg);
-}
+.sap-hero { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--dialog-border);
+  background: var(--dialog-card-bg); }
 
-.sap-hero-icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  object-fit: cover;
-  flex-shrink: 0;
-  border: 1px solid var(--border-subtle);
-}
+.sap-hero-icon { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex-shrink: 0;
+  border: 1px solid var(--border-subtle); }
 
-.sap-hero-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
+.sap-hero-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
 
-.sap-hero-title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+.sap-hero-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
-.sap-hero-title {
-  font-size: calc(17px * var(--font-scale));
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.2;
-}
+.sap-hero-title { font-size: calc(17px * var(--font-scale)); font-weight: 700; color: var(--text-primary); line-height: 1.2; }
 
-.sap-version-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  font-size: calc(11px * var(--font-scale));
-  font-variant-numeric: tabular-nums;
-}
+.sap-version-chip { padding: 2px 8px; border-radius: 999px; background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle);
+  color: var(--text-secondary); font-size: calc(11px * var(--font-scale)); font-variant-numeric: tabular-nums; }
 
-.sap-status-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: calc(10.5px * var(--font-scale));
-  font-weight: 600;
-  border: 1px solid var(--status-info-border);
-  background: var(--status-info-bg);
-  color: var(--status-info);
-}
+.sap-status-pill { padding: 2px 8px; border-radius: 999px; font-size: calc(10.5px * var(--font-scale)); font-weight: 600;
+  border: 1px solid var(--status-info-border); background: var(--status-info-bg); color: var(--status-info); }
 
-.sap-status-pill[data-tone='success'] {
-  border-color: var(--status-success-border);
-  background: var(--status-success-bg);
-  color: var(--status-success);
-}
+.sap-status-pill[data-tone='success'] { border-color: var(--status-success-border); background: var(--status-success-bg);
+  color: var(--status-success); }
 
-.sap-status-pill[data-tone='warning'] {
-  border-color: var(--status-warning-border);
-  background: var(--status-warning-bg);
-  color: var(--status-warning);
-}
+.sap-status-pill[data-tone='warning'] { border-color: var(--status-warning-border); background: var(--status-warning-bg);
+  color: var(--status-warning); }
 
-.sap-hero-desc {
-  font-size: calc(12.5px * var(--font-scale));
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
+.sap-hero-desc { font-size: calc(12.5px * var(--font-scale)); color: var(--text-secondary); line-height: 1.4; }
 
-.sap-hero-stats {
-  font-size: calc(11.5px * var(--font-scale));
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.sap-hero-stats { font-size: calc(11.5px * var(--font-scale)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-.sap-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.sap-section { display: flex; flex-direction: column; gap: 8px; }
 
-.sap-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 2px;
-}
+.sap-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; }
 
-.sap-section-title {
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 600;
-  color: var(--text-muted);
-  letter-spacing: 0.02em;
-  padding: 0 2px;
-}
+.sap-section-title { font-size: calc(12px * var(--font-scale)); font-weight: 600; color: var(--text-muted); letter-spacing: 0.02em;
+  padding: 0 2px; }
 
-.sap-section-head .sap-section-title {
-  padding: 0;
-}
+.sap-section-head .sap-section-title { padding: 0; }
 
-.sap-section-hint {
-  font-size: calc(11.5px * var(--font-scale));
-  color: var(--text-muted);
-}
+.sap-section-hint { font-size: calc(11.5px * var(--font-scale)); color: var(--text-muted); }
 
-.sap-card {
-  border-radius: 10px;
-  border: 1px solid var(--dialog-border);
-  background: var(--dialog-card-bg);
-  overflow: hidden;
-}
+.sap-card { border-radius: 10px; border: 1px solid var(--dialog-border); background: var(--dialog-card-bg); overflow: hidden; }
 
-.sap-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 16px;
-}
+.sap-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; }
 
-.sap-row-wrap {
-  flex-wrap: wrap;
-}
+.sap-row-wrap { flex-wrap: wrap; }
 
-.sap-row-ico {
-  width: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
+.sap-row-ico { width: 22px; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); flex-shrink: 0; }
 
-.sap-row-info {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
+.sap-row-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 
-.sap-row-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+.sap-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.sap-row-label {
-  font-size: calc(13px * var(--font-scale));
-  font-weight: 500;
-  color: var(--text-primary);
-}
+.sap-row-label { font-size: calc(13px * var(--font-scale)); font-weight: 500; color: var(--text-primary); }
 
-.sap-checked-at {
-  font-size: calc(11px * var(--font-scale));
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.sap-checked-at { font-size: calc(11px * var(--font-scale)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-.sap-row-desc {
-  font-size: calc(11.5px * var(--font-scale));
-  color: var(--text-muted);
-  line-height: 1.45;
-}
+.sap-row-desc { font-size: calc(11.5px * var(--font-scale)); color: var(--text-muted); line-height: 1.45; }
 
-.sap-row-desc.is-error {
-  color: var(--status-danger);
-}
+.sap-row-desc.is-error { color: var(--status-danger); }
 
-.sap-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
+.sap-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
-.sap-btn {
-  height: 30px;
-  padding: 0 13px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-size: calc(12px * var(--font-scale));
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
-}
+.sap-btn { height: 30px; padding: 0 13px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-elevated);
+  color: var(--text-primary); font-size: calc(12px * var(--font-scale)); font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease; }
 
-.sap-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--accent-border);
-}
+.sap-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent-border); }
 
-.sap-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
+.sap-btn:disabled { opacity: 0.55; cursor: default; }
 
-.sap-btn-accent {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-accent);
-}
+.sap-btn-accent { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 
-.sap-btn-accent:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--pal-ink));
-  border-color: var(--accent);
-}
+.sap-btn-accent:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--pal-ink)); border-color: var(--accent); }
 
-.sap-commits {
-  border-top: 1px solid var(--dialog-divider);
-  padding: 10px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--bg-surface-subtle);
-}
+.sap-commits { border-top: 1px solid var(--dialog-divider); padding: 10px 16px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--bg-surface-subtle); }
 
-.sap-commit-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font-size: calc(11.5px * var(--font-scale));
-  line-height: 1.4;
-}
+.sap-commit-row { display: flex; align-items: baseline; gap: 10px; font-size: calc(11.5px * var(--font-scale)); line-height: 1.4; }
 
-.sap-commit-hash {
-  font-family: 'Cascadia Mono', 'Consolas', monospace;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
+.sap-commit-hash { font-family: 'Cascadia Mono', 'Consolas', monospace; color: var(--accent); font-variant-numeric: tabular-nums;
+  flex-shrink: 0; }
 
-.sap-commit-subj {
-  color: var(--text-secondary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.sap-commit-subj { color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.sap-credits-card {
-  padding: 14px;
-}
+.sap-credits-card { padding: 14px; }
 
-.sap-credits-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
+.sap-credits-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
-.sap-credit-tile {
-  --credit-fg: var(--accent); --credit-bg: var(--accent-soft); --credit-border: var(--accent-border);
-  appearance: none; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
-  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 9px;
-  border: 1px solid var(--border-subtle); background: var(--bg-surface-subtle);
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.24s ease, transform 0.14s ease;
-}
+.sap-credit-tile { --credit-fg: var(--accent); --credit-bg: var(--accent-soft); --credit-border: var(--accent-border); appearance: none;
+  width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--bg-surface-subtle);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.24s ease, transform 0.14s ease; }
 .sap-credit-tile:hover { background: var(--bg-hover); border-color: var(--credit-border); }
 .sap-credit-tile:active { transform: scale(0.985); }
 .sap-credit-tile:focus-visible { outline: 2px solid var(--credit-border); outline-offset: 2px; }
-.sap-credit-tile.is-lit {
-  border-color: var(--credit-border);
+.sap-credit-tile.is-lit { border-color: var(--credit-border);
   background: color-mix(in srgb, var(--credit-bg) 52%, var(--bg-surface-subtle));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--credit-fg) 18%, transparent), 0 4px 16px color-mix(in srgb, var(--credit-fg) 14%, transparent), var(--shadow-inset-highlight);
-}
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--credit-fg) 18%, transparent), 0 4px 16px color-mix(in srgb, var(--credit-fg) 14%, transparent), var(--shadow-inset-highlight); }
 .sap-credit-tile.is-celebrating { animation: sap-star-pulse 0.78s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .sap-credit-tile.is-celebrating:nth-child(2) { animation-delay: 55ms; }
 .sap-credit-tile.is-celebrating:nth-child(3) { animation-delay: 110ms; }
@@ -519,37 +297,28 @@ const checkedAtText = computed(() => {
 .sap-credit-tile[data-tone='info'] { --credit-fg: var(--status-info); --credit-bg: var(--status-info-bg); --credit-border: var(--status-info-border); }
 .sap-credit-tile[data-tone='purple'] { --credit-fg: var(--status-purple); --credit-bg: var(--status-purple-bg); --credit-border: var(--status-purple-border); }
 .sap-credit-tile[data-tone='success'] { --credit-fg: var(--status-success); --credit-bg: var(--status-success-bg); --credit-border: var(--status-success-border); }
-.sap-credit-badge {
-  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px;
-  background: var(--credit-bg); border: 1px solid var(--credit-border); color: var(--credit-fg);
-  font-size: calc(12px * var(--font-scale)); font-weight: 700; letter-spacing: 0.02em; flex-shrink: 0;
-  transition: box-shadow 0.24s ease, border-color 0.2s ease;
-}
+.sap-credit-badge { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px;
+  background: var(--credit-bg); border: 1px solid var(--credit-border); color: var(--credit-fg); font-size: calc(12px * var(--font-scale));
+  font-weight: 700; letter-spacing: 0.02em; flex-shrink: 0; transition: box-shadow 0.24s ease, border-color 0.2s ease; }
 .sap-credit-tile.is-lit .sap-credit-badge { border-color: color-mix(in srgb, var(--credit-fg) 52%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--credit-fg) 22%, transparent); }
 .sap-credit-name { flex: 1; min-width: 0; font-size: calc(13px * var(--font-scale)); font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sap-credit-spark {
-  display: inline-flex; align-items: center; justify-content: center; color: var(--credit-fg); opacity: 0.7; flex-shrink: 0;
-  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
-}
+.sap-credit-spark { display: inline-flex; align-items: center; justify-content: center; color: var(--credit-fg); opacity: 0.7;
+  flex-shrink: 0; transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease; }
 .sap-credit-tile.is-lit .sap-credit-spark { opacity: 1; transform: scale(1.12); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--credit-fg) 56%, transparent)); }
 .sap-credit-spark :deep(svg) { width: 14px; height: 14px; }
 .sap-credit-tile.is-lit .sap-credit-spark :deep(svg path) { fill: currentColor; }
-.sap-letter-card {
-  position: relative; margin-top: 4px; padding: 16px 18px; border-radius: 10px;
+.sap-letter-card { position: relative; margin-top: 4px; padding: 16px 18px; border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--dialog-border));
   background: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 58%), radial-gradient(100% 100% at 100% 100%, color-mix(in srgb, var(--status-purple) 9%, transparent), transparent 56%), color-mix(in srgb, var(--dialog-card-bg) 82%, transparent);
   backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-inset-highlight), 0 10px 28px color-mix(in srgb, var(--pal-canvas) 22%, transparent);
-  display: flex; flex-direction: column; gap: 10px;
-}
+  box-shadow: var(--shadow-inset-highlight), 0 10px 28px color-mix(in srgb, var(--pal-canvas) 22%, transparent); display: flex;
+  flex-direction: column; gap: 10px; }
 .sap-letter-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sap-letter-badge { font-size: calc(11.5px * var(--font-scale)); font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
-.sap-letter-close {
-  appearance: none; height: 24px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-elevated) 72%, transparent); color: var(--text-secondary);
-  font-family: inherit; font-size: calc(11px * var(--font-scale)); font-weight: 500; cursor: pointer; flex-shrink: 0;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
+.sap-letter-close { appearance: none; height: 24px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-elevated) 72%, transparent); color: var(--text-secondary); font-family: inherit;
+  font-size: calc(11px * var(--font-scale)); font-weight: 500; cursor: pointer; flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
 .sap-letter-close:hover { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text-primary); }
 .sap-letter-close:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
 .sap-letter-body { font-size: calc(12.5px * var(--font-scale)); line-height: 1.72; color: var(--text-primary); opacity: 0.92; }
@@ -568,8 +337,6 @@ const checkedAtText = computed(() => {
 }
 
 @media (max-width: 560px) {
-  .sap-credits-grid {
-    grid-template-columns: 1fr;
-  }
+  .sap-credits-grid { grid-template-columns: 1fr; }
 }
 </style>

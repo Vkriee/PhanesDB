@@ -51,20 +51,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (
-    e: 'updateField',
-    dottedKey: string,
-    value: any,
-    sectionId: string,
-    autoCrawlRefs?: PluginTargetRef[],
-  ): void
-  (
-    e: 'savePatch',
-    patch: Record<string, any>,
-    sectionId: string,
-    successMsg?: string,
-    autoCrawlRefs?: PluginTargetRef[],
-  ): void
+  (e: 'updateField', dottedKey: string, value: any, sectionId: string, autoCrawlRefs?: PluginTargetRef[]): void
+  (e: 'savePatch', patch: Record<string, any>, sectionId: string, successMsg?: string,
+    autoCrawlRefs?: PluginTargetRef[]): void
   (e: 'pluginUpdated', p: PluginItem): void
   (e: 'notify', text: string): void
   (e: 'selectCreator', creatorId: number, source: string): void
@@ -100,58 +89,31 @@ const showUncategorizedToggle = computed(() =>
     : isLegacyDouyinSchema.value,
 )
 
-const uncategorizedHandle = computed(() =>
-  String(props.section.uncategorized_handle || 'favorites')
-    .trim()
-    .toLowerCase(),
-)
+const uncategorizedHandle = computed(
+  () => String(props.section.uncategorized_handle || 'favorites') .trim() .toLowerCase())
 
-const uncategorizedLabel = computed(
-  () => String(props.section.uncategorized_label || '默认收藏').trim() || '默认收藏',
-)
+const uncategorizedLabel = computed(() => String(props.section.uncategorized_label || '默认收藏').trim() || '默认收藏')
 
 const uncategorizedKey = computed(
-  () => String(props.section.uncategorized_key || 'crawler.crawl_uncategorized_favorites').trim(),
-)
+  () => String(props.section.uncategorized_key || 'crawler.crawl_uncategorized_favorites').trim())
 
-const masterSwitchKey = computed(
-  () => String(props.section.master_switch_key || 'crawler.crawl_favorites').trim(),
-)
+const masterSwitchKey = computed(() => String(props.section.master_switch_key || 'crawler.crawl_favorites').trim())
 
-const masterSwitchLabel = computed(
-  () => String(props.section.master_switch_label || '下载收藏夹作品').trim() || '下载收藏夹作品',
-)
+const masterSwitchLabel = computed(() => String(props.section.master_switch_label || '下载收藏夹作品').trim() || '下载收藏夹作品')
 
 const excludeHandles = computed(
   () =>
-    new Set(
-      (props.section.exclude_handles || [])
-        .map((s) => String(s || '').trim().toLowerCase())
-        .filter(Boolean),
-    ),
+    new Set((props.section.exclude_handles || []) .map((s) => String(s || '').trim().toLowerCase()) .filter(Boolean)),
 )
 
 const syncTip = computed(
-  () =>
-    props.section.sync_tip ||
-    (isLegacyDouyinSchema.value
-      ? '从当前打开的 Chrome 获取自定义收藏夹分组列表'
-      : '获取账号收藏夹分组列表'),
-)
+  () => props.section.sync_tip || (isLegacyDouyinSchema.value ? '从当前打开的 Chrome 获取自定义收藏夹分组列表' : '获取账号收藏夹分组列表'))
 
-const emptyHintText = computed(
-  () =>
-    props.section.empty_hint ||
-    '点击「获取收藏夹分组」或启动抓取后将自动同步全部自定义收藏夹分组',
-)
+const emptyHintText = computed(() => props.section.empty_hint || '点击「获取收藏夹分组」或启动抓取后将自动同步全部自定义收藏夹分组')
 
-const crawlFavoritesEnabled = computed(
-  () => getNested(props.config, masterSwitchKey.value) !== false,
-)
+const crawlFavoritesEnabled = computed(() => getNested(props.config, masterSwitchKey.value) !== false)
 
-const crawlUncategorized = computed(
-  () => getNested(props.config, uncategorizedKey.value) !== false,
-)
+const crawlUncategorized = computed(() => getNested(props.config, uncategorizedKey.value) !== false)
 
 const disabledSet = computed(() => {
   const arr = getNested(props.config, disabledKey.value)
@@ -169,12 +131,8 @@ const knownCollects = computed<KnownCollectItem[]>(() => {
     const cid = String((item as any).id || '').trim()
     if (!cid || seen.has(cid)) continue
     seen.add(cid)
-    out.push({
-      id: cid,
-      name: String((item as any).name || cid).trim() || cid,
-      total_number: Number((item as any).total_number || 0),
-      cover_url: String((item as any).cover_url || ''),
-    })
+    out.push({ id: cid, name: String((item as any).name || cid).trim() || cid,
+      total_number: Number((item as any).total_number || 0), cover_url: String((item as any).cover_url || '') })
   }
   return out
 })
@@ -219,14 +177,8 @@ const rows = computed<CollectRowEntry[]>(() => {
     const creator = findLocalCreator(col.id)
     if (creator) usedCreatorIds.add(creator.id)
     seenIds.add(col.id)
-    list.push({
-      key: `col:${col.id}`,
-      id: col.id,
-      name: col.name || creator?.display_name || col.id,
-      isUncategorized: false,
-      onlineCount: Number(col.total_number || 0),
-      creator,
-    })
+    list.push({ key: `col:${col.id}`, id: col.id, name: col.name || creator?.display_name || col.id,
+      isUncategorized: false, onlineCount: Number(col.total_number || 0), creator })
   }
 
   // 合并仅存在于本地库中的自定义收藏夹分组（如存量扫描入库）
@@ -256,34 +208,21 @@ const rows = computed<CollectRowEntry[]>(() => {
     }
     if (!extractedId || seenIds.has(extractedId)) continue
     seenIds.add(extractedId)
-    list.push({
-      key: `col:${extractedId}`,
-      id: extractedId,
-      name: c.display_name || extractedId,
-      isUncategorized: false,
-      onlineCount: 0,
-      creator: c,
-    })
+    list.push({ key: `col:${extractedId}`, id: extractedId, name: c.display_name || extractedId, isUncategorized: false,
+      onlineCount: 0, creator: c })
   }
 
   // 按配置在末尾附加「默认收藏」（未分组收藏）
   if (showUncategorizedToggle.value) {
-    list.push({
-      key: 'uncategorized',
-      id: '__uncategorized__',
-      name: defaultFavCreator?.display_name || uncategorizedLabel.value,
-      isUncategorized: true,
-      onlineCount: 0,
-      creator: defaultFavCreator,
-    })
+    list.push({ key: 'uncategorized', id: '__uncategorized__',
+      name: defaultFavCreator?.display_name || uncategorizedLabel.value, isUncategorized: true, onlineCount: 0,
+      creator: defaultFavCreator })
   }
 
   return list
 })
 
-const customCollectIds = computed(() =>
-  rows.value.filter((r) => !r.isUncategorized).map((r) => r.id),
-)
+const customCollectIds = computed(() => rows.value.filter((r) => !r.isUncategorized).map((r) => r.id))
 
 function isRowEnabled(row: CollectRowEntry): boolean {
   if (row.isUncategorized) return crawlUncategorized.value
@@ -297,11 +236,8 @@ function badgeForRow(row: CollectRowEntry): string {
 }
 
 function targetRefForRow(row: CollectRowEntry): PluginTargetRef {
-  return {
-    kind: 'collection',
-    value: row.isUncategorized ? uncategorizedHandle.value || 'favorites' : row.id,
-    label: row.name,
-  }
+  return { kind: 'collection', value: row.isUncategorized ? uncategorizedHandle.value || 'favorites' : row.id,
+    label: row.name }
 }
 
 function matchValuesForRow(row: CollectRowEntry): Array<string | null | undefined> {
@@ -315,13 +251,7 @@ function toggleRow(row: CollectRowEntry) {
   if (row.isUncategorized) {
     const enabling = !crawlUncategorized.value
     const autoRefs = enabling ? [targetRefForRow(row)] : undefined
-    emit(
-      'updateField',
-      uncategorizedKey.value,
-      enabling,
-      props.section.id,
-      autoRefs,
-    )
+    emit('updateField', uncategorizedKey.value, enabling, props.section.id, autoRefs)
     return
   }
   const next = new Set(disabledSet.value)
@@ -387,13 +317,8 @@ function applyBatchMode(mode: 'all' | 'invert' | 'none') {
       </div>
       <div class="toolbar-actions">
         <AutoCrawlTogglePill :plugin="plugin" />
-        <button
-          type="button"
-          class="mini-btn primary"
-          :disabled="syncingCollects"
-          :data-tip="syncTip"
-          @click="syncCollects"
-        >
+        <button type="button" class="mini-btn primary" :disabled="syncingCollects" :data-tip="syncTip"
+          @click="syncCollects">
           <span class="mini-ico" v-html="ICONS.refresh"></span>
           <span>{{ syncingCollects ? '获取中...' : '获取收藏夹分组' }}</span>
         </button>
@@ -404,20 +329,10 @@ function applyBatchMode(mode: 'all' | 'invert' | 'none') {
     </div>
 
     <div v-if="rows.length > 0" class="rows-surface" :class="{ muted: !crawlFavoritesEnabled }">
-      <TargetGalleryRow
-        v-for="row in rows"
-        :key="row.key"
-        :source="source"
-        :title="row.name"
-        :badge-text="badgeForRow(row)"
-        :creator="row.creator"
-        :selectable="true"
-        :selected="isRowEnabled(row)"
-        :thumb-height="rowThumbHeight"
-        empty-hint="待抓取"
-        @row-click="toggleRow(row)"
-        @open-creator="(c) => emit('selectCreator', c.id, c.source)"
-      >
+      <TargetGalleryRow v-for="row in rows" :key="row.key" :source="source" :title="row.name"
+        :badge-text="badgeForRow(row)" :creator="row.creator" :selectable="true" :selected="isRowEnabled(row)"
+        :thumb-height="rowThumbHeight" empty-hint="待抓取" @row-click="toggleRow(row)"
+        @open-creator="(c) => emit('selectCreator', c.id, c.source)">
         <template #leading>
           <span class="col-checkbox" :class="{ checked: isRowEnabled(row) }" aria-hidden="true">
             <span v-if="isRowEnabled(row)" class="col-check-ico" v-html="ICONS.check"></span>
@@ -425,19 +340,10 @@ function applyBatchMode(mode: 'all' | 'invert' | 'none') {
         </template>
 
         <template #actions>
-          <SingleCrawlActionBtn
-            :plugin="plugin"
-            :target-ref="targetRefForRow(row)"
-            :match-values="matchValuesForRow(row)"
-            @notify="emit('notify', $event)"
-          />
-          <button
-            v-if="row.creator"
-            type="button"
-            class="open-btn"
-            data-tip="打开收藏夹"
-            @click.stop="emit('selectCreator', row.creator!.id, row.creator!.source)"
-          >
+          <SingleCrawlActionBtn :plugin="plugin" :target-ref="targetRefForRow(row)"
+            :match-values="matchValuesForRow(row)" @notify="emit('notify', $event)" />
+          <button v-if="row.creator" type="button" class="open-btn" data-tip="打开收藏夹"
+            @click.stop="emit('selectCreator', row.creator!.id, row.creator!.source)">
             <span class="open-ico" v-html="ICONS.folder"></span>
           </button>
         </template>
@@ -451,178 +357,50 @@ function applyBatchMode(mode: 'all' | 'invert' | 'none') {
 </template>
 
 <style scoped>
-.collects-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+.collects-section { display: flex; flex-direction: column; gap: 10px; }
 
-.collects-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 28px;
-}
+.collects-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
 
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+.toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.toolbar-actions { display: flex; align-items: center; gap: 6px; }
 
-.master-off-pill {
-  font-size: 11.5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  color: var(--status-warning);
-  background: var(--status-warning-bg);
-  border: 1px solid var(--status-warning-border);
-}
+.master-off-pill { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; color: var(--status-warning);
+  background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); }
 
-.save-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-.save-pill.saving {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.save-pill.saved {
-  color: var(--status-success);
-  background: var(--status-success-bg);
-}
-.save-ico {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
-}
+.save-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 8px; border-radius: 999px; }
+.save-pill.saving { color: var(--accent); background: var(--accent-soft); }
+.save-pill.saved { color: var(--status-success); background: var(--status-success-bg); }
+.save-ico { display: inline-flex; width: 11px; height: 11px; }
 
-.rows-surface {
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  overflow: hidden;
-  transition: opacity 0.16s ease;
-}
-.rows-surface.muted {
-  opacity: 0.72;
-}
+.rows-surface { border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-surface); overflow: hidden;
+  transition: opacity 0.16s ease; }
+.rows-surface.muted { opacity: 0.72; }
 
-.col-checkbox {
-  width: 17px;
-  height: 17px;
-  border-radius: 5px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--bg-input);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
-}
-.col-checkbox.checked {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-accent);
-}
-.col-check-ico {
-  display: inline-flex;
-  width: 11px;
-  height: 11px;
-}
-.col-check-ico :deep(svg) {
-  width: 11px;
-  height: 11px;
-}
+.col-checkbox { width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--border-strong); background: var(--bg-input);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease; }
+.col-checkbox.checked { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.col-check-ico { display: inline-flex; width: 11px; height: 11px; }
+.col-check-ico :deep(svg) { width: 11px; height: 11px; }
 
-.open-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
+.open-btn { width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-muted);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.55;
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
 :deep(.tg-row:hover) .open-btn,
-.open-btn:focus-visible {
-  opacity: 1;
-}
-.open-btn:hover {
-  background: var(--bg-card);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-.open-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+.open-btn:focus-visible { opacity: 1; }
+.open-btn:hover { background: var(--bg-card); border-color: var(--border-strong); color: var(--text-primary); }
+.open-ico { display: inline-flex; align-items: center; justify-content: center; }
 
-.mini-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}
-.mini-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-.mini-btn.primary {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-.mini-btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent);
-  color: var(--text-primary);
-}
-.mini-btn:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
-.mini-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.mini-ico :deep(svg) {
-  width: 12px;
-  height: 12px;
-}
+.mini-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px;
+  border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-secondary); font-size: 11.5px; cursor: pointer;
+  white-space: nowrap; transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease; }
+.mini-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text-primary); }
+.mini-btn.primary { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+.mini-btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent); color: var(--text-primary); }
+.mini-btn:disabled { opacity: 0.55; cursor: wait; }
+.mini-ico { display: inline-flex; align-items: center; justify-content: center; }
+.mini-ico :deep(svg) { width: 12px; height: 12px; }
 
-.sync-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  padding: 2px 4px;
-}
+.sync-hint { font-size: 12px; color: var(--text-muted); padding: 2px 4px; }
 </style>

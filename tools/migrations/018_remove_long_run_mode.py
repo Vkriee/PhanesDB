@@ -14,62 +14,49 @@ import json
 import os
 from typing import Any, Callable
 
+def migrate(project_root: str, progress_cb: Callable[[str], None] | None = None) -> dict[str, Any]:
+  root = os.path.abspath(project_root)
+  plugins_dir = os.path.join(root, "plugins")
+  if not os.path.isdir(plugins_dir):
+    return {"cleaned": 0, "backup_dir": None, "skipped": True, "files": []}
 
-def migrate(
-    project_root: str,
-    progress_cb: Callable[[str], None] | None = None,
-) -> dict[str, Any]:
-    root = os.path.abspath(project_root)
-    plugins_dir = os.path.join(root, "plugins")
-    if not os.path.isdir(plugins_dir):
-        return {"cleaned": 0, "backup_dir": None, "skipped": True, "files": []}
+  affected: list[tuple[str, dict[str, Any]]] = []
+  for entry in sorted(os.listdir(plugins_dir)):
+    cfg_path = os.path.join(plugins_dir, entry, "config.json")
+    if not os.path.isfile(cfg_path):
+      continue
+    try:
+      with open(cfg_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    except Exception:
+      continue
+    if not isinstance(data, dict):
+      continue
+    has_long_run_block = "long_run" in data
+    is_long_run_mode = str(data.get("run_mode") or "").strip().lower() == "long_run"
+    if has_long_run_block or is_long_run_mode:
+      affected.append((cfg_path, data))
 
-    affected: list[tuple[str, dict[str, Any]]] = []
-    for entry in sorted(os.listdir(plugins_dir)):
-        cfg_path = os.path.join(plugins_dir, entry, "config.json")
-        if not os.path.isfile(cfg_path):
-            continue
-        try:
-            with open(cfg_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            continue
-        if not isinstance(data, dict):
-            continue
-        has_long_run_block = "long_run" in data
-        is_long_run_mode = str(data.get("run_mode") or "").strip().lower() == "long_run"
-        if has_long_run_block or is_long_run_mode:
-            affected.append((cfg_path, data))
+  if not affected:
+    return {"cleaned": 0, "backup_dir": None, "skipped": True, "files": []}
 
-    if not affected:
-        return {"cleaned": 0, "backup_dir": None, "skipped": True, "files": []}
+  from tools.migrations.runner import create_migration_backup
 
-    from tools.migrations.runner import create_migration_backup
+  backup_dir = create_migration_backup(root, "018_remove_long_run_mode", [p for p, _ in affected])
 
-    backup_dir = create_migration_backup(
-        root,
-        "018_remove_long_run_mode",
-        [p for p, _ in affected],
-    )
+  cleaned_rel: list[str] = []
+  for cfg_path, data in affected:
+    data.pop("long_run", None)
+    if str(data.get("run_mode") or "").strip().lower() == "long_run":
+      data["run_mode"] = "update"
+    tmp_path = f"{cfg_path}.{os.getpid()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+      json.dump(data, f, ensure_ascii=False, indent=2)
+      f.write("\n")
+    os.replace(tmp_path, cfg_path)
+    cleaned_rel.append(os.path.relpath(cfg_path, root).replace("\\", "/"))
 
-    cleaned_rel: list[str] = []
-    for cfg_path, data in affected:
-        data.pop("long_run", None)
-        if str(data.get("run_mode") or "").strip().lower() == "long_run":
-            data["run_mode"] = "update"
-        tmp_path = f"{cfg_path}.{os.getpid()}.tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-            f.write("\n")
-        os.replace(tmp_path, cfg_path)
-        cleaned_rel.append(os.path.relpath(cfg_path, root).replace("\\", "/"))
+  if progress_cb:
+    progress_cb(f"已清理 {len(cleaned_rel)} 份插件配置中废弃的 long_run 配置并重置运行模式。")
 
-    if progress_cb:
-        progress_cb(f"已清理 {len(cleaned_rel)} 份插件配置中废弃的 long_run 配置并重置运行模式。")
-
-    return {
-        "cleaned": len(cleaned_rel),
-        "backup_dir": backup_dir,
-        "skipped": False,
-        "files": cleaned_rel,
-    }
+  return {"cleaned": len(cleaned_rel), "backup_dir": backup_dir, "skipped": False, "files": cleaned_rel}

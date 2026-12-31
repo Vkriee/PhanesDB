@@ -7,21 +7,19 @@ from .context import _get_hunter_store, cleanup_session_folders
 from .media_routes import handle_hunter_media_routes
 from .session_routes import handle_hunter_session_routes
 
-
 async def handle_hunter_routes(ctx: RequestContext) -> bool:
-    if not ctx.path.startswith("/api/plugins/hunter/"):
-        return False
-    try:
-        plugin, store = _get_hunter_store(ctx.server)
-    except KeyError:
-        await ctx.send_json({"error": "哈基米插件未安装"}, status=404)
-        return True
-
-    if await handle_hunter_media_routes(ctx, plugin, store):
-        return True
-    if await handle_hunter_session_routes(ctx, plugin, store):
-        return True
+  if not ctx.path.startswith("/api/plugins/hunter/"):
     return False
+  try:
+    plugin, store = _get_hunter_store(ctx.server)
+  except KeyError:
+    await ctx.send_json({"error": "哈基米插件未安装"}, status=404)
+    return True
 
+  if await handle_hunter_media_routes(ctx, plugin, store):
+    return True
+  if await handle_hunter_session_routes(ctx, plugin, store):
+    return True
+  return False
 
 __all__ = ["cleanup_session_folders", "handle_hunter_routes"]

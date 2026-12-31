@@ -1,12 +1,8 @@
 // @role: 大图内章节推导与切话
 import { computed, markRaw, ref, type ComputedRef, type Ref } from 'vue'
 import type { DetailContext, WorkDetail, WorkItem } from '../types'
-import {
-  extractWorkChapters,
-  projectMediaListToPageItems,
-  projectSeriesChapterPages,
-  type WorkChapterGroup,
-} from './useWorkFolderLoader'
+import { extractWorkChapters, projectMediaListToPageItems, projectSeriesChapterPages,
+  type WorkChapterGroup } from './useWorkFolderLoader'
 
 export interface DetailChapterSwitchPayload {
   chapterKey: string
@@ -42,8 +38,7 @@ export function useDetailChapters(deps: UseDetailChaptersDeps) {
     if (!first || chapters.value.length < (isSeries.value ? 1 : 2)) return -1
     if (isSeries.value) {
       return chapters.value.findIndex(
-        (ch) => ch.workRowId === first.id && ch.mediaFiles.some((m) => m.media_index === first.media_index),
-      )
+        (ch) => ch.workRowId === first.id && ch.mediaFiles.some((m) => m.media_index === first.media_index))
     }
     return chapters.value.findIndex((ch) => ch.mediaFiles.some((m) => m.media_index === first.media_index))
   })
@@ -82,23 +77,14 @@ export function useDetailChapters(deps: UseDetailChaptersDeps) {
     if (isSeries.value) {
       const groupTitle = deps.context.value.seriesTitle || d.title || d.work_id
       const projected = markRaw(projectSeriesChapterPages(d, target, sortBy, groupTitle))
-      deps.onSwitch({
-        chapterKey: target.key,
-        listTitle: `${groupTitle} · ${target.title}`,
-        items: projected,
-      })
+      deps.onSwitch({ chapterKey: target.key, listTitle: `${groupTitle} · ${target.title}`, items: projected })
       return
     }
 
     const workTitle = d.title || d.work_id
     const projected = markRaw(
-      projectMediaListToPageItems(d, target.mediaFiles, sortBy, `${workTitle} · ${target.title}`),
-    )
-    deps.onSwitch({
-      chapterKey: target.key,
-      listTitle: `${workTitle} · ${target.title}`,
-      items: projected,
-    })
+      projectMediaListToPageItems(d, target.mediaFiles, sortBy, `${workTitle} · ${target.title}`))
+    deps.onSwitch({ chapterKey: target.key, listTitle: `${workTitle} · ${target.title}`, items: projected })
   }
 
   return { hasChapters, activeChapterKey, prevChapter, nextChapter, switchChapter }

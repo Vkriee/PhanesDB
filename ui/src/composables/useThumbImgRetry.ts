@@ -67,13 +67,5 @@ export function useThumbImgRetry(options: UseThumbImgRetryOptions = {}) {
 
   onBeforeUnmount(clearAll)
 
-  return {
-    failedKeys,
-    retryCounts,
-    isFailed,
-    appendRetryParam,
-    onLoad,
-    onError,
-    clearAll,
-  }
+  return { failedKeys, retryCounts, isFailed, appendRetryParam, onLoad, onError, clearAll }
 }

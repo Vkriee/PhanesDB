@@ -23,13 +23,7 @@ export interface MindMapTotals {
   mediaCount: number
 }
 
-const VALID_BADGE_TONES: ReadonlySet<PluginBadgeTone> = new Set([
-  'accent',
-  'info',
-  'warning',
-  'danger',
-  'purple',
-])
+const VALID_BADGE_TONES: ReadonlySet<PluginBadgeTone> = new Set(['accent', 'info', 'warning', 'danger', 'purple'])
 
 export function normalizeBadgeTone(tone?: string | null): PluginBadgeTone {
   if (tone && VALID_BADGE_TONES.has(tone as PluginBadgeTone)) {
@@ -49,12 +43,8 @@ function resolveMetaSortOrder(meta?: SourceDisplayMeta): number {
     : 1000
 }
 
-function buildSiteNode(
-  source: string,
-  rawCreators: readonly CreatorItem[] | undefined,
-  plugin?: PluginItem,
-  meta?: SourceDisplayMeta,
-): MindMapSiteNode {
+function buildSiteNode(source: string, rawCreators: readonly CreatorItem[] | undefined, plugin?: PluginItem,
+  meta?: SourceDisplayMeta): MindMapSiteNode {
   const manifest = plugin?.manifest
   const creators = Array.isArray(rawCreators) ? [...rawCreators] : []
   let workCount = 0
@@ -75,31 +65,15 @@ function buildSiteNode(
   const fallbackBadge = source.slice(0, 2).toUpperCase() || '?'
   const badge = manifest?.badge || meta?.badge || fallbackBadge
 
-  return {
-    source,
-    label,
-    badge,
-    badgeTone: normalizeBadgeTone(manifest?.badge_tone || meta?.badge_tone),
-    workAsFolder: Boolean(manifest?.work_as_folder),
-    isLocalFolder: Boolean(meta?.is_local_folder),
-    creators,
-    creatorCount: creators.length,
-    workCount,
-    mediaCount,
-  }
+  return { source, label, badge, badgeTone: normalizeBadgeTone(manifest?.badge_tone || meta?.badge_tone),
+    workAsFolder: Boolean(manifest?.work_as_folder), isLocalFolder: Boolean(meta?.is_local_folder), creators,
+    creatorCount: creators.length, workCount, mediaCount }
 }
 
-export function buildMindMapSites(
-  creatorsTree: Record<string, CreatorItem[]> | null | undefined,
-  plugins: readonly PluginItem[] | null | undefined,
-  sourceMeta: Record<string, SourceDisplayMeta> | null | undefined = {},
-): { sites: MindMapSiteNode[]; totals: MindMapTotals } {
-  const emptyTotals: MindMapTotals = {
-    siteCount: 0,
-    creatorCount: 0,
-    workCount: 0,
-    mediaCount: 0,
-  }
+export function buildMindMapSites(creatorsTree: Record<string, CreatorItem[]> | null | undefined,
+  plugins: readonly PluginItem[] | null | undefined, sourceMeta: Record<string,
+  SourceDisplayMeta> | null | undefined = {}): { sites: MindMapSiteNode[]; totals: MindMapTotals } {
+  const emptyTotals: MindMapTotals = { siteCount: 0, creatorCount: 0, workCount: 0, mediaCount: 0 }
   const safeTree = creatorsTree && typeof creatorsTree === 'object' ? creatorsTree : {}
   const metaMap = new Map<string, { rawKey: string; meta: SourceDisplayMeta }>()
   if (sourceMeta && typeof sourceMeta === 'object') {
@@ -132,21 +106,15 @@ export function buildMindMapSites(
     if (!norm || seen.has(norm)) continue
     seen.add(norm)
     const meta = metaMap.get(norm)?.meta
-    extraEntries.push({
-      node: buildSiteNode(source, safeTree[source], undefined, meta),
-      sortOrder: resolveMetaSortOrder(meta),
-      orderIdx: extraEntries.length,
-    })
+    extraEntries.push({ node: buildSiteNode(source, safeTree[source], undefined, meta),
+      sortOrder: resolveMetaSortOrder(meta), orderIdx: extraEntries.length })
   }
 
   for (const [norm, entry] of metaMap.entries()) {
     if (seen.has(norm) || entry.meta.is_local_folder !== true) continue
     seen.add(norm)
-    extraEntries.push({
-      node: buildSiteNode(entry.rawKey, [], undefined, entry.meta),
-      sortOrder: resolveMetaSortOrder(entry.meta),
-      orderIdx: extraEntries.length,
-    })
+    extraEntries.push({ node: buildSiteNode(entry.rawKey, [], undefined, entry.meta),
+      sortOrder: resolveMetaSortOrder(entry.meta), orderIdx: extraEntries.length })
   }
 
   extraEntries.sort((a, b) => a.sortOrder - b.sortOrder || a.orderIdx - b.orderIdx)
@@ -167,21 +135,10 @@ export function buildMindMapSites(
     mediaCount += sites[i].mediaCount
   }
 
-  return {
-    sites,
-    totals: {
-      siteCount: sites.length,
-      creatorCount,
-      workCount,
-      mediaCount,
-    },
-  }
+  return { sites, totals: { siteCount: sites.length, creatorCount, workCount, mediaCount } }
 }
 
-export function resolveInitialSelectedSource(
-  sites: readonly MindMapSiteNode[],
-  activeSource?: string,
-): string {
+export function resolveInitialSelectedSource(sites: readonly MindMapSiteNode[], activeSource?: string): string {
   if (!Array.isArray(sites) || sites.length === 0) {
     return ''
   }
@@ -203,18 +160,10 @@ function formatCoord(value: number): string {
 
 export const MIND_MAP_PANEL_HEIGHT_BASE = 560
 export const DEFAULT_MIND_MAP_PANEL_HEIGHT = Math.round(MIND_MAP_PANEL_HEIGHT_BASE * 1.5)
-export const MIND_MAP_PANEL_HEIGHT_LIMITS = {
-  min: 320,
-  max: 1200,
-  step: 10,
-} as const
+export const MIND_MAP_PANEL_HEIGHT_LIMITS = { min: 320, max: 1200, step: 10 } as const
 
 export const DEFAULT_MIND_MAP_SCRIM_OPACITY = 0.72
-export const MIND_MAP_SCRIM_OPACITY_LIMITS = {
-  min: 0,
-  max: 0.95,
-  step: 0.01,
-} as const
+export const MIND_MAP_SCRIM_OPACITY_LIMITS = { min: 0, max: 0.95, step: 0.01 } as const
 
 export function normalizeMindMapScrimOpacity(raw: unknown): number {
   if (typeof raw === 'boolean' || raw === null || raw === undefined || raw === '') {
@@ -224,10 +173,7 @@ export function normalizeMindMapScrimOpacity(raw: unknown): number {
   if (!Number.isFinite(num)) {
     return DEFAULT_MIND_MAP_SCRIM_OPACITY
   }
-  const clamped = Math.min(
-    MIND_MAP_SCRIM_OPACITY_LIMITS.max,
-    Math.max(MIND_MAP_SCRIM_OPACITY_LIMITS.min, num),
-  )
+  const clamped = Math.min(MIND_MAP_SCRIM_OPACITY_LIMITS.max, Math.max(MIND_MAP_SCRIM_OPACITY_LIMITS.min, num))
   return Math.round(clamped * 100) / 100
 }
 
@@ -262,30 +208,12 @@ export function resolveLibraryScrimState(input: {
 export const DOCKED_TREE_BREAKPOINT_PX = 1100
 
 export const DOCKED_TREE_METRICS = {
-  regular: {
-    padLeft: 16,
-    padRight: 8,
-    padTop: 12,
-    padBottom: 12,
-    siteWidth: 196,
-    siteHeight: 50,
-    siteGapY: 6,
-  },
-  compact: {
-    padLeft: 12,
-    padRight: 6,
-    padTop: 10,
-    padBottom: 10,
-    siteWidth: 158,
-    siteHeight: 44,
-    siteGapY: 5,
-  },
-} as const
+  regular: { padLeft: 16, padRight: 8, padTop: 12, padBottom: 12, siteWidth: 196, siteHeight: 50, siteGapY: 6 },
+  compact: { padLeft: 12, padRight: 6, padTop: 10, padBottom: 10, siteWidth: 158, siteHeight: 44, siteGapY: 5 } } as const
 
 export const DOCKED_RAIL_STAGE_PAD_LEFT = {
   regular: DOCKED_TREE_METRICS.regular.padLeft + DOCKED_TREE_METRICS.regular.siteWidth + DOCKED_TREE_METRICS.regular.padRight,
-  compact: DOCKED_TREE_METRICS.compact.padLeft + DOCKED_TREE_METRICS.compact.siteWidth + DOCKED_TREE_METRICS.compact.padRight,
-} as const
+  compact: DOCKED_TREE_METRICS.compact.padLeft + DOCKED_TREE_METRICS.compact.siteWidth + DOCKED_TREE_METRICS.compact.padRight } as const
 
 export interface DockedMindMapNodePos {
   source: string
@@ -319,16 +247,10 @@ export function normalizeMindMapPanelHeight(raw: unknown): number {
     return DEFAULT_MIND_MAP_PANEL_HEIGHT
   }
   const rounded = Math.round(num)
-  return Math.min(
-    MIND_MAP_PANEL_HEIGHT_LIMITS.max,
-    Math.max(MIND_MAP_PANEL_HEIGHT_LIMITS.min, rounded),
-  )
+  return Math.min(MIND_MAP_PANEL_HEIGHT_LIMITS.max, Math.max(MIND_MAP_PANEL_HEIGHT_LIMITS.min, rounded))
 }
 
-export function clampMindMapPanelHeightToViewport(
-  height: unknown,
-  availableHeight?: number,
-): number {
+export function clampMindMapPanelHeightToViewport(height: unknown, availableHeight?: number): number {
   const normalized = normalizeMindMapPanelHeight(height)
   if (typeof availableHeight !== 'number' || !Number.isFinite(availableHeight) || availableHeight <= 0) {
     return normalized
@@ -337,10 +259,8 @@ export function clampMindMapPanelHeightToViewport(
   return Math.min(normalized, safeMax)
 }
 
-export function computeDockedMindMapLayout(
-  sites: readonly Pick<MindMapSiteNode, 'source'>[],
-  options: DockedMindMapLayoutOptions = {},
-): DockedMindMapLayout {
+export function computeDockedMindMapLayout(sites: readonly Pick<MindMapSiteNode, 'source'>[],
+  options: DockedMindMapLayoutOptions = {}): DockedMindMapLayout {
   const safeSites = Array.isArray(sites) ? sites : []
   const compact = Boolean(options.compact)
   const m = compact ? DOCKED_TREE_METRICS.compact : DOCKED_TREE_METRICS.regular
@@ -363,31 +283,14 @@ export function computeDockedMindMapLayout(
     const y = m.padTop + i * (m.siteHeight + m.siteGapY)
     const isActive = Boolean(activeSource && site.source === activeSource)
     const isCreatorSite = Boolean(creatorSource && site.source === creatorSource)
-    sitePositions.push({
-      source: site.source,
-      x: siteX,
-      y,
-      width: m.siteWidth,
-      height: m.siteHeight,
-      active: isActive,
-      isCreatorSite,
-    })
+    sitePositions.push({ source: site.source, x: siteX, y, width: m.siteWidth, height: m.siteHeight, active: isActive,
+      isCreatorSite })
   }
 
-  return {
-    width,
-    height,
-    compact,
-    sites: sitePositions,
-  }
+  return { width, height, compact, sites: sitePositions }
 }
 
-export function buildMindMapBezierPath(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-): string {
+export function buildMindMapBezierPath(x1: number, y1: number, x2: number, y2: number): string {
   const sx1 = sanitizeCoord(x1)
   const sy1 = sanitizeCoord(y1)
   const sx2 = sanitizeCoord(x2)

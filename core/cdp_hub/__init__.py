@@ -8,24 +8,8 @@
 """
 
 from .client import open_cdp_connection
-from .hub import (
-    CDPHub,
-    get_active_cdp_hub,
-    normalize_cdp_addr,
-    normalize_user_data_dir,
-    set_active_cdp_hub,
-)
+from .hub import (CDPHub, get_active_cdp_hub, normalize_cdp_addr, normalize_user_data_dir, set_active_cdp_hub)
 from .upstream import CDPRemoteError, ClientLease, InProcessCDPLease, UpstreamConnection
 
-__all__ = [
-    "CDPHub",
-    "CDPRemoteError",
-    "ClientLease",
-    "InProcessCDPLease",
-    "UpstreamConnection",
-    "get_active_cdp_hub",
-    "normalize_cdp_addr",
-    "normalize_user_data_dir",
-    "open_cdp_connection",
-    "set_active_cdp_hub",
-]
+__all__ = ["CDPHub", "CDPRemoteError", "ClientLease", "InProcessCDPLease", "UpstreamConnection", "get_active_cdp_hub",
+  "normalize_cdp_addr", "normalize_user_data_dir", "open_cdp_connection", "set_active_cdp_hub"]

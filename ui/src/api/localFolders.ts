@@ -27,59 +27,37 @@ function notifyLocalFoldersChanged(): void {
   }
 }
 
-export function pickLocalFolder(
-  initialDir = '',
-  title = '选择要添加到图库的本地文件夹',
-  signal?: AbortSignal,
-): Promise<PickFolderResponse> {
-  return apiPost<PickFolderResponse>(
-    '/api/system/pick-folder',
-    { initial_dir: initialDir, title },
-    signal,
-  )
+export function pickLocalFolder(initialDir = '', title = '选择要添加到图库的本地文件夹',
+  signal?: AbortSignal): Promise<PickFolderResponse> {
+  return apiPost<PickFolderResponse>('/api/system/pick-folder', { initial_dir: initialDir, title }, signal)
 }
 
 export function fetchLocalFolders(signal?: AbortSignal): Promise<LocalFoldersResponse> {
   return apiGet<LocalFoldersResponse>('/api/local-folders', signal)
 }
 
-export async function addLocalFolder(
-  path: string,
-  signal?: AbortSignal,
-): Promise<LocalFoldersResponse> {
+export async function addLocalFolder(path: string, signal?: AbortSignal): Promise<LocalFoldersResponse> {
   const res = await apiPost<LocalFoldersResponse>('/api/local-folders/add', { path }, signal)
   if (res.ok !== false) notifyLocalFoldersChanged()
   return res
 }
 
-export async function pickAndAddLocalFolder(
-  title = '选择要添加到图库的本地文件夹',
-  signal?: AbortSignal,
-): Promise<{ added: boolean; path: string }> {
+export async function pickAndAddLocalFolder(title = '选择要添加到图库的本地文件夹',
+  signal?: AbortSignal): Promise<{ added: boolean; path: string }> {
   const picked = await pickLocalFolder('', title, signal)
   if (picked.cancelled || !picked.path) return { added: false, path: '' }
   await addLocalFolder(picked.path, signal)
   return { added: true, path: picked.path }
 }
 
-export async function removeLocalFolder(
-  path: string,
-  signal?: AbortSignal,
-): Promise<LocalFoldersResponse> {
+export async function removeLocalFolder(path: string, signal?: AbortSignal): Promise<LocalFoldersResponse> {
   const res = await apiPost<LocalFoldersResponse>('/api/local-folders/remove', { path }, signal)
   if (res.ok !== false) notifyLocalFoldersChanged()
   return res
 }
 
-export async function restoreAutoLocalFolders(
-  path?: string,
-  signal?: AbortSignal,
-): Promise<LocalFoldersResponse> {
-  const res = await apiPost<LocalFoldersResponse>(
-    '/api/local-folders/restore-auto',
-    path ? { path } : {},
-    signal,
-  )
+export async function restoreAutoLocalFolders(path?: string, signal?: AbortSignal): Promise<LocalFoldersResponse> {
+  const res = await apiPost<LocalFoldersResponse>('/api/local-folders/restore-auto', path ? { path } : {}, signal)
   if (res.ok !== false) notifyLocalFoldersChanged()
   return res
 }

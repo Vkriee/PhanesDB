@@ -25,10 +25,7 @@ function makeWorkKey(source: string, id: number): string {
 
 function cloneContext(ctx: DetailContext, preferSavedStripProgress: boolean): DetailContext {
   const { preferSavedStripProgress: _prev, ...rest } = ctx
-  const cloned: DetailContext = {
-    ...rest,
-    items: ctx.items.slice(),
-  }
+  const cloned: DetailContext = { ...rest, items: ctx.items.slice() }
   if (preferSavedStripProgress) {
     cloned.preferSavedStripProgress = true
   }
@@ -67,12 +64,8 @@ export function createTrashDetailReturnController() {
     const nextIdx = Math.max(0, Math.min(prevIdx - removedBefore, nextItems.length - 1))
     suspended = {
       ...suspended,
-      context: {
-        ...suspended.context,
-        items: nextItems,
-        currentIndex: nextIdx,
-        initialMediaIndex: suspended.context.initialMediaIndex,
-      },
+      context: { ...suspended.context, items: nextItems, currentIndex: nextIdx,
+        initialMediaIndex: suspended.context.initialMediaIndex },
     }
   }
 
@@ -90,10 +83,7 @@ export function createTrashDetailReturnController() {
         return
       }
       const keepStrip = Boolean(isStripActive)
-      suspended = {
-        context: cloneContext(ctx, keepStrip),
-        preferSavedStripProgress: keepStrip,
-      }
+      suspended = { context: cloneContext(ctx, keepStrip), preferSavedStripProgress: keepStrip }
     },
     recordInvalidatedWorks: (items: ReadonlyArray<TrashDetailInvalidationItem>): void => {
       if (!suspended || !Array.isArray(items) || items.length === 0) return
@@ -156,10 +146,8 @@ export function emitTrashDetailInvalidation(ev: TrashDetailInvalidationEvent): v
   }
 }
 
-export function dispatchRealtimeTrashDetailInvalidation(
-  msgType: string,
-  data: Record<string, unknown> | null | undefined,
-): void {
+export function dispatchRealtimeTrashDetailInvalidation(msgType: string, data: Record<string,
+  unknown> | null | undefined): void {
   if (!data) return
   if (msgType === 'work_deleted') {
     const id = Number(data.id || 0)

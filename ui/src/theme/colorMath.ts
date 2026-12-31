@@ -23,32 +23,20 @@ export function parseSimpleColor(input: string): RgbaColor | null {
   if (s.startsWith('#')) {
     const hex = s.slice(1)
     if (/^[0-9a-f]{3}$/.test(hex)) {
-      return {
-        r: parseInt(hex[0] + hex[0], 16),
-        g: parseInt(hex[1] + hex[1], 16),
-        b: parseInt(hex[2] + hex[2], 16),
-        a: 1,
-      }
+      return { r: parseInt(hex[0] + hex[0], 16), g: parseInt(hex[1] + hex[1], 16), b: parseInt(hex[2] + hex[2], 16),
+        a: 1 }
     }
     if (/^[0-9a-f]{4}$/.test(hex)) {
-      return {
-        r: parseInt(hex[0] + hex[0], 16),
-        g: parseInt(hex[1] + hex[1], 16),
-        b: parseInt(hex[2] + hex[2], 16),
-        a: parseInt(hex[3] + hex[3], 16) / 255,
-      }
+      return { r: parseInt(hex[0] + hex[0], 16), g: parseInt(hex[1] + hex[1], 16), b: parseInt(hex[2] + hex[2], 16),
+        a: parseInt(hex[3] + hex[3], 16) / 255 }
     }
     if (/^[0-9a-f]{6}$/.test(hex)) {
       const n = parseInt(hex, 16)
       return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: 1 }
     }
     if (/^[0-9a-f]{8}$/.test(hex)) {
-      return {
-        r: parseInt(hex.slice(0, 2), 16),
-        g: parseInt(hex.slice(2, 4), 16),
-        b: parseInt(hex.slice(4, 6), 16),
-        a: parseInt(hex.slice(6, 8), 16) / 255,
-      }
+      return { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16),
+        a: parseInt(hex.slice(6, 8), 16) / 255 }
     }
     return null
   }
@@ -72,12 +60,7 @@ export function parseSimpleColor(input: string): RgbaColor | null {
       a = parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : parseFloat(parts[3])
     }
     if (![r, g, b, a].every(Number.isFinite)) return null
-    return {
-      r: clamp(r, 0, 255),
-      g: clamp(g, 0, 255),
-      b: clamp(b, 0, 255),
-      a: clamp(a, 0, 1),
-    }
+    return { r: clamp(r, 0, 255), g: clamp(g, 0, 255), b: clamp(b, 0, 255), a: clamp(a, 0, 1) }
   }
 
   return null
@@ -210,10 +193,8 @@ export function evaluateCalcPercent(expr: string): number | null {
   return res
 }
 
-function parseColorMixStop(
-  stop: string,
-  resolveColor: (expr: string) => RgbaColor | null,
-): { color: RgbaColor; pct: number | null } | null {
+function parseColorMixStop(stop: string,
+  resolveColor: (expr: string) => RgbaColor | null): { color: RgbaColor; pct: number | null } | null {
   const s = stop.trim()
   // 切分末尾独立的百分比或 calc(...) 百分比
   let pct: number | null = null
@@ -275,20 +256,13 @@ export function mixSrgb(c1: RgbaColor, p1Pct: number | null, c2: RgbaColor, p2Pc
     return { r: 0, g: 0, b: 0, a: 0 }
   }
 
-  return {
-    r: clamp((c1.r * c1.a * w1 + c2.r * c2.a * w2) / premulA, 0, 255),
+  return { r: clamp((c1.r * c1.a * w1 + c2.r * c2.a * w2) / premulA, 0, 255),
     g: clamp((c1.g * c1.a * w1 + c2.g * c2.a * w2) / premulA, 0, 255),
-    b: clamp((c1.b * c1.a * w1 + c2.b * c2.a * w2) / premulA, 0, 255),
-    a: outA,
-  }
+    b: clamp((c1.b * c1.a * w1 + c2.b * c2.a * w2) / premulA, 0, 255), a: outA }
 }
 
 /** 展开字符串中的所有 var(--xxx) 引用（带循环保护）。 */
-export function expandVarReferences(
-  expr: string,
-  lookup: (name: string) => string | undefined,
-  depth = 0,
-): string {
+export function expandVarReferences(expr: string, lookup: (name: string) => string | undefined, depth = 0): string {
   if (depth > 16 || !expr.includes('var(')) return expr
   let out = ''
   let i = 0
@@ -322,10 +296,7 @@ export function expandVarReferences(
 }
 
 /** 解析单个 CSS 颜色表达式（支持嵌套 color-mix 与 var）。 */
-export function evaluateColorExpression(
-  expr: string,
-  lookup: (name: string) => string | undefined,
-): RgbaColor | null {
+export function evaluateColorExpression(expr: string, lookup: (name: string) => string | undefined): RgbaColor | null {
   const expanded = expandVarReferences(expr, lookup).trim()
   const simple = parseSimpleColor(expanded)
   if (simple) return simple
@@ -346,10 +317,7 @@ export function evaluateColorExpression(
 }
 
 /** 将阴影或其他复合值中内嵌的 color-mix(...) / var(...) 替换为具体 rgba/hex 值。 */
-export function evaluateCompositeCssValue(
-  expr: string,
-  lookup: (name: string) => string | undefined,
-): string {
+export function evaluateCompositeCssValue(expr: string, lookup: (name: string) => string | undefined): string {
   const expanded = expandVarReferences(expr, lookup).trim()
   const direct = evaluateColorExpression(expanded, lookup)
   if (direct) return formatCssColor(direct)
@@ -390,12 +358,8 @@ function relativeLuminance(c: RgbaColor): number {
 export function contrastRatio(fg: RgbaColor, bg: RgbaColor): number {
   const bgOpaque: RgbaColor = { r: bg.r, g: bg.g, b: bg.b, a: 1 }
   const a = clamp(fg.a, 0, 1)
-  const compositeFg: RgbaColor = {
-    r: fg.r * a + bgOpaque.r * (1 - a),
-    g: fg.g * a + bgOpaque.g * (1 - a),
-    b: fg.b * a + bgOpaque.b * (1 - a),
-    a: 1,
-  }
+  const compositeFg: RgbaColor = { r: fg.r * a + bgOpaque.r * (1 - a), g: fg.g * a + bgOpaque.g * (1 - a),
+    b: fg.b * a + bgOpaque.b * (1 - a), a: 1 }
   const l1 = relativeLuminance(compositeFg)
   const l2 = relativeLuminance(bgOpaque)
   const lighter = Math.max(l1, l2)

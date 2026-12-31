@@ -1,14 +1,7 @@
 // @role: 沉浸空间全局共享缩略图传输池（受控并发、blob URL 回收与作用域抢占）
-import {
-  createSpatialLruQueue,
-  DEFAULT_LRU_TASK_TIMEOUT_MS,
-  SPATIAL_PRIORITY,
-  type SpatialLoadPriority,
-  type SpatialLruCacheEntry,
-  type SpatialLruQueueController,
-  type SpatialLruQueueOptions,
-  type SpatialLruTaskValue,
-} from './spatialLruQueueCore.ts'
+import { createSpatialLruQueue, DEFAULT_LRU_TASK_TIMEOUT_MS, SPATIAL_PRIORITY, type SpatialLoadPriority,
+  type SpatialLruCacheEntry, type SpatialLruQueueController, type SpatialLruQueueOptions,
+  type SpatialLruTaskValue } from './spatialLruQueueCore.ts'
 
 export const DEFAULT_SHARED_THUMB_CONCURRENCY = 4
 export const DEFAULT_SHARED_THUMB_MAX_ENTRIES = 320
@@ -45,11 +38,7 @@ export interface SpatialThumbPool extends SpatialLruQueueController<string> {
   subscribeEvict: (listener: SpatialEvictListener) => () => void
   subscribeLoad: (listener: SpatialLoadListener) => () => void
   subscribeError: (listener: SpatialErrorListener) => () => void
-  fetchThumb: (
-    url: string,
-    signal: AbortSignal,
-    priority?: SpatialLoadPriority,
-  ) => Promise<SpatialLruTaskValue<string>>
+  fetchThumb: (url: string, signal: AbortSignal, priority?: SpatialLoadPriority) => Promise<SpatialLruTaskValue<string>>
 }
 
 function createAbortError(message: string): Error {
@@ -59,10 +48,8 @@ function createAbortError(message: string): Error {
 }
 
 /** 给 /api/thumb/ URL 附加后端优先级参数 p=0|1|2（绝不写入 LRU cache key） */
-export function appendThumbPriorityParam(
-  url: string,
-  priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT,
-): string {
+export function appendThumbPriorityParam(url: string,
+  priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT): string {
   if (!url || !url.includes('/api/thumb/')) return url
   const safePriority =
     priority === SPATIAL_PRIORITY.VIEWPORT ||
@@ -90,11 +77,8 @@ function isInvalidThumbContentType(resp: Response): string | null {
 }
 
 /** 通过 fetch + AbortSignal 拉取缩略图并转成受控 blob: URL；纯 Node 环境安全回退 */
-export async function fetchSpatialThumbWithSignal(
-  url: string,
-  signal: AbortSignal,
-  priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT,
-): Promise<SpatialLruTaskValue<string>> {
+export async function fetchSpatialThumbWithSignal(url: string, signal: AbortSignal,
+  priority: SpatialLoadPriority = SPATIAL_PRIORITY.VIEWPORT): Promise<SpatialLruTaskValue<string>> {
   if (!url) throw new Error('Empty thumb URL')
   if (signal.aborted) throw createAbortError(`Thumb fetch aborted: ${url}`)
 
@@ -110,10 +94,7 @@ export async function fetchSpatialThumbWithSignal(
   }
 
   const reqUrl = appendThumbPriorityParam(url, priority)
-  const fetchInit = {
-    signal,
-    priority: priority === SPATIAL_PRIORITY.VIEWPORT ? 'high' : 'low',
-  } as RequestInit
+  const fetchInit = { signal, priority: priority === SPATIAL_PRIORITY.VIEWPORT ? 'high' : 'low' } as RequestInit
 
   let resp = await fetch(reqUrl, fetchInit)
   if (!resp.ok) {
@@ -159,9 +140,7 @@ export function isSpatialThumbPool(value: unknown): value is SpatialThumbPool {
 }
 
 /** 创建可注入的缩略图托管池实例（供全局单例与单测隔离使用） */
-export function createSpatialThumbPool(
-  options: CreateSpatialThumbPoolOptions = {},
-): SpatialThumbPool {
+export function createSpatialThumbPool(options: CreateSpatialThumbPoolOptions = {}): SpatialThumbPool {
   const revokeObjectUrl = options.revokeObjectUrl ?? defaultRevokeObjectUrl
   const evictListeners = new Set<SpatialEvictListener>()
   const loadListeners = new Set<SpatialLoadListener>()
@@ -207,17 +186,11 @@ export function createSpatialThumbPool(
     }
   }
 
-  const queue = createSpatialLruQueue<string>({
-    maxEntries: options.maxEntries ?? DEFAULT_SHARED_THUMB_MAX_ENTRIES,
+  const queue = createSpatialLruQueue<string>({ maxEntries: options.maxEntries ?? DEFAULT_SHARED_THUMB_MAX_ENTRIES,
     maxBytes: options.maxBytes ?? DEFAULT_SHARED_THUMB_MAX_BYTES,
     maxConcurrency: options.maxConcurrency ?? DEFAULT_SHARED_THUMB_CONCURRENCY,
-    taskTimeoutMs: options.taskTimeoutMs ?? DEFAULT_LRU_TASK_TIMEOUT_MS,
-    now: options.now,
-    timers: options.timers,
-    onEvict: notifyEvict,
-    onLoad: notifyLoad,
-    onError: notifyError,
-  })
+    taskTimeoutMs: options.taskTimeoutMs ?? DEFAULT_LRU_TASK_TIMEOUT_MS, now: options.now, timers: options.timers,
+    onEvict: notifyEvict, onLoad: notifyLoad, onError: notifyError })
 
   function subscribeEvict(listener: SpatialEvictListener): () => void {
     evictListeners.add(listener)

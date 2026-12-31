@@ -49,11 +49,8 @@ export async function apiGet<T>(url: string, signal?: AbortSignal): Promise<T> {
   return res.json()
 }
 
-export async function apiPost<T>(
-  url: string,
-  body: unknown = {},
-  signalOrOpts?: AbortSignal | { signal?: AbortSignal; timeoutMs?: number },
-): Promise<T> {
+export async function apiPost<T>(url: string, body: unknown = {},
+  signalOrOpts?: AbortSignal | { signal?: AbortSignal; timeoutMs?: number }): Promise<T> {
   const outer = signalOrOpts ? ('aborted' in signalOrOpts ? signalOrOpts : signalOrOpts.signal) : undefined
   const ms = signalOrOpts && !('aborted' in signalOrOpts) ? signalOrOpts.timeoutMs ?? 0 : 0
   const ctrl = Number.isFinite(ms) && ms > 0 ? new AbortController() : null
@@ -65,12 +62,8 @@ export async function apiPost<T>(
   }
   const signal = ctrl?.signal ?? outer
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
-    })
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), ...(signal ? { signal } : {}) })
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }))
       throw new Error(err.error || `HTTP ${res.status}`)
@@ -85,17 +78,9 @@ export async function apiPost<T>(
   }
 }
 
-export async function apiPut<T>(
-  url: string,
-  body: unknown = {},
-  signal?: AbortSignal,
-): Promise<T> {
-  const res = await fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    ...(signal ? { signal } : {}),
-  })
+export async function apiPut<T>(url: string, body: unknown = {}, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), ...(signal ? { signal } : {}) })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || `HTTP ${res.status}`)
@@ -104,11 +89,8 @@ export async function apiPut<T>(
 }
 
 export async function apiPatch<T>(url: string, body: unknown = {}): Promise<T> {
-  const res = await fetch(url, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+  const res = await fetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || `HTTP ${res.status}`)
@@ -166,8 +148,7 @@ export const api = {
   bootstrap: () => apiGet<BootstrapResponse>('/api/bootstrap'),
   overview: () =>
     apiGet<{ summary: SummaryCounts; creators_tree: Record<string, CreatorItem[]>; cache_stats: CacheStats }>(
-      '/api/overview',
-    ),
+      '/api/overview'),
   overviewCacheStats: () =>
     apiGet<{ cache_stats: CacheStats }>('/api/overview?only=cache_stats'),
   gallery: (
@@ -178,6 +159,7 @@ export const api = {
       sort_by?: string
       source?: string
       preview_limit?: number
+      include_virtual_authors?: boolean
     },
     signal?: AbortSignal,
   ) => {
@@ -188,6 +170,7 @@ export const api = {
     if (params.sort_by) q.set('sort_by', params.sort_by)
     if (params.source) q.set('source', params.source)
     if (params.preview_limit !== undefined) q.set('preview_limit', String(params.preview_limit))
+    if (params.include_virtual_authors) q.set('include_virtual_authors', '1')
     return apiGet<GalleryResponse>(`/api/gallery?${q.toString()}`, signal)
   },
   works: (
@@ -198,6 +181,7 @@ export const api = {
       media_type?: string
       query?: string
       author_handle?: string
+      exclude_author?: boolean
       sort_by?: string
       rating_level?: WorkRatingLevel | string
       work_kind?: 'all' | 'works' | 'galleries'
@@ -214,6 +198,7 @@ export const api = {
     if (params.media_type && params.media_type !== 'all') q.set('media_type', params.media_type)
     if (params.query) q.set('query', params.query)
     if (params.author_handle) q.set('author_handle', params.author_handle)
+    if (params.exclude_author) q.set('exclude_author', '1')
     if (params.sort_by) q.set('sort_by', params.sort_by)
     if (params.rating_level) q.set('rating_level', params.rating_level)
     if (params.work_kind && params.work_kind !== 'all') q.set('work_kind', params.work_kind)
@@ -223,33 +208,21 @@ export const api = {
     return apiGet<WorksStreamResponse>(`/api/works?${q.toString()}`, signal)
   },
   seriesAutoLink: (source: string, creatorId: number, mode: 'incremental' | 'full' = 'incremental') =>
-    apiPost<{ ok: boolean } & SeriesAutoLinkJob>('/api/series/auto-link', {
-      source,
-      creator_id: creatorId,
-      mode,
-    }),
+    apiPost<{ ok: boolean } & SeriesAutoLinkJob>('/api/series/auto-link', { source, creator_id: creatorId, mode }),
   seriesAutoLinkActive: (source: string, creatorId: number) =>
     apiGet<{ ok: boolean; job: SeriesAutoLinkJob | null }>(
-      `/api/series/auto-link?source=${encodeURIComponent(source)}&creator_id=${creatorId}`,
-    ),
+      `/api/series/auto-link?source=${encodeURIComponent(source)}&creator_id=${creatorId}`),
   seriesAutoLinkCancel: (jobId: string, source: string) =>
-    apiPost<{ ok: boolean } & SeriesAutoLinkJob>(
-      `/api/series/auto-link/${encodeURIComponent(jobId)}/cancel`,
-      { source },
-    ),
+    apiPost<{ ok: boolean } & SeriesAutoLinkJob>(`/api/series/auto-link/${encodeURIComponent(jobId)}/cancel`,
+      { source }),
   listFolderSeries: (source: string, creatorId: number) =>
     apiGet<{ ok: boolean; items: SeriesFolderSummary[] }>(
-      `/api/series?source=${encodeURIComponent(source)}&creator_id=${creatorId}`,
-    ),
+      `/api/series?source=${encodeURIComponent(source)}&creator_id=${creatorId}`),
   seriesDetail: (seriesId: number, source: string) =>
     apiGet<WorkSeriesDetail>(`/api/series/${seriesId}?source=${encodeURIComponent(source)}`),
   createSeries: (source: string, creatorId: number, workIds: number[], title?: string) =>
-    apiPost<{ ok: boolean; series_id: number }>('/api/series', {
-      source,
-      creator_id: creatorId,
-      work_ids: workIds,
-      ...(title ? { title } : {}),
-    }),
+    apiPost<{ ok: boolean; series_id: number }>('/api/series', { source, creator_id: creatorId, work_ids: workIds,
+      ...(title ? { title } : {}) }),
   patchSeries: (
     seriesId: number,
     source: string,
@@ -261,10 +234,7 @@ export const api = {
       record_exclusions?: boolean
     },
   ) =>
-    apiPatch<{ ok: boolean; series_id: number; dissolved?: boolean }>(`/api/series/${seriesId}`, {
-      source,
-      ...patch,
-    }),
+    apiPatch<{ ok: boolean; series_id: number; dissolved?: boolean }>(`/api/series/${seriesId}`, { source, ...patch }),
   dissolveSeries: (seriesId: number, source: string, recordExclusions = true) =>
     apiDelete<{ ok: boolean }>(
       `/api/series/${seriesId}?source=${encodeURIComponent(source)}&record_exclusions=${
@@ -278,10 +248,7 @@ export const api = {
       favorite_count?: number
       work_ids?: number[]
       external_work_ids?: string[]
-    }>(`/api/series/${seriesId}/favorite`, {
-      source,
-      ...(desired !== undefined ? { is_favorite: desired } : {}),
-    }),
+    }>(`/api/series/${seriesId}/favorite`, { source, ...(desired !== undefined ? { is_favorite: desired } : {}) }),
   workDetail: (id: number, source?: string) =>
     apiGet<WorkDetail>(`/api/works/${id}${source ? `?source=${encodeURIComponent(source)}` : ''}`),
   toggleFavorite: (id: number, desired?: boolean, source?: string) =>
@@ -292,14 +259,9 @@ export const api = {
       is_favorite: boolean
       favorited_at: number
       favorite_count: number
-    }>(`/api/works/${id}/favorite`, {
-      ...(desired !== undefined ? { is_favorite: desired } : {}),
-      ...(source ? { source } : {}),
-    }),
-  onlineUnfavorite: (
-    id: number,
-    payload: { source?: string; actions?: string[]; also_delete_local?: boolean },
-  ) =>
+    }>(`/api/works/${id}/favorite`, { ...(desired !== undefined ? { is_favorite: desired } : {}),
+      ...(source ? { source } : {}) }),
+  onlineUnfavorite: (id: number, payload: { source?: string; actions?: string[]; also_delete_local?: boolean }) =>
     apiPost<{
       ok: boolean
       id: number
@@ -337,34 +299,19 @@ export const api = {
       deleted_work_ids: number[]
       removed_disk_files: number
       aborted_early: boolean
-    }>('/api/works/batch-online-unfavorite', {
-      ids,
-      source,
-      also_delete_local: payload.also_delete_local ?? true,
+    }>('/api/works/batch-online-unfavorite', { ids, source, also_delete_local: payload.also_delete_local ?? true,
       ...(payload.actions ? { actions: payload.actions } : {}),
       ...(payload.throttle_sec !== undefined ? { throttle_sec: payload.throttle_sec } : {}),
-      ...(payload.series_ids?.length ? { series_ids: payload.series_ids } : {}),
-    }),
-  blacklistWorks: (
-    ids: number[],
-    source: string,
-    deleteFiles = true,
-    reason = '',
-    seriesIds?: number[],
-  ) =>
+      ...(payload.series_ids?.length ? { series_ids: payload.series_ids } : {}) }),
+  blacklistWorks: (ids: number[], source: string, deleteFiles = true, reason = '', seriesIds?: number[]) =>
     apiPost<{
       ok: boolean
       source: string
       blacklisted_count?: number
       deleted_work_ids: number[]
       removed_disk_files?: number
-    }>('/api/works/blacklist', {
-      ids,
-      source,
-      delete_files: deleteFiles,
-      ...(reason ? { reason } : {}),
-      ...(seriesIds?.length ? { series_ids: seriesIds } : {}),
-    }),
+    }>('/api/works/blacklist', { ids, source, delete_files: deleteFiles, ...(reason ? { reason } : {}),
+      ...(seriesIds?.length ? { series_ids: seriesIds } : {}) }),
   deleteWork: (id: number, deleteFiles = true, source?: string) =>
     apiDelete<{ deleted_work_id: number; removed_disk_files: number }>(
       `/api/works/${id}?delete_files=${deleteFiles ? '1' : '0'}${
@@ -373,15 +320,9 @@ export const api = {
     ),
   listFavoriteFolders: (pluginId: string) =>
     apiGet<{ ok: boolean; source: string; folders: FavoriteFolderOption[] }>(
-      `/api/plugins/${encodeURIComponent(pluginId)}/favorite-folders`,
-    ),
-  moveFavoriteWorks: (
-    ids: number[],
-    source: string,
-    targetFolderId: string,
-    throttleSec?: number,
-    seriesIds: number[] = [],
-  ) =>
+      `/api/plugins/${encodeURIComponent(pluginId)}/favorite-folders`),
+  moveFavoriteWorks: (ids: number[], source: string, targetFolderId: string, throttleSec?: number,
+    seriesIds: number[] = []) =>
     apiPost<{
       ok: boolean
       partial: boolean
@@ -402,13 +343,9 @@ export const api = {
       moved_count: number
       queued_count: number
       aborted_early: boolean
-    }>('/api/works/move-favorite', {
-      ids,
-      source,
-      target_folder_id: targetFolderId,
+    }>('/api/works/move-favorite', { ids, source, target_folder_id: targetFolderId,
       ...(seriesIds.length ? { series_ids: seriesIds } : {}),
-      ...(throttleSec !== undefined ? { throttle_sec: throttleSec } : {}),
-    }),
+      ...(throttleSec !== undefined ? { throttle_sec: throttleSec } : {}) }),
   getTrash: (
     params: {
       source?: string
@@ -474,26 +411,15 @@ export const api = {
       trash_count: number
     }>('/api/trash/empty', { force_local: forceLocal }),
   creatorDetail: (id: number, source?: string, signal?: AbortSignal) =>
-    apiGet<CreatorItem>(
-      `/api/creators/${id}${source ? `?source=${encodeURIComponent(source)}` : ''}`,
-      signal,
-    ),
+    apiGet<CreatorItem>(`/api/creators/${id}${source ? `?source=${encodeURIComponent(source)}` : ''}`, signal),
   searchSuggest: (q: string, limit = 10) =>
-    apiGet<SearchSuggestionsResponse>(
-      `/api/search/suggest?q=${encodeURIComponent(q)}&limit=${limit}`,
-    ),
-  nlTagSearch: (
-    query: string,
-    opts?: { source?: string; model?: string; reasoning_effort?: string; signal?: AbortSignal },
-  ) =>
+    apiGet<SearchSuggestionsResponse>(`/api/search/suggest?q=${encodeURIComponent(q)}&limit=${limit}`),
+  nlTagSearch: (query: string,
+    opts?: { source?: string; model?: string; reasoning_effort?: string; signal?: AbortSignal }) =>
     apiPost<NlTagSearchResponse>(
       '/api/search/nl-tags',
-      {
-        query,
-        ...(opts?.source ? { source: opts.source } : {}),
-        ...(opts?.model ? { model: opts.model } : {}),
-        ...(opts?.reasoning_effort ? { reasoning_effort: opts.reasoning_effort } : {}),
-      },
+      { query, ...(opts?.source ? { source: opts.source } : {}), ...(opts?.model ? { model: opts.model } : {}),
+        ...(opts?.reasoning_effort ? { reasoning_effort: opts.reasoning_effort } : {}) },
       { ...(opts?.signal ? { signal: opts.signal } : {}), timeoutMs: 95_000 },
     ),
   getSettings: () => apiGet<AppSettings>('/api/settings'),
@@ -517,27 +443,18 @@ export const api = {
       ok: boolean
       user_data_dir: string
       profiles: ChromeProfileItem[]
-    }>(
-      addr
-        ? `/api/plugins/chrome-profiles?addr=${encodeURIComponent(addr)}`
-        : '/api/plugins/chrome-profiles',
-    ),
+    }>(addr ? `/api/plugins/chrome-profiles?addr=${encodeURIComponent(addr)}` : '/api/plugins/chrome-profiles'),
   cdpHubStatus: (signal?: AbortSignal) =>
     apiGet<{ ok: boolean; status: CdpHubStatus }>('/api/plugins/cdp-status', signal),
   disconnectCdpHub: (addr?: string) =>
-    apiPost<{ ok: boolean; disconnected: number; status: CdpHubStatus }>(
-      '/api/plugins/cdp-disconnect',
-      addr ? { addr } : {},
-    ),
+    apiPost<{ ok: boolean; disconnected: number; status: CdpHubStatus }>('/api/plugins/cdp-disconnect',
+      addr ? { addr } : {}),
   savePluginConfig: (pluginId: string, patch: Record<string, any>) =>
     apiPost<{ ok: boolean; plugin: PluginItem }>(`/api/plugins/${pluginId}/config`, patch),
   startPlugin: (pluginId: string, body: { mode?: string; single_creator?: string } = {}) =>
     apiPost<{ ok: boolean; already_running?: boolean; status?: PluginStatus }>(`/api/plugins/${pluginId}/start`, body),
   stopPlugin: (pluginId: string, body?: { clear_queue?: boolean }) =>
-    apiPost<{ ok: boolean; status?: PluginStatus }>(
-      `/api/plugins/${pluginId}/stop`,
-      body ?? { clear_queue: true },
-    ),
+    apiPost<{ ok: boolean; status?: PluginStatus }>(`/api/plugins/${pluginId}/stop`, body ?? { clear_queue: true }),
   crawlPluginTarget: (
     pluginId: string,
     body: {
@@ -557,17 +474,12 @@ export const api = {
     }>(`/api/plugins/${encodeURIComponent(pluginId)}/crawl-target`, body),
   removePluginQueueTask: (pluginId: string, taskId: string) =>
     apiDelete<{ ok: boolean; removed: boolean; task_id: string; status: PluginStatus }>(
-      `/api/plugins/${encodeURIComponent(pluginId)}/queue/${encodeURIComponent(taskId)}`,
-    ),
+      `/api/plugins/${encodeURIComponent(pluginId)}/queue/${encodeURIComponent(taskId)}`),
   clearPluginQueue: (pluginId: string) =>
     apiPost<{ ok: boolean; cleared: number; status: PluginStatus }>(
-      `/api/plugins/${encodeURIComponent(pluginId)}/queue/clear`,
-      {},
-    ),
+      `/api/plugins/${encodeURIComponent(pluginId)}/queue/clear`, {}),
   syncPluginCookies: (pluginId: string) =>
-    apiPost<{ ok: boolean; status_text: string; plugin: PluginItem }>(
-      `/api/plugins/${pluginId}/sync-cookies`,
-    ),
+    apiPost<{ ok: boolean; status_text: string; plugin: PluginItem }>(`/api/plugins/${pluginId}/sync-cookies`),
   syncPluginCollects: (pluginId: string) =>
     apiPost<{
       ok: boolean
@@ -576,24 +488,17 @@ export const api = {
       status_text: string
       plugin: PluginItem
     }>(`/api/plugins/${pluginId}/sync-collects`),
-  pluginTargetPreviews: (
-    pluginId: string,
-    body: { targets?: string[]; preview_limit?: number } = {},
-  ) =>
+  pluginTargetPreviews: (pluginId: string, body: { targets?: string[]; preview_limit?: number } = {}) =>
     apiPost<{ ok: boolean; source: string; items: Record<string, CreatorItem> }>(
-      `/api/plugins/${encodeURIComponent(pluginId)}/target-previews`,
-      body,
-    ),
+      `/api/plugins/${encodeURIComponent(pluginId)}/target-previews`, body),
   resolvePluginTargets: (pluginId: string, text: string, listKey?: string) =>
     apiPost<{
       ok: boolean
       targets: string[]
       resolved: Array<{ url?: string; sec_user_id?: string; [k: string]: any }>
       failed: Array<{ url?: string; raw?: string; reason: string; message: string }>
-    }>(
-      `/api/plugins/${encodeURIComponent(pluginId)}/resolve-targets`,
-      listKey ? { text, list_key: listKey } : { text },
-    ),
+    }>(`/api/plugins/${encodeURIComponent(pluginId)}/resolve-targets`,
+      listKey ? { text, list_key: listKey } : { text }),
   runPluginAction: <T = Record<string, any>>(
     pluginId: string,
     action: string,
@@ -604,10 +509,7 @@ export const api = {
     signal?: AbortSignal,
   ) =>
     apiPost<{ ok: boolean; status: string; data: T }>(
-      `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`,
-      body,
-      signal,
-    ),
+      `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`, body, signal),
   triggerPluginAction: (endpoint: string, method = 'POST', body: Record<string, any> = {}) => {
     const m = method.toUpperCase()
     if (m === 'GET') return apiGet<Record<string, any>>(endpoint)
@@ -620,22 +522,13 @@ export const api = {
     apiPost<{ session: HuntSessionItem }>('/api/plugins/hunter/sessions', body),
   getHunterSession: (sessionId: string) =>
     apiGet<{ session: HuntSessionItem }>(`/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}`),
-  updateHunterSession: (
-    sessionId: string,
-    patch: { title?: string; policy?: Partial<HuntPolicy> },
-  ) =>
-    apiPatch<{ session: HuntSessionItem }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}`,
-      patch,
-    ),
+  updateHunterSession: (sessionId: string, patch: { title?: string; policy?: Partial<HuntPolicy> }) =>
+    apiPatch<{ session: HuntSessionItem }>(`/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}`, patch),
   deleteHunterSession: (sessionId: string) =>
-    apiDelete<{ ok: boolean; deleted: boolean }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}`,
-    ),
+    apiDelete<{ ok: boolean; deleted: boolean }>(`/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}`),
   hunterMessages: (sessionId: string, limit = 100) =>
     apiGet<{ messages: HuntMessageItem[] }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`,
-    ),
+      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`),
   hunterChat: (sessionId: string, content: string) =>
     apiPost<{
       ok: boolean
@@ -648,8 +541,7 @@ export const api = {
     const q = new URLSearchParams({ limit: String(limit) })
     if (decision) q.set('decision', decision)
     return apiGet<{ items: HuntCandidateItem[] }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/results?${q.toString()}`,
-    )
+      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/results?${q.toString()}`)
   },
   acceptHunterCandidate: (sessionId: string, candidateId: number, alsoFavorite = false) =>
     apiPost<{
@@ -657,31 +549,24 @@ export const api = {
       candidate: HuntCandidateItem
       session: HuntSessionItem
       work_row_id: number
-    }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/results/${candidateId}/accept`,
-      { also_favorite: alsoFavorite },
-    ),
+    }>(`/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/results/${candidateId}/accept`,
+      { also_favorite: alsoFavorite }),
   rejectHunterCandidate: (sessionId: string, candidateId: number) =>
     apiPost<{
       ok: boolean
       candidate: HuntCandidateItem
       session: HuntSessionItem
       removed_file: boolean
-    }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/results/${candidateId}/reject`,
-    ),
+    }>(`/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/results/${candidateId}/reject`),
   startHunterSession: (sessionId: string) =>
     apiPost<{ ok: boolean; status?: Record<string, any> }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/start`,
-    ),
+      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/start`),
   pauseHunterSession: (sessionId: string) =>
     apiPost<{ ok: boolean; paused?: boolean; status?: Record<string, any> }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/pause`,
-    ),
+      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/pause`),
   stopHunterSession: (sessionId: string) =>
     apiPost<{ ok: boolean; status?: Record<string, any> }>(
-      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/stop`,
-    ),
+      `/api/plugins/hunter/sessions/${encodeURIComponent(sessionId)}/stop`),
   systemOpen: (action: 'url' | 'folder' | 'select_file' | 'plugins_dir', target = '') =>
     apiPost<{ ok: boolean }>('/api/system/open', { action, target }),
   openNewWindow: () => apiPost<{ ok: boolean }>('/api/window/new'),
@@ -693,14 +578,10 @@ export const api = {
   aiTagPurgeModelData: (payload: AiModelPurgePayload) =>
     apiPost<AiModelPurgeResponse>('/api/ai-tag/models/purge', payload),
   aiTagDownloadModel: (modelId: string, force = false) =>
-    apiPost<{ ok: boolean; download: AiModelDownloadState }>('/api/ai-tag/models/download', {
-      model_id: modelId,
-      force,
-    }),
+    apiPost<{ ok: boolean; download: AiModelDownloadState }>('/api/ai-tag/models/download', { model_id: modelId,
+      force }),
   aiTagCancelModelDownload: (modelId: string) =>
-    apiPost<{ ok: boolean; model_id: string }>('/api/ai-tag/models/download/cancel', {
-      model_id: modelId,
-    }),
+    apiPost<{ ok: boolean; model_id: string }>('/api/ai-tag/models/download/cancel', { model_id: modelId }),
   aiTagSwitchModels: (payload: {
     active_wd_model?: string
     active_face_model?: string
@@ -708,15 +589,10 @@ export const api = {
     fp16_enabled?: boolean
     questionable_as_r18?: boolean
   }) =>
-    apiPost<{ ok: boolean; config: AiTaggingConfig }>(
-      '/api/ai-tag/models/switch',
-      payload,
-    ),
+    apiPost<{ ok: boolean; config: AiTaggingConfig }>('/api/ai-tag/models/switch', payload),
   aiTagFolderStats: (source: string, creatorId: number, signal?: AbortSignal) =>
-    apiGet<AiFolderStats>(
-      `/api/ai-tag/folder-stats?source=${encodeURIComponent(source)}&creator_id=${creatorId}`,
-      signal,
-    ),
+    apiGet<AiFolderStats>(`/api/ai-tag/folder-stats?source=${encodeURIComponent(source)}&creator_id=${creatorId}`,
+      signal),
   aiTagStartJob: (body: AiTaggingOptions & { source: string; creator_id: number }) =>
     apiPost<{ ok: boolean; job: AiTagJobStatus }>('/api/ai-tag/jobs', body),
   aiTagRestoreJobs: (source?: string, creatorId?: number) => {
@@ -738,9 +614,7 @@ export const api = {
     return apiGet<{ jobs: AiTagJobStatus[] }>(`/api/ai-tag/jobs?${q.toString()}`)
   },
   aiTagCancelJob: (jobId: string) =>
-    apiPost<{ ok: boolean; job: AiTagJobStatus }>(
-      `/api/ai-tag/jobs/${encodeURIComponent(jobId)}/cancel`,
-    ),
+    apiPost<{ ok: boolean; job: AiTagJobStatus }>(`/api/ai-tag/jobs/${encodeURIComponent(jobId)}/cancel`),
   aiTagClear: (source: string, creatorId: number, workIds?: number[]) =>
     apiPost<{
       ok: boolean
@@ -748,11 +622,8 @@ export const api = {
       creator_id: number
       cleared_work_ids: number[]
       cleared_work_count: number
-    }>('/api/ai-tag/clear', {
-      source,
-      creator_id: creatorId,
-      ...(workIds && workIds.length > 0 ? { work_ids: workIds } : {}),
-    }),
+    }>('/api/ai-tag/clear', { source, creator_id: creatorId,
+      ...(workIds && workIds.length > 0 ? { work_ids: workIds } : {}) }),
   aiTagApplyThresholds: (body: {
     general?: number
     character?: number
