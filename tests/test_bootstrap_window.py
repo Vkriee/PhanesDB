@@ -258,10 +258,14 @@ class TestBootstrapMainFallback(unittest.TestCase):
   def test_spawn_cli_console_errors_when_only_pythonw_available(self) -> None:
     with tempfile.TemporaryDirectory() as tmp:
       fake_pyw = os.path.join(tmp, "pythonw.exe")
+      fake_store_py = os.path.join(tmp, "Microsoft", "WindowsApps", "python.exe")
+      os.makedirs(os.path.dirname(fake_store_py), exist_ok=True)
       with open(fake_pyw, "wb") as f:
         f.write(b"")
+      with open(fake_store_py, "wb") as f:
+        f.write(b"")
       with mock.patch.object(bootstrap.sys, "executable", fake_pyw), mock.patch.object(
-        bootstrap.shutil, "which", return_value=r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\python.exe"
+        bootstrap.shutil, "which", return_value=fake_store_py
       ), mock.patch.object(bootstrap, "_show_error_box") as mock_msg, mock.patch.object(
         bootstrap.subprocess, "Popen"
       ) as mock_popen:

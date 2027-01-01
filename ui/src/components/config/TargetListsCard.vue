@@ -8,6 +8,7 @@ import type {
   PluginItem,
   PluginSchemaSection,
   PluginTargetItemFilter,
+  PluginTargetItemPrompt,
   PluginTargetRef,
 } from '../../types'
 import { getPluginManifest, isLocalFolderSource } from '../../utils/pluginRegistry'
@@ -70,19 +71,36 @@ const itemFilter = computed<PluginTargetItemFilter | null>(() => {
   return f
 })
 
+const itemPrompt = computed<PluginTargetItemPrompt | null>(() => {
+  const p = primaryList.value?.item_prompt
+  if (!p || !String(p.key || '').trim()) return null
+  return p
+})
+
+const promptDrafts = ref<Record<string, string>>({})
+const focusedPromptKey = ref('')
+const activePromptSaveKey = ref('')
+
 function itemKey(target: string): string {
   return normalizeTargetKey(target, Boolean(targetUi.value.case_insensitive))
 }
 
-function getCurrentFilterMap(): Record<string, any> {
-  const filter = itemFilter.value
-  if (!filter) return {}
-  const raw = getNested(props.config, filter.key)
+function getConfigMap(keyPath: string): Record<string, any> {
+  if (!keyPath) return {}
+  const raw = getNested(props.config, keyPath)
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   return raw as Record<string, any>
 }
 
-function findFilterEntryKey(map: Record<string, any>, target: string): string | null {
+function getCurrentFilterMap(): Record<string, any> {
+  return itemFilter.value ? getConfigMap(itemFilter.value.key) : {}
+}
+
+function getCurrentPromptMap(): Record<string, any> {
+  return itemPrompt.value ? getConfigMap(itemPrompt.value.key) : {}
+}
+
+function findEntryKey(map: Record<string, any>, target: string): string | null {
   const normKey = itemKey(target)
   if (normKey && Object.prototype.hasOwnProperty.call(map, normKey)) return normKey
   if (target && Object.prototype.hasOwnProperty.call(map, target)) return target
@@ -97,7 +115,7 @@ function getItemFilterValue(target: string): string {
   const filter = itemFilter.value
   if (!filter) return ''
   const map = getCurrentFilterMap()
-  const entryKey = findFilterEntryKey(map, target)
+  const entryKey = findEntryKey(map, target)
   const rawVal = entryKey !== null ? map[entryKey] : undefined
   const candidate = typeof rawVal === 'string' ? rawVal.trim() : ''
   if (filter.options.some((opt) => opt.value === candidate)) {
@@ -105,6 +123,104 @@ function getItemFilterValue(target: string): string {
   }
   return filter.default
 }
+
+function getStoredPromptValue(target: string): string {
+  const promptCfg = itemPrompt.value
+  if (!promptCfg) return ''
+  const map = getCurrentPromptMap()
+  const entryKey = findEntryKey(map, target)
+  const rawVal = entryKey !== null ? map[entryKey] : undefined
+  return typeof rawVal === 'string' ? rawVal.trim() : ''
+}
+
+function getPromptDraft(target: string): string {
+  const key = itemKey(target)
+  if (Object.prototype.hasOwnProperty.call(promptDrafts.value, key)) {
+    return promptDrafts.value[key]
+  }
+  return getStoredPromptValue(target)
+}
+
+function onPromptFocus(target: string) {
+  const key = itemKey(target)
+  focusedPromptKey.value = key
+  if (!Object.prototype.hasOwnProperty.call(promptDrafts.value, key)) {
+    promptDrafts.value[key] = getStoredPromptValue(target)
+  }
+}
+
+function onPromptInput(target: string, val: string) {
+  const key = itemKey(target)
+  promptDrafts.value[key] = val
+}
+
+function onPromptEnter(ev: Event) {
+  const el = ev.target as HTMLInputElement | null
+  el?.blur()
+}
+
+function commitPrompt(target: string) {
+  const promptCfg = itemPrompt.value
+  const key = itemKey(target)
+  if (focusedPromptKey.value === key) {
+    focusedPromptKey.value = ''
+  }
+  if (!promptCfg || !key) return
+
+  const maxLen = Math.max(1, Number(promptCfg.max_length || 2000))
+  const raw = Object.prototype.hasOwnProperty.call(promptDrafts.value, key)
+    ? promptDrafts.value[key]
+    : getStoredPromptValue(target)
+  const nextVal = raw.trim().slice(0, maxLen)
+  const storedVal = getStoredPromptValue(target)
+  if (nextVal === storedVal) {
+    delete promptDrafts.value[key]
+    return
+  }
+
+  const currentMap = getCurrentPromptMap()
+  const existingKey = findEntryKey(currentMap, target)
+  const patchMap: Record<string, string> = { [key]: nextVal }
+  if (existingKey && existingKey !== key) {
+    patchMap[existingKey] = ''
+  }
+  promptDrafts.value[key] = nextVal
+  activePromptSaveKey.value = key
+  const label = itemDisplay(target, false)
+  const fieldLabel = String(promptCfg.label || '偏好').trim() || '偏好'
+  const msg = nextVal ? `已更新 ${label} 的${fieldLabel}` : `已清空 ${label} 的${fieldLabel}`
+  emit('save', buildPatch(promptCfg.key, patchMap), props.section.id, msg)
+}
+
+function promptRowStatus(target: string): 'saving' | 'saved' | 'error' | '' {
+  const key = itemKey(target)
+  if (!key || activePromptSaveKey.value !== key) return ''
+  if (props.saveState === 'saving' || props.saveState === 'saved' || props.saveState === 'error') {
+    return props.saveState
+  }
+  return ''
+}
+
+watch(
+  () => (itemPrompt.value ? getNested(props.config, itemPrompt.value.key) : null),
+  () => {
+    for (const k of Object.keys(promptDrafts.value)) {
+      if (k !== focusedPromptKey.value) {
+        delete promptDrafts.value[k]
+      }
+    }
+  },
+  { deep: true },
+)
+
+watch(
+  () => props.saveState,
+  (state) => {
+    if (state === 'idle' || !state) {
+      activePromptSaveKey.value = ''
+    }
+  },
+)
 
 function mergePatches(base: Record<string, any>, extra: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = { ...base }
@@ -128,7 +244,7 @@ function setItemFilterValue(target: string, value: string) {
   if (getItemFilterValue(target) === value) return
 
   const currentMap = getCurrentFilterMap()
-  const existingKey = findFilterEntryKey(currentMap, target)
+  const existingKey = findEntryKey(currentMap, target)
   // 显式写入 value（即使等于 filter.default），避免后端 _deep_merge 保留旧键值
   const nextMap: Record<string, any> = { ...currentMap, [key]: value }
   if (existingKey && existingKey !== key) {
@@ -291,7 +407,7 @@ function commitRemoveTarget(target: string) {
   const filter = itemFilter.value
   if (filter) {
     const currentMap = getCurrentFilterMap()
-    const existingKey = findFilterEntryKey(currentMap, target)
+    const existingKey = findEntryKey(currentMap, target)
     if (existingKey !== null) {
       const nextMap: Record<string, any> = { ...currentMap, [keyToRemove]: filter.default }
       if (existingKey !== keyToRemove) {
@@ -299,6 +415,19 @@ function commitRemoveTarget(target: string) {
       }
       patch = mergePatches(patch, buildPatch(filter.key, nextMap))
     }
+  }
+  const promptCfg = itemPrompt.value
+  if (promptCfg) {
+    const currentPromptMap = getCurrentPromptMap()
+    const existingPromptKey = findEntryKey(currentPromptMap, target)
+    if (existingPromptKey !== null) {
+      const promptPatch: Record<string, string> = { [keyToRemove]: '' }
+      if (existingPromptKey !== keyToRemove) {
+        promptPatch[existingPromptKey] = ''
+      }
+      patch = mergePatches(patch, buildPatch(promptCfg.key, promptPatch))
+    }
+    delete promptDrafts.value[keyToRemove]
   }
   emit('save', patch, props.section.id, `已移除 ${label}`)
 }
@@ -360,37 +489,57 @@ function removeTarget(target: string) {
 
     <!-- 等高图库式画师名单 -->
     <div v-if="targets.length > 0" class="rows-surface">
-      <TargetGalleryRow v-for="target in targets" :key="itemKey(target)" :source="source" :title="rowTitle(target)"
-        :subtitle="rowSubtitle(target)" :creator="creatorForTarget(target)" :thumb-height="thumbHeight" empty-hint="待抓取"
-        @open-creator="(c) => emit('selectCreator', c.id, c.source)">
-        <template #actions>
-          <div v-if="itemFilter" class="item-filter-group" @click.stop>
-            <button v-for="opt in itemFilter.options" :key="opt.value" type="button" class="item-filter-btn"
-              :class="{
-                active: getItemFilterValue(target) === opt.value,
-                custom:
-                  getItemFilterValue(target) === opt.value &&
-                  opt.value !== itemFilter.default,
+      <div v-for="target in targets" :key="itemKey(target)" class="target-entry">
+        <TargetGalleryRow :source="source" :title="rowTitle(target)"
+          :subtitle="rowSubtitle(target)" :creator="creatorForTarget(target)" :thumb-height="thumbHeight" empty-hint="待抓取"
+          @open-creator="(c) => emit('selectCreator', c.id, c.source)">
+          <template #actions>
+            <div v-if="itemFilter" class="item-filter-group" @click.stop>
+              <button v-for="opt in itemFilter.options" :key="opt.value" type="button" class="item-filter-btn"
+                :class="{
+                  active: getItemFilterValue(target) === opt.value,
+                  custom:
+                    getItemFilterValue(target) === opt.value &&
+                    opt.value !== itemFilter.default,
+                }"
+                :aria-pressed="getItemFilterValue(target) === opt.value"
+                @click.stop="setItemFilterValue(target, opt.value)">
+                {{ opt.label }}
+              </button>
+            </div>
+            <SingleCrawlActionBtn :plugin="plugin"
+              :target-ref="{
+                kind: 'config_target',
+                field: targetKey,
+                value: target,
+                label: rowTitle(target),
               }"
-              :aria-pressed="getItemFilterValue(target) === opt.value"
-              @click.stop="setItemFilterValue(target, opt.value)">
-              {{ opt.label }}
+              :match-values="[target, itemKey(target), creatorForTarget(target)?.handle, creatorForTarget(target)?.external_id]"
+              @notify="emit('notify', $event)" />
+            <button type="button" class="remove-btn" :data-tip="`移出列表`" @click="removeTarget(target)">
+              <span class="remove-ico" v-html="ICONS.clear"></span>
             </button>
+          </template>
+        </TargetGalleryRow>
+
+        <div v-if="itemPrompt" class="item-prompt-row" @click.stop>
+          <span v-if="itemPrompt.label" class="item-prompt-label">{{ itemPrompt.label }}</span>
+          <div class="item-prompt-input-wrap" :class="{ filled: Boolean(getPromptDraft(target).trim()) }">
+            <input :value="getPromptDraft(target)" type="text" class="item-prompt-input"
+              :placeholder="itemPrompt.placeholder || '留空则按默认规则处理'" :maxlength="itemPrompt.max_length || 2000"
+              autocomplete="off" spellcheck="false"
+              @focus="onPromptFocus(target)"
+              @input="onPromptInput(target, ($event.target as HTMLInputElement).value)"
+              @blur="commitPrompt(target)"
+              @keydown.enter.prevent="onPromptEnter($event)" />
+            <span v-if="promptRowStatus(target) === 'saving'" class="item-prompt-pill saving">保存中...</span>
+            <span v-else-if="promptRowStatus(target) === 'saved'" class="item-prompt-pill saved">
+              <span class="save-ico" v-html="ICONS.check"></span>已保存
+            </span>
+            <span v-else-if="promptRowStatus(target) === 'error'" class="item-prompt-pill error">保存失败</span>
           </div>
-          <SingleCrawlActionBtn :plugin="plugin"
-            :target-ref="{
-              kind: 'config_target',
-              field: targetKey,
-              value: target,
-              label: rowTitle(target),
-            }"
-            :match-values="[target, itemKey(target), creatorForTarget(target)?.handle, creatorForTarget(target)?.external_id]"
-            @notify="emit('notify', $event)" />
-          <button type="button" class="remove-btn" :data-tip="`移出列表`" @click="removeTarget(target)">
-            <span class="remove-ico" v-html="ICONS.clear"></span>
-          </button>
-        </template>
-      </TargetGalleryRow>
+        </div>
+      </div>
     </div>
 
     <div v-else class="empty-surface">
@@ -428,6 +577,31 @@ function removeTarget(target: string) {
 .add-ico { display: inline-flex; width: 12px; height: 12px; }
 
 .rows-surface { border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-surface); overflow: hidden; }
+
+.target-entry { border-bottom: 1px solid var(--border-subtle); }
+.target-entry:last-child { border-bottom: none; }
+.target-entry :deep(.tg-row) { border-bottom: none; }
+
+.item-prompt-row { display: flex; align-items: center; gap: 8px; padding: 0 12px 9px 58px; }
+.item-prompt-label { flex-shrink: 0; font-size: 11px; color: var(--text-muted); user-select: none; }
+.item-prompt-input-wrap { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 9px;
+  border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--bg-input);
+  transition: border-color 0.14s ease, background-color 0.14s ease; }
+.item-prompt-input-wrap:hover { border-color: var(--border-strong); }
+.item-prompt-input-wrap:focus-within { border-color: var(--accent); }
+.item-prompt-input-wrap.filled { border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle)); }
+.item-prompt-input { flex: 1; min-width: 0; height: 100%; border: none; background: transparent; color: var(--text-primary);
+  font-size: 12px; outline: none; }
+.item-prompt-input::placeholder { color: var(--text-muted); }
+.item-prompt-pill { flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; line-height: 1;
+  padding: 2px 6px; border-radius: 999px; }
+.item-prompt-pill.saving { color: var(--accent); background: var(--accent-soft); }
+.item-prompt-pill.saved { color: var(--status-success); background: var(--status-success-bg); }
+.item-prompt-pill.error { color: var(--status-danger); background: var(--status-danger-bg); }
+
+@media (max-width: 720px) {
+  .item-prompt-row { padding-left: 12px; }
+}
 
 .empty-surface { border-radius: 10px; border: 1px dashed var(--border-subtle); background: var(--bg-surface); padding: 28px 16px;
   text-align: center; font-size: 12.5px; color: var(--text-muted); }

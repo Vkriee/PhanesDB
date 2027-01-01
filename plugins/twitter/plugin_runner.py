@@ -39,7 +39,6 @@ for _p in (PROJECT_ROOT, PLUGIN_DIR):
   if _p not in sys.path:
     sys.path.insert(0, _p)
 
-from api_client import TwitterApiClient, TwitterAuthError
 from chrome import chrome
 import config
 from core_hooks import inspect_twitter_cookies, verify_twitter_login
@@ -47,6 +46,7 @@ from core.creeper import Engine, logger, settings as creeper_settings
 from core.creeper._log import _LEVEL_TO_NAME, logLevel
 from core.plugin_sdk import SlidingThroughputMeter, resolve_plugin_proxy_settings
 from spider import Library, LikesSpider, MediasSpider, set_event_emitter
+from twifork import AUTH_FATAL_ERRORS, TwiforkClient, format_cookie_header_from_map
 
 EVENT_PREFIX = "@@EVENT@@"
 _STDOUT_LOCK = threading.Lock()
@@ -153,6 +153,49 @@ async def _resolve_self_uid(cfg_data: dict[str, Any]) -> str:
     config.persist_account_name(acct)
   return str(meta.get("uid") or "").strip()
 
+async def _resolve_self_identity(cfg_data: dict[str, Any], *, is_api_mode: bool,
+  api_client: Any = None) -> tuple[str, str]:
+  """解析当前登录账号的 (@screen_name, uid)：接口模式全程走 TwiforkClient，避免裸 httpx 请求。"""
+  if is_api_mode and api_client is not None:
+    acct = config.normalize_xid(config.auth_account_name)
+    uid = str(config.auth_uid or "").strip()
+    if not uid.isdigit():
+      uid = ""
+    if not uid and config.auth_cookies:
+      cookie_uid = str(inspect_twitter_cookies(str(config.auth_cookies)).get("uid") or "").strip()
+      if cookie_uid.isdigit():
+        uid = cookie_uid
+    if not acct or not uid:
+      try:
+        r_uid, r_name = await api_client.resolve_self_account()
+        uid = uid or str(r_uid or "").strip()
+        if r_name and not acct:
+          acct = config.normalize_xid(r_name)
+          if acct:
+            config.persist_account_name(acct)
+            logger.info("TwitterPlugin", "auth", f"已通过 twifork 接口识别当前登录账号: @{acct}")
+      except Exception:
+        pass
+    return acct, uid
+
+  acct = await _resolve_self_account_name(cfg_data)
+  uid = await _resolve_self_uid(cfg_data) if is_api_mode else ""
+  return acct, uid
+
+def _persist_twifork_cookies(cookie_map: dict[str, str], uid: str = "", account_name: str = "") -> None:
+  """将 twifork 登录后获取的最新 Cookies 原子落盘并通知主进程刷新状态（不含明文凭据）。"""
+  cookie_header = format_cookie_header_from_map(cookie_map)
+  if not cookie_header:
+    return
+  clean_acct = config.normalize_xid(account_name) if account_name else ""
+  suffix = f" (@{clean_acct})" if clean_acct else (f" UID {uid}" if uid else "")
+  status_text = f"已登录 Twitter / X{suffix}"
+  config.persist_auth_cookies(cookie_header, uid=uid, account_name=clean_acct, account_status=status_text)
+  emit_event(
+    "cookies_synced",
+    {"status_text": status_text, "cookie_count": len(cookie_map), "uid": uid, "account_name": clean_acct},
+  )
+
 async def _run_round(args, effective_mode: str, round_num: int, *, resume_event: asyncio.Event | None = None,
   stop_event: asyncio.Event | None = None) -> dict[str, Any]:
   cfg_data = config.reload()
@@ -161,25 +204,39 @@ async def _run_round(args, effective_mode: str, round_num: int, *, resume_event:
   config.load_json_method = config.TRAVERSE if effective_mode == config.MODE_TRAVERSE else config.UPDATE
 
   is_api_mode = str(getattr(config, "crawl_mode", config.CRAWL_MODE_BROWSER)).strip().lower() == config.CRAWL_MODE_API
-  api_client: TwitterApiClient | None = None
+  api_client: TwiforkClient | None = None
   if is_api_mode:
     proxy, use_system_proxy = resolve_plugin_proxy_settings(cfg_data)
-    api_client = TwitterApiClient(cookie_str=str(config.auth_cookies or ""), proxy=proxy,
-      use_system_proxy=use_system_proxy, resume_event=resume_event, stop_event=stop_event,
-      cookie_reloader=config.reload_auth_cookies, emit_fn=emit_event)
-    if not api_client.has_valid_auth:
-      msg = "接口模式缺少有效的 auth_token / ct0 Cookies，请先同步或粘贴 Cookies"
-      emit_event("auth_error", {"kind": "cookies", "reason": "missing_cookies", "message": msg})
+    api_client = TwiforkClient(
+      cookie_str=str(config.auth_cookies or ""),
+      auth_info_1=str(getattr(config, "auth_info_1", "") or ""),
+      auth_info_2=str(getattr(config, "auth_info_2", "") or ""),
+      password=str(getattr(config, "auth_password", "") or ""),
+      totp_secret=str(getattr(config, "auth_totp_secret", "") or ""),
+      language=str(getattr(config, "auth_language", "en-US") or "en-US"),
+      impersonate=str(getattr(config, "api_impersonate", "chrome136") or "") or None,
+      proxy=proxy,
+      use_system_proxy=use_system_proxy,
+      resume_event=resume_event,
+      stop_event=stop_event,
+      cookie_reloader=config.reload_auth_cookies,
+      cookie_persister=_persist_twifork_cookies,
+      emit_fn=emit_event,
+    )
+    try:
+      await api_client.ensure_authenticated()
+    except AUTH_FATAL_ERRORS as auth_ex:
+      emit_event("auth_error", {"kind": "cookies", "reason": "auth_failed", "message": str(auth_ex)})
+      setattr(auth_ex, "_phanes_emitted", True)
       await api_client.close()
-      raise TwitterAuthError(msg)
+      raise
 
   try:
     spiders: list[Any] = []
     if args.single_creator:
       target_xid = config.normalize_xid(args.single_creator)
-      self_account = await _resolve_self_account_name(cfg_data)
+      self_account, self_uid = await _resolve_self_identity(cfg_data, is_api_mode=is_api_mode, api_client=api_client)
       if self_account and target_xid.lower() == self_account.lower():
-        self_uid = await _resolve_self_uid(cfg_data) if is_api_mode else ""
         spiders.append(LikesSpider(target_xid, max_pages=args.max_pages, api_client=api_client, self_uid=self_uid))
       else:
         spiders.append(
@@ -193,8 +250,7 @@ async def _run_round(args, effective_mode: str, round_num: int, *, resume_event:
         should_crawl_likes = False
 
       if should_crawl_likes:
-        self_account = await _resolve_self_account_name(cfg_data)
-        self_uid = await _resolve_self_uid(cfg_data) if is_api_mode else ""
+        self_account, self_uid = await _resolve_self_identity(cfg_data, is_api_mode=is_api_mode, api_client=api_client)
         spiders.append(LikesSpider(self_account, max_pages=args.max_pages, api_client=api_client, self_uid=self_uid))
 
       for x in config.medias:
@@ -305,9 +361,10 @@ async def amain() -> None:
       holder["task"] = rtask
       try:
         last_stats = await rtask
-      except TwitterAuthError as auth_ex:
+      except AUTH_FATAL_ERRORS as auth_ex:
         logger.error("TwitterPlugin", "auth", str(auth_ex))
-        emit_event("auth_error", {"kind": "cookies", "reason": "auth_failed", "message": str(auth_ex)})
+        if not getattr(auth_ex, "_phanes_emitted", False):
+          emit_event("auth_error", {"kind": "cookies", "reason": "auth_failed", "message": str(auth_ex)})
       except asyncio.CancelledError:
         if stop_event.is_set():
           logger.info("TwitterPlugin", "stop", "收到平滑停止指令，正在安全退出...")

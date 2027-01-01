@@ -75,7 +75,7 @@ class DedupPolicy:
   llm_custom_prompt: str = ""
 
   @classmethod
-  def from_config(cls, cfg: dict[str, Any] | None) -> "DedupPolicy":
+  def from_config(cls, cfg: dict[str, Any] | None, *, target_author: str = "") -> "DedupPolicy":
     crawler = cfg.get("crawler") if isinstance(cfg, dict) and isinstance(cfg.get("crawler"), dict) else {}
     lang = str(crawler.get("author_preferred_language") or "zh").strip().lower()
     if lang not in VALID_DEDUP_LANGUAGES:
@@ -83,7 +83,15 @@ class DedupPolicy:
     prio = str(crawler.get("author_dedup_priority") or "language_first").strip().lower()
     if prio not in VALID_DEDUP_PRIORITIES:
       prio = "language_first"
-    custom_prompt = str(crawler.get("author_dedup_llm_custom_prompt") or "").strip()[:2000]
+    custom_prompt = ""
+    author_key = str(target_author or "").strip().lower()
+    if author_key:
+      raw_prompts = crawler.get("author_dedup_llm_custom_prompts")
+      if isinstance(raw_prompts, dict):
+        for raw_k, raw_v in raw_prompts.items():
+          if str(raw_k or "").strip().lower() == author_key:
+            custom_prompt = str(raw_v or "").strip()[:2000]
+            break
     return cls(enabled=bool(crawler.get("author_dedup_enabled", True)),
       rule_enabled=bool(crawler.get("author_dedup_rule_enabled", True)),
       prefer_uncensored=bool(crawler.get("author_prefer_uncensored", True)), preferred_language=lang, priority=prio,

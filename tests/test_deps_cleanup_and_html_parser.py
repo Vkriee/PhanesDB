@@ -129,7 +129,9 @@ class TestBootstrapNoDepsAndPrune(unittest.TestCase):
     normal_names = {s.split("[", 1)[0].split(">=", 1)[0].strip().lower() for s in normal}
     self.assertNotIn("aiofiles", normal_names)
     self.assertNotIn("lxml", normal_names)
-    self.assertEqual(len(normal), 5)
+    self.assertEqual(len(normal), 7)
+    self.assertIn("curl-cffi", normal_names)
+    self.assertIn("pycryptodome", normal_names)
     self.assertIn("numpy", normal_names)
     self.assertIn("jmcomic", normal_names)
     self.assertEqual(len(no_deps), 1)

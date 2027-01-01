@@ -37,13 +37,17 @@ VALID_MODES = (MODE_TRAVERSE, MODE_UPDATE)
 CRAWL_MODE_BROWSER = "browser"
 CRAWL_MODE_API = "api"
 VALID_CRAWL_MODES = (CRAWL_MODE_BROWSER, CRAWL_MODE_API)
+DEFAULT_API_IMPERSONATE = "chrome136"
+VALID_API_IMPERSONATES = ("", "chrome136", "chrome124", "chrome131", "chrome120", "edge101")
+DEFAULT_AUTH_LANGUAGE = "en-US"
+VALID_AUTH_LANGUAGES = ("en-US", "ja-JP", "zh-CN", "zh-TW")
 
 DEFAULT_CONFIG: dict[str, Any] = {"run_mode": MODE_UPDATE,
   "paths": {"library_path": "", "chrome_user_path": "", "chrome_path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"},
   "targets": {"medias": [], "media_types": {}},
-  "auth": {"cookies": "", "uid": "", "account_name": "", "account_status": "未登录", "cookie_updated_at": 0},
+  "auth": {"cookies": "", "auth_info_1": "", "auth_info_2": "", "password": "", "totp_secret": "", "language": DEFAULT_AUTH_LANGUAGE, "uid": "", "account_name": "", "account_status": "未登录", "cookie_updated_at": 0},
   "browser": {"chrome_debug_addr": "", "chrome_max_tabs": 1, "stub_browser_images": None, "block_browser_videos": None, "activate_tab_on_stall": True},
-  "crawler": {"crawl_mode": CRAWL_MODE_BROWSER, "crawl_likes": True, "traverse_skip_likes": False, "tab_switch_delay": 15.0, "scroll_delay": 2.4, "artist_rest_every": 8, "artist_rest_min": 15.0, "artist_rest_max": 26.0, "human_rest_every_pages": 10, "human_rest_min": 5.0, "human_rest_max": 9.5, "scroll_timeout": 35.0, "end_confirm_timeout": 8.0, "inflight_timeout": 45.0, "page_load_timeout": 25.0, "image_quality": "orig", "update_stop_batches": 1, "max_rate_limit_wait": 900.0},
+  "crawler": {"crawl_mode": CRAWL_MODE_BROWSER, "api_impersonate": DEFAULT_API_IMPERSONATE, "crawl_likes": True, "traverse_skip_likes": False, "tab_switch_delay": 15.0, "scroll_delay": 2.4, "artist_rest_every": 8, "artist_rest_min": 15.0, "artist_rest_max": 26.0, "human_rest_every_pages": 10, "human_rest_min": 5.0, "human_rest_max": 9.5, "scroll_timeout": 35.0, "end_confirm_timeout": 8.0, "inflight_timeout": 45.0, "page_load_timeout": 25.0, "image_quality": "orig", "update_stop_batches": 1, "max_rate_limit_wait": 900.0},
   "downloader": {"concurrency": 32, "concurrency_per_host": None, "delay": 0.0, "randomize_delay": True, "retry_times": None, "retry_backoff": 1.0, "retry_status_codes": [429, 500, 502, 503, 504], "connect_timeout": None, "read_timeout": None, "write_timeout": 10.0, "pool_timeout": 30.0, "max_connections": 64, "max_keepalive_connections": 32, "stream_chunk_size": 65536, "use_system_proxy": None, "proxy": None, "log_level": "INFO"}}
 
 _X_URL_RE = re.compile(r"(?:https?://)?(?:www\.)?(?:x|twitter)\.com/([^/?#\s]+)", re.IGNORECASE)
@@ -261,6 +265,11 @@ media_types: dict[str, str] = {}
 auth_account_name: str = ""
 auth_uid: str = ""
 auth_cookies: str = ""
+auth_info_1: str = ""
+auth_info_2: str = ""
+auth_password: str = ""
+auth_totp_secret: str = ""
+auth_language: str = DEFAULT_AUTH_LANGUAGE
 
 chrome_debug_addr: str = "127.0.0.1:9222"
 chrome_profile: str = ""
@@ -271,6 +280,7 @@ block_browser_media: bool = True
 activate_tab_on_stall: bool = DEFAULT_CONFIG["browser"]["activate_tab_on_stall"]
 
 crawl_mode: str = DEFAULT_CONFIG["crawler"]["crawl_mode"]
+api_impersonate: str = DEFAULT_API_IMPERSONATE
 crawl_likes: bool = DEFAULT_CONFIG["crawler"]["crawl_likes"]
 traverse_skip_likes: bool = DEFAULT_CONFIG["crawler"]["traverse_skip_likes"]
 tab_switch_delay: float = DEFAULT_CONFIG["crawler"]["tab_switch_delay"]
@@ -295,8 +305,9 @@ def _apply_to_module(data: dict[str, Any]) -> None:
   global _data, run_mode, load_json_method
   global library_path, chrome_user_path, chrome_path
   global medias, media_types, auth_account_name, auth_uid, auth_cookies
+  global auth_info_1, auth_info_2, auth_password, auth_totp_secret, auth_language
   global chrome_debug_addr, chrome_profile, chrome_max_tabs, stub_browser_images, block_browser_videos, block_browser_media, activate_tab_on_stall
-  global crawl_mode, crawl_likes, traverse_skip_likes, tab_switch_delay, scroll_delay, artist_rest_every, artist_rest_min, artist_rest_max
+  global crawl_mode, api_impersonate, crawl_likes, traverse_skip_likes, tab_switch_delay, scroll_delay, artist_rest_every, artist_rest_min, artist_rest_max
   global human_rest_every_pages, human_rest_min, human_rest_max
   global scroll_timeout, end_confirm_timeout, inflight_timeout, page_load_timeout
   global image_quality, update_stop_batches, max_rate_limit_wait
@@ -319,6 +330,13 @@ def _apply_to_module(data: dict[str, Any]) -> None:
   auth_account_name = normalize_xid(str(auth.get("account_name") or ""))
   auth_uid = str(auth.get("uid") or "").strip()
   auth_cookies = str(auth.get("cookies") or "").strip()
+  auth_info_1 = str(auth.get("auth_info_1") or "").strip()
+  auth_info_2 = str(auth.get("auth_info_2") or "").strip()
+  # 密码严禁 strip，防止误吞首尾空格
+  auth_password = str(auth.get("password") if auth.get("password") is not None else "")
+  auth_totp_secret = str(auth.get("totp_secret") or "").strip()
+  raw_lang = str(auth.get("language") or DEFAULT_AUTH_LANGUAGE).strip()
+  auth_language = raw_lang if raw_lang in VALID_AUTH_LANGUAGES else DEFAULT_AUTH_LANGUAGE
 
   browser = data["browser"]
   chrome_debug_addr = str(browser["chrome_debug_addr"])
@@ -332,6 +350,8 @@ def _apply_to_module(data: dict[str, Any]) -> None:
   crawler = data["crawler"]
   raw_crawl_mode = str(crawler.get("crawl_mode") or CRAWL_MODE_BROWSER).strip().lower()
   crawl_mode = raw_crawl_mode if raw_crawl_mode in VALID_CRAWL_MODES else CRAWL_MODE_BROWSER
+  raw_imp = str(crawler.get("api_impersonate") if crawler.get("api_impersonate") is not None else DEFAULT_API_IMPERSONATE).strip()
+  api_impersonate = raw_imp if raw_imp in VALID_API_IMPERSONATES else DEFAULT_API_IMPERSONATE
   crawl_likes = bool(crawler.get("crawl_likes", True))
   traverse_skip_likes = bool(crawler.get("traverse_skip_likes", False))
   tab_switch_delay = float(crawler["tab_switch_delay"])

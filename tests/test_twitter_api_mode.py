@@ -1,10 +1,12 @@
-"""Twitter/X 接口模式与人工验证交接离线测试。"""
+"""Twitter/X twifork 接口模式、交易签名、登录状态机与人工验证交接离线测试。"""
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -19,20 +21,65 @@ for _p in (str(REPO_ROOT), str(TWITTER_DIR)):
   if _p not in sys.path:
     sys.path.insert(0, _p)
 
+from core.plugin_manager.helpers import (
+  SECRET_MASK_SENTINEL,
+  extract_masked_schema_keys,
+  mask_config_for_display,
+  restore_masked_secrets,
+)
 import config as tw_config
-import plugin_runner as tw_runner
 import spider as tw_spider
-from api_client import (TwitterApiClient, TwitterAuthError, TwitterRateLimitError, TwitterVerificationRequiredError)
-from core_hooks import (_X_QID_OP_RE, _X_QUERY_IDS, inspect_crawl_readiness, normalize_config)
+from core_hooks import _X_QID_OP_RE, _X_QUERY_IDS, inspect_crawl_readiness, inspect_twitter_cookies, normalize_config
+from twifork import (
+  AccountLocked,
+  ClientTransaction,
+  ClientTransactionError,
+  InvalidSession,
+  LoginFlow,
+  LoginRetired,
+  TooManyRequests,
+  TwiforkClient,
+  TwiforkVerificationRequiredError,
+  Unauthorized,
+  clear_x_web_indices_cache,
+  generate_totp_code,
+  page_headers,
+  parse_cookies_input,
+  sanitize_error_text,
+)
+from twifork.transaction import HomePageDocument
+
+_FAKE_SITE_KEY = base64.b64encode(bytes(range(48))).decode("ascii")
+_ANIM_SEG = "10,20,30,40,50,60,120,10,20,30,40"
+_ANIM_D = "M0,0H100" + "".join(f"C{_ANIM_SEG}" for _ in range(16))
+_VALID_ANIM_SVGS = "".join(
+  f'<svg id="loading-x-anim-{i}"><g><path d="M0,0"/><path d="{_ANIM_D}"/></g></svg>' for i in range(4)
+)
+_X_WEB_HOME_HTML = (
+  "<!doctype html><html><head>"
+  f'<meta name="twitter-site-verification" content="{_FAKE_SITE_KEY}">'
+  '<script>var entryHref="https://abs.twimg.com/x-web/entry-client-test123.js";</script>'
+  "</head><body>"
+  '<svg id="loading-x-anim-css"></svg><svg id="loading-x-anim-svgs"></svg>'
+  f"{_VALID_ANIM_SVGS}</body></html>"
+)
+_X_WEB_ENTRY_JS = 'import "./chunk-tx-123.js";'
+_X_WEB_TX_CHUNK_JS = 'const h="x-client-transaction-id";import("./signer-123.js").then(m=>m.default());'
+_X_WEB_SIGNER_JS = "function s(e){return [e[2], 16, e[5], 16, e[7], 16, e[11], 16];}"
+_LOGGED_OUT_HTML = "<!doctype html><html><head></head><body>logged out shell</body></html>"
+
 
 def _make_tweet_payload(*, tweet_id: str, screen_name: str = "alice", has_image: bool = True, has_video: bool = False,
   bottom_cursor: str | None = None, terminated: bool = False) -> dict:
   medias = []
   if has_image:
     medias.append(
-      {"type": "photo", "url": f"https://t.co/img{tweet_id}",
+      {
+        "type": "photo",
+        "url": f"https://t.co/img{tweet_id}",
         "media_url_https": f"https://pbs.twimg.com/media/img_{tweet_id}.jpg",
-        "original_info": {"width": 1200, "height": 800}}
+        "original_info": {"width": 1200, "height": 800},
+      }
     )
   if has_video:
     medias.append(
@@ -41,472 +88,686 @@ def _make_tweet_payload(*, tweet_id: str, screen_name: str = "alice", has_image:
         "url": f"https://t.co/vid{tweet_id}",
         "media_url_https": f"https://pbs.twimg.com/media/vid_{tweet_id}.jpg",
         "original_info": {"width": 1920, "height": 1080},
-        "video_info": {"duration_millis": 5000,
-          "variants": [{"content_type": "video/mp4", "bitrate": 2176000, "url": f"https://video.twimg.com/vid_{tweet_id}.mp4"}]},
+        "video_info": {
+          "duration_millis": 5000,
+          "variants": [{"content_type": "video/mp4", "bitrate": 2176000, "url": f"https://video.twimg.com/vid_{tweet_id}.mp4"}],
+        },
       }
     )
-  entries = [
+  entries: list[dict] = [
     {
       "entryId": f"tweet-{tweet_id}",
       "content": {
-        "entryType": "TimelineTimelineItem",
         "itemContent": {
           "tweet_results": {
             "result": {
               "__typename": "Tweet",
               "rest_id": tweet_id,
               "core": {
-                "user_results": {"result": {"rest_id": "42", "legacy": {"screen_name": screen_name, "name": "Alice"}}}
+                "user_results": {
+                  "result": {
+                    "rest_id": "42",
+                    "legacy": {"screen_name": screen_name, "name": screen_name.title()},
+                  }
+                }
               },
-              "legacy": {"id_str": tweet_id, "full_text": f"hello {tweet_id}",
-                "created_at": "Wed Oct 10 20:19:24 +0000 2024", "extended_entities": {"media": medias},
-                "entities": {"hashtags": [], "urls": []}},
+              "legacy": {
+                "id_str": tweet_id,
+                "full_text": f"Post {tweet_id}",
+                "created_at": "Wed Oct 10 20:19:24 +0000 2024",
+                "extended_entities": {"media": medias},
+              },
             }
           }
-        },
+        }
       },
     }
   ]
-  if bottom_cursor is not None:
-    entries.append(
-      {"entryId": f"cursor-bottom-{bottom_cursor}", "content": {"cursorType": "Bottom", "value": bottom_cursor}})
+  if bottom_cursor:
+    entries.append({"entryId": f"cursor-bottom-{tweet_id}", "content": {"cursorType": "Bottom", "value": bottom_cursor}})
   instructions: list[dict] = [{"type": "TimelineAddEntries", "entries": entries}]
   if terminated:
     instructions.append({"type": "TimelineTerminateTimeline", "direction": "Bottom"})
-  return {
-    "data": {
-      "user": {
-        "result": {"timeline_v2": {"timeline": {"instructions": instructions}}}
-      }
-    }
-  }
+  return {"data": {"user": {"result": {"timeline_v2": {"timeline": {"instructions": instructions}}}}}}
+
 
 def _make_empty_payload(*, bottom_cursor: str | None = None, terminated: bool = False) -> dict:
   entries: list[dict] = []
-  if bottom_cursor is not None:
-    entries.append(
-      {"entryId": f"cursor-bottom-{bottom_cursor}", "content": {"cursorType": "Bottom", "value": bottom_cursor}})
+  if bottom_cursor:
+    entries.append({"entryId": f"cursor-bottom-{bottom_cursor}", "content": {"cursorType": "Bottom", "value": bottom_cursor}})
   instructions: list[dict] = [{"type": "TimelineAddEntries", "entries": entries}]
   if terminated:
     instructions.append({"type": "TimelineTerminateTimeline", "direction": "Bottom"})
+  return {"data": {"user": {"result": {"timeline_v2": {"timeline": {"instructions": instructions}}}}}}
+
+
+def _make_user_payload(uid: str = "42", screen_name: str = "alice", display_name: str = "Alice") -> dict:
   return {
     "data": {
       "user": {
-        "result": {"timeline_v2": {"timeline": {"instructions": instructions}}}
+        "result": {
+          "__typename": "User",
+          "rest_id": uid,
+          "legacy": {"screen_name": screen_name, "name": display_name, "followers_count": 100, "friends_count": 10},
+        }
       }
     }
   }
 
-def _make_user_payload(uid: str = "42", screen_name: str = "alice", display_name: str = "Alice Art") -> dict:
-  return {
-    "data": {
-      "user": {
-        "result": {"__typename": "User", "rest_id": uid,
-          "legacy": {"screen_name": screen_name, "name": display_name, "description": "artist bio", "followers_count": 1234, "friends_count": 56}}
-      }
-    }
-  }
 
-class TestTwitterApiConfigAndHooks(unittest.TestCase):
-  def test_default_config_and_schema_expose_crawl_mode(self):
-    default_cfg = json.loads((TWITTER_DIR / "default_config.json").read_text(encoding="utf-8"))
-    self.assertEqual(default_cfg["crawler"]["crawl_mode"], "browser")
+def _serve_x_web_handshake(req: httpx.Request) -> httpx.Response | None:
+  url_str = str(req.url)
+  if req.url.host == "x.com" and req.url.path in ("", "/"):
+    return httpx.Response(200, text=_X_WEB_HOME_HTML, headers={"content-type": "text/html"})
+  if url_str.endswith("entry-client-test123.js"):
+    return httpx.Response(200, text=_X_WEB_ENTRY_JS, headers={"content-type": "application/javascript"})
+  if url_str.endswith("chunk-tx-123.js"):
+    return httpx.Response(200, text=_X_WEB_TX_CHUNK_JS, headers={"content-type": "application/javascript"})
+  if url_str.endswith("signer-123.js"):
+    return httpx.Response(200, text=_X_WEB_SIGNER_JS, headers={"content-type": "application/javascript"})
+  return None
+
+
+class TestTwitterTwiforkConfigAndHooks(unittest.TestCase):
+  def test_default_config_and_schema_expose_twifork_auth_and_impersonate(self):
+    def_cfg = json.loads((TWITTER_DIR / "default_config.json").read_text(encoding="utf-8"))
+    self.assertEqual(def_cfg["crawler"]["crawl_mode"], "browser")
+    self.assertEqual(def_cfg["crawler"]["api_impersonate"], "chrome136")
+    for k in ("cookies", "auth_info_1", "auth_info_2", "password", "totp_secret", "language"):
+      self.assertIn(k, def_cfg["auth"])
 
     schema = json.loads((TWITTER_DIR / "config_schema.json").read_text(encoding="utf-8"))
     core_page = next(p for p in schema["pages"] if p["id"] == "core")
-    fields = [f for s in core_page["sections"] for f in s.get("fields", [])]
-    cm_field = next(f for f in fields if f["key"] == "crawler.crawl_mode")
-    self.assertEqual(cm_field["type"], "segmented")
-    vals = [opt["value"] for opt in cm_field["options"]]
-    self.assertEqual(vals, ["browser", "api"])
+    fields = {f["key"]: f for s in core_page["sections"] for f in s.get("fields", [])}
+    self.assertEqual(fields["crawler.crawl_mode"]["type"], "segmented")
+    self.assertEqual(fields["crawler.api_impersonate"]["type"], "select")
+    self.assertEqual(fields["auth.auth_info_1"]["type"], "text")
+    self.assertEqual(fields["auth.auth_info_2"]["type"], "text")
+    self.assertEqual(fields["auth.password"]["type"], "secret_text")
+    self.assertEqual(fields["auth.totp_secret"]["type"], "secret_text")
+    self.assertEqual(fields["auth.language"]["type"], "select")
 
-  def test_normalize_config_and_module_apply_crawl_mode(self):
-    self.assertEqual(normalize_config({"crawler": {}}, {})["crawler"]["crawl_mode"], "browser")
-    self.assertEqual(normalize_config({"crawler": {"crawl_mode": "API"}}, {})["crawler"]["crawl_mode"], "api")
-    self.assertEqual(normalize_config({"crawler": {"crawl_mode": "invalid"}}, {})["crawler"]["crawl_mode"], "browser")
+  def test_secret_masking_and_restore_for_twifork_credentials(self):
+    schema = json.loads((TWITTER_DIR / "config_schema.json").read_text(encoding="utf-8"))
+    masked_keys = extract_masked_schema_keys(schema)
+    self.assertIn("auth.password", masked_keys)
+    self.assertIn("auth.totp_secret", masked_keys)
+    cfg = {"auth": {"password": "  p@ss word! ", "totp_secret": "JBSWY3DPEHPK3PXP", "auth_info_1": "alice"}}
+    displayed = mask_config_for_display(cfg, schema)
+    self.assertEqual(displayed["auth"]["password"], SECRET_MASK_SENTINEL)
+    self.assertEqual(displayed["auth"]["totp_secret"], SECRET_MASK_SENTINEL)
+    restored = restore_masked_secrets(
+      {"auth": {"password": SECRET_MASK_SENTINEL, "totp_secret": SECRET_MASK_SENTINEL, "auth_info_1": "bob"}},
+      cfg,
+      schema,
+    )
+    self.assertEqual(restored["auth"]["password"], "  p@ss word! ")
+    self.assertEqual(restored["auth"]["totp_secret"], "JBSWY3DPEHPK3PXP")
+    self.assertEqual(restored["auth"]["auth_info_1"], "bob")
 
-    prev_mode = tw_config.crawl_mode
-    prev_data = tw_config.as_dict()
+  def test_normalize_config_and_module_apply_preserve_password_spaces(self):
+    orig = tw_config.as_dict()
     try:
-      merged = tw_config.get_default_config()
-      merged["crawler"]["crawl_mode"] = "weird"
-      tw_config._apply_to_module(merged)
-      self.assertEqual(tw_config.crawl_mode, "browser")
-
-      merged["crawler"]["crawl_mode"] = "api"
-      tw_config._apply_to_module(merged)
-      self.assertEqual(tw_config.crawl_mode, "api")
-    finally:
-      tw_config._apply_to_module(prev_data)
-      tw_config.crawl_mode = prev_mode
-
-  def test_reload_auth_cookies_updates_module_state(self):
-    prev_cookies = tw_config.auth_cookies
-    prev_uid = tw_config.auth_uid
-    try:
-      with tempfile.TemporaryDirectory() as tmp:
-        cfg_file = os.path.join(tmp, "config.json")
-        with open(cfg_file, "w", encoding="utf-8") as f:
-          json.dump({"auth": {"cookies": "auth_token=tok_new; ct0=ct0_new", "uid": "999888"}}, f)
-        reloaded = tw_config.reload_auth_cookies(path=cfg_file)
-        self.assertEqual(reloaded, "auth_token=tok_new; ct0=ct0_new")
-        self.assertEqual(tw_config.auth_cookies, "auth_token=tok_new; ct0=ct0_new")
-        self.assertEqual(tw_config.auth_uid, "999888")
-    finally:
-      tw_config.auth_cookies = prev_cookies
-      tw_config.auth_uid = prev_uid
-
-  def test_inspect_crawl_readiness_browser_and_api(self):
-    valid_cookies = "auth_token=abc123; ct0=def456"
-    # API 模式：无浏览器也可凭 Cookies 就绪
-    r_api_ok = inspect_crawl_readiness({"crawler": {"crawl_mode": "api"}, "auth": {"cookies": valid_cookies}},
-      cdp_connected=False, chrome_probed=False)
-    self.assertTrue(r_api_ok["ready"])
-    self.assertEqual(r_api_ok["auth_kind"], "cookies")
-
-    r_api_miss = inspect_crawl_readiness({"crawler": {"crawl_mode": "api"}, "auth": {"cookies": "auth_token=only_one"}},
-      cdp_connected=True, chrome_probed=True)
-    self.assertFalse(r_api_miss["ready"])
-    self.assertEqual(r_api_miss["auth_kind"], "none")
-
-    # 浏览器模式：行为保持不变
-    r_br_miss = inspect_crawl_readiness({"crawler": {"crawl_mode": "browser"}, "auth": {"cookies": valid_cookies}},
-      cdp_connected=False, chrome_probed=False)
-    self.assertFalse(r_br_miss["ready"])
-    self.assertEqual(r_br_miss["auth_kind"], "browser")
-
-    r_br_ok = inspect_crawl_readiness({"crawler": {"crawl_mode": "browser"}, "auth": {"cookies": ""}},
-      cdp_connected=True)
-    self.assertTrue(r_br_ok["ready"])
-    self.assertEqual(r_br_ok["auth_kind"], "browser")
-
-  def test_query_ids_and_regex_cover_read_and_mutation_ops(self):
-    required_ops = {"UnfavoriteTweet", "DeleteBookmark", "UserByScreenName", "UserMedia", "Likes"}
-    self.assertTrue(required_ops.issubset(set(_X_QUERY_IDS.keys())))
-    sample_js = ",".join(f'{{queryId:"qid_{op}",operationName:"{op}"}}' for op in sorted(required_ops))
-    matched = {op: qid for qid, op in _X_QID_OP_RE.findall(sample_js)}
-    for op in required_ops:
-      self.assertEqual(matched.get(op), f"qid_{op}")
-
-class TestTwitterApiClient(unittest.IsolatedAsyncioTestCase):
-  async def test_fetch_endpoints_and_ct0_rotation(self):
-    seen_requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-      seen_requests.append(request)
-      path = request.url.path
-      if path.endswith("/UserByScreenName"):
-        return httpx.Response(200, json=_make_user_payload("42", "alice", "Alice"),
-          headers=[("set-cookie", "ct0=rotated_ct0_xyz; Path=/; Domain=.x.com"), ("x-rate-limit-remaining", "149"), ("x-rate-limit-limit", "150"), ("x-rate-limit-reset", "2000000000")])
-      if path.endswith("/UserMedia"):
-        return httpx.Response(200, json=_make_tweet_payload(tweet_id="1001", bottom_cursor="cur2"),
-          headers={"x-rate-limit-remaining": "48", "x-rate-limit-limit": "50"})
-      if path.endswith("/Likes"):
-        return httpx.Response(200, json=_make_tweet_payload(tweet_id="2002", terminated=True),
-          headers={"x-rate-limit-remaining": "47", "x-rate-limit-limit": "50"})
-      return httpx.Response(404)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-      client = TwitterApiClient("auth_token=secret_auth_tok; ct0=initial_ct0", http_client=http_client,
-        query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      user_res = await client.fetch_user_by_screen_name("alice")
-      self.assertEqual(user_res["rest_id"], "42")
-      self.assertEqual(client.ct0, "rotated_ct0_xyz")
-
-      media_payload, media_headers = await client.fetch_user_media_page("42", cursor="cur1", count=20)
-      self.assertIn("data", media_payload)
-      self.assertEqual(media_headers["x-rate-limit-remaining"], "48")
-
-      likes_payload, _ = await client.fetch_likes_page("42", count=20)
-      self.assertIn("data", likes_payload)
-
-    self.assertEqual(seen_requests[0].headers["x-csrf-token"], "initial_ct0")
-    self.assertEqual(seen_requests[1].headers["x-csrf-token"], "rotated_ct0_xyz")
-    self.assertIn("ct0=rotated_ct0_xyz", seen_requests[1].headers["cookie"])
-    self.assertEqual(seen_requests[1].headers["x-twitter-auth-type"], "OAuth2Session")
-    self.assertEqual(seen_requests[1].headers["x-twitter-active-user"], "yes")
-    self.assertEqual(seen_requests[1].headers["x-twitter-client-language"], "en")
-
-  async def test_http_404_refreshes_query_id_once_and_retries(self):
-    attempts: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-      attempts.append(request.url.path)
-      if "/old_qid/" in request.url.path:
-        return httpx.Response(404, text="not found")
-      return httpx.Response(200, json=_make_user_payload("7", "bob", "Bob"))
-
-    async def fake_refresher(_client: httpx.AsyncClient, _cookie: str) -> bool:
-      qids["UserByScreenName"] = "new_qid"
-      return True
-
-    qids = {"UserByScreenName": "old_qid", "UserMedia": "m1", "Likes": "l1"}
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-      client = TwitterApiClient("auth_token=tok_a; ct0=ct0_a", http_client=http_client,
-        query_id_refresher=fake_refresher)
-      with patch.dict(_X_QUERY_IDS, qids, clear=False):
-        async def _ref(_c, _ck):
-          _X_QUERY_IDS["UserByScreenName"] = "new_qid"
-          return True
-
-        client._query_id_refresher = _ref
-        res = await client.fetch_user_by_screen_name("bob")
-        self.assertEqual(res["rest_id"], "7")
-        self.assertEqual(len(attempts), 2)
-        self.assertIn("/old_qid/", attempts[0])
-        self.assertIn("/new_qid/", attempts[1])
-
-  async def test_rate_limit_429_and_code_88_update_quota_tracker(self):
-    mode = {"step": 1}
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-      if mode["step"] == 1:
-        return httpx.Response(429, headers={"x-rate-limit-remaining": "0", "x-rate-limit-limit": "50"},
-          json={"errors": [{"code": 88, "message": "Rate limit exceeded"}]})
-      return httpx.Response(200, headers={"x-rate-limit-remaining": "3", "x-rate-limit-limit": "50"},
-        json={"errors": [{"code": 88, "message": "Rate limit exceeded"}]})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-      client = TwitterApiClient("auth_token=tok_a; ct0=ct0_a", http_client=http_client,
-        query_ids={"UserMedia": "m1", "UserByScreenName": "u1", "Likes": "l1"})
-      with self.assertRaises(TwitterRateLimitError):
-        await client.fetch_user_media_page("42")
-      bucket = client.quota_tracker.buckets["UserMedia"]
-      self.assertEqual(bucket["remaining"], 0.0)
-      self.assertGreater(bucket["hit_429"], 0.0)
-
-      mode["step"] = 2
-      client.quota_tracker.reset()
-      payload, _ = await client.fetch_user_media_page("42")
-      self.assertEqual(payload["errors"][0]["code"], 88)
-      bucket2 = client.quota_tracker.buckets["UserMedia"]
-      self.assertEqual(bucket2["remaining"], 0.0)
-      self.assertGreater(bucket2["hit_429"], 0.0)
-
-  async def test_verification_326_emits_event_reloads_cookies_and_retries(self):
-    events: list[tuple[str, dict]] = []
-    seen_cookies: list[str] = []
-    resume_event = asyncio.Event()
-    stop_event = asyncio.Event()
-    calls = 0
-
-    def handler(request: httpx.Request) -> httpx.Response:
-      nonlocal calls
-      calls += 1
-      seen_cookies.append(request.headers.get("cookie", ""))
-      if calls == 1:
-        return httpx.Response(403, json={"errors": [{"code": 326, "message": "Account locked"}]})
-      return httpx.Response(200, json=_make_user_payload("42", "alice", "Alice"))
-
-    def emit_fn(etype: str, data: dict) -> None:
-      events.append((etype, data))
-      if etype == "verification_required":
-        # 模拟用户完成浏览器验证并点击恢复
-        asyncio.get_running_loop().call_soon(resume_event.set)
-
-    def reloader() -> str:
-      return "auth_token=fresh_tok_999; ct0=fresh_ct0_999"
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-      client = TwitterApiClient("auth_token=old_tok_111; ct0=old_ct0_111", http_client=http_client,
-        resume_event=resume_event, stop_event=stop_event, cookie_reloader=reloader, emit_fn=emit_fn,
-        query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      res = await client.fetch_user_by_screen_name("alice")
-      self.assertEqual(res["rest_id"], "42")
-
-    self.assertEqual(calls, 2)
-    self.assertEqual(len(events), 1)
-    etype, payload = events[0]
-    self.assertEqual(etype, "verification_required")
-    self.assertEqual(payload["url"], "https://x.com/account/access")
-    self.assertTrue(payload["supports_cookie_sync"])
-    self.assertIn("fresh_tok_999", seen_cookies[1])
-    self.assertIn("fresh_ct0_999", seen_cookies[1])
-
-  async def test_cloudflare_403_challenge_and_no_resume_event(self):
-    events: list[tuple[str, dict]] = []
-    resume_event = asyncio.Event()
-    calls = 0
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-      nonlocal calls
-      calls += 1
-      if calls == 1:
-        return httpx.Response(403, headers={"cf-mitigated": "challenge", "content-type": "text/html"},
-          text="<!DOCTYPE html><html><title>Just a moment...</title></html>")
-      return httpx.Response(200, json=_make_user_payload("5", "carol", "Carol"))
-
-    def emit_fn(etype: str, data: dict) -> None:
-      events.append((etype, data))
-      if etype == "verification_required":
-        asyncio.get_running_loop().call_soon(resume_event.set)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-      client = TwitterApiClient("auth_token=tok_cf; ct0=ct0_cf", http_client=http_client, resume_event=resume_event,
-        cookie_reloader=lambda: "auth_token=tok_cf2; ct0=ct0_cf2", emit_fn=emit_fn,
-        query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      res = await client.fetch_user_by_screen_name("carol")
-      self.assertEqual(res["rest_id"], "5")
-      self.assertEqual(events[0][0], "verification_required")
-      self.assertEqual(events[0][1]["reason"], "cloudflare_challenge")
-
-    # 未注入 resume_event 时直接抛出 TwitterVerificationRequiredError
-    def html_handler(_request: httpx.Request) -> httpx.Response:
-      return httpx.Response(403, headers={"content-type": "text/html"},
-        text="<html><body>arkose captcha required</body></html>")
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(html_handler)) as http_client:
-      client = TwitterApiClient("auth_token=tok_cf; ct0=ct0_cf", http_client=http_client,
-        query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      with self.assertRaises(TwitterVerificationRequiredError):
-        await client.fetch_user_by_screen_name("carol")
-
-  async def test_stop_cancels_verification_wait_cleanly(self):
-    resume_event = asyncio.Event()
-    stop_event = asyncio.Event()
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-      return httpx.Response(403, json={"errors": [{"code": 326, "message": "Locked"}]})
-
-    def emit_fn(etype: str, _data: dict) -> None:
-      if etype == "verification_required":
-        asyncio.get_running_loop().call_soon(stop_event.set)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-      client = TwitterApiClient("auth_token=tok_stop; ct0=ct0_stop", http_client=http_client, resume_event=resume_event,
-        stop_event=stop_event, emit_fn=emit_fn, query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      with self.assertRaises(asyncio.CancelledError):
-        await client.fetch_user_by_screen_name("alice")
-
-  async def test_auth_errors_and_secret_redaction(self):
-    secret_auth = "SUPER_SECRET_AUTH_TOKEN_7788"
-    secret_ct0 = "SUPER_SECRET_CT0_VALUE_9900"
-    events: list[tuple[str, dict]] = []
-
-    def handler_401(_request: httpx.Request) -> httpx.Response:
-      return httpx.Response(401, text=f"unauthorized auth_token={secret_auth}")
-
-    def handler_32(_request: httpx.Request) -> httpx.Response:
-      return httpx.Response(
-        200,
-        json={"errors": [{"code": 32, "message": f"Bad auth_token={secret_auth} ct0={secret_ct0} Bearer abc.def"}]},
+      raw_json_cookies = json.dumps([{"name": "auth_token", "value": "t1"}, {"name": "ct0", "value": "c1"}, {"name": "twid", "value": "u%3D777"}])
+      merged = normalize_config(
+        {
+          "crawler": {"crawl_mode": "API", "api_impersonate": "invalid_fp"},
+          "auth": {
+            "cookies": raw_json_cookies,
+            "auth_info_1": "  alice  ",
+            "password": " keep spaces ",
+            "totp_secret": " ABCD ",
+            "language": "xx-XX",
+          },
+        },
+        {},
       )
+      self.assertEqual(merged["crawler"]["crawl_mode"], "api")
+      self.assertEqual(merged["crawler"]["api_impersonate"], "chrome136")
+      self.assertEqual(merged["auth"]["auth_info_1"], "alice")
+      self.assertEqual(merged["auth"]["password"], " keep spaces ")
+      self.assertEqual(merged["auth"]["totp_secret"], "ABCD")
+      self.assertEqual(merged["auth"]["language"], "en-US")
+      self.assertEqual(merged["auth"]["uid"], "777")
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_401)) as http_client:
-      client = TwitterApiClient(f"auth_token={secret_auth}; ct0={secret_ct0}", http_client=http_client,
-        emit_fn=lambda t, d: events.append((t, d)),
-        query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      with self.assertRaises(TwitterAuthError) as ctx401:
-        await client.fetch_user_by_screen_name("alice")
-      self.assertNotIn(secret_auth, str(ctx401.exception))
-      self.assertNotIn(secret_ct0, str(ctx401.exception))
+      creds_only = normalize_config({"auth": {"cookies": "", "auth_info_1": "alice", "password": "pw"}}, {})
+      self.assertIn("已配置账号密码", creds_only["auth"]["account_status"])
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_32)) as http_client:
-      client = TwitterApiClient(f"auth_token={secret_auth}; ct0={secret_ct0}", http_client=http_client,
-        emit_fn=lambda t, d: events.append((t, d)),
-        query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-      with self.assertRaises(TwitterAuthError) as ctx32:
-        await client.fetch_user_by_screen_name("alice")
-      msg = str(ctx32.exception)
-      self.assertNotIn(secret_auth, msg)
-      self.assertNotIn(secret_ct0, msg)
-      self.assertNotIn("Bearer abc.def", msg)
+      with tempfile.TemporaryDirectory() as tmp:
+        cfg_path = os.path.join(tmp, "config.json")
+        with patch.object(tw_config, "CONFIG_PATH", cfg_path):
+          tw_config.save_config(merged, path=cfg_path)
+          self.assertEqual(tw_config.auth_password, " keep spaces ")
+          self.assertEqual(tw_config.api_impersonate, "chrome136")
+    finally:
+      tw_config._apply_to_module(orig)
 
-    for _etype, payload in events:
-      raw = json.dumps(payload, ensure_ascii=False)
-      self.assertNotIn(secret_auth, raw)
-      self.assertNotIn(secret_ct0, raw)
+  def test_parse_cookies_input_supports_header_dict_and_list(self):
+    self.assertEqual(parse_cookies_input("auth_token=a1; ct0=c1; twid=u%3D99"), {"auth_token": "a1", "ct0": "c1", "twid": "u%3D99"})
+    self.assertEqual(parse_cookies_input('{"auth_token": "a2", "ct0": "c2"}'), {"auth_token": "a2", "ct0": "c2"})
+    self.assertEqual(
+      parse_cookies_input('[{"name": "auth_token", "value": "a3"}, {"name": "ct0", "value": "c3"}]'),
+      {"auth_token": "a3", "ct0": "c3"},
+    )
+    info = inspect_twitter_cookies('[{"name":"auth_token","value":"a3"},{"name":"ct0","value":"c3"},{"name":"twid","value":"u%3D55"}]')
+    self.assertTrue(info["logged_in"])
+    self.assertEqual(info["uid"], "55")
 
-class TestTwitterSpiderApiMode(unittest.IsolatedAsyncioTestCase):
-  async def test_medias_spider_api_mode_preserves_b5a_filter_and_active_flag(self):
-    emitted: list[tuple[str, dict]] = []
-    active_snapshots: list[dict] = []
+  def test_inspect_crawl_readiness_matrix(self):
+    self.assertEqual(inspect_crawl_readiness({"crawler": {"crawl_mode": "api"}, "auth": {"cookies": "auth_token=a; ct0=c"}})["auth_kind"], "cookies")
+    self.assertTrue(inspect_crawl_readiness({"crawler": {"crawl_mode": "api"}, "auth": {"cookies": "auth_token=only"}})["ready"])
+    self.assertEqual(
+      inspect_crawl_readiness({"crawler": {"crawl_mode": "api"}, "auth": {"cookies": "", "auth_info_1": "u", "password": "p"}})["auth_kind"],
+      "credentials",
+    )
+    self.assertFalse(inspect_crawl_readiness({"crawler": {"crawl_mode": "api"}, "auth": {"cookies": ""}})["ready"])
+    self.assertFalse(inspect_crawl_readiness({"crawler": {"crawl_mode": "browser"}}, cdp_connected=False)["ready"])
+    self.assertTrue(inspect_crawl_readiness({"crawler": {"crawl_mode": "browser"}}, cdp_connected=True)["ready"])
 
-    def handler(request: httpx.Request) -> httpx.Response:
-      path = request.url.path
-      if path.endswith("/UserByScreenName"):
-        return httpx.Response(200, json=_make_user_payload("42", "alice", "Alice Art"))
-      if path.endswith("/UserMedia"):
-        return httpx.Response(200,
-          json=_make_tweet_payload(tweet_id="5001", screen_name="alice", has_image=True, has_video=True, terminated=True))
+  def test_core_hooks_query_ids_only_keep_mutations(self):
+    self.assertEqual(set(_X_QUERY_IDS.keys()), {"UnfavoriteTweet", "DeleteBookmark"})
+    self.assertIsNone(_X_QID_OP_RE.search('queryId:"x",operationName:"UserMedia"'))
+    self.assertIsNotNone(_X_QID_OP_RE.search('queryId:"x",operationName:"UnfavoriteTweet"'))
+
+
+class TestClientTransaction(unittest.TestCase):
+  def setUp(self) -> None:
+    clear_x_web_indices_cache()
+
+  def test_x_web_vite_handshake_cache_and_frame_filtering(self):
+    hits: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      hits.append(str(req.url))
+      res = _serve_x_web_handshake(req)
+      return res if res is not None else httpx.Response(404)
+
+    async def _run():
+      tx = ClientTransaction()
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await tx.init(client, {"authorization": "Bearer secret", "x-csrf-token": "c1", "User-Agent": "UA"})
+        self.assertTrue(tx.is_inited())
+        self.assertEqual(tx.DEFAULT_ROW_INDEX, 2)
+        self.assertEqual(tx.DEFAULT_KEY_BYTES_INDICES, [5, 7, 11])
+        tid = tx.generate_transaction_id("GET", "/i/api/graphql/abc/UserMedia")
+        self.assertTrue(len(tid) > 20)
+        self.assertNotIn("=", tid)
+        first_signer_hits = sum(1 for u in hits if u.endswith("signer-123.js"))
+        self.assertEqual(first_signer_hits, 1)
+        tx.reset()
+        await tx.init(client, {"User-Agent": "UA"})
+        self.assertEqual(sum(1 for u in hits if u.endswith("signer-123.js")), 1)
+
+    asyncio.run(_run())
+
+  def test_legacy_ondemand_webpack_and_migration_form(self):
+    legacy_html = (
+      "<!doctype html><html><head>"
+      f'<meta name="twitter-site-verification" content="{_FAKE_SITE_KEY}">'
+      '<script>,42:"ondemand.s",42:"deadbeef"</script>'
+      f"</head><body>{_VALID_ANIM_SVGS}</body></html>"
+    )
+    migrate_html = '<form name="f" action="https://x.com/x/migrate" method="POST"><input name="tok" value="abc"></form>'
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      if req.url.host == "x.com" and req.url.path in ("", "/"):
+        return httpx.Response(200, text=migrate_html)
+      if req.url.path.startswith("/x/migrate"):
+        return httpx.Response(200, text=legacy_html)
+      if "ondemand.s.deadbeefa.js" in str(req.url):
+        return httpx.Response(200, text=_X_WEB_SIGNER_JS)
       return httpx.Response(404)
 
-    prev_data = tw_config.as_dict()
-    prev_emitter = tw_spider._EVENT_EMITTER
-    try:
-      with tempfile.TemporaryDirectory() as tmp_lib:
-        cfg = tw_config.get_default_config()
-        cfg["run_mode"] = tw_config.MODE_TRAVERSE
-        cfg["paths"]["library_path"] = tmp_lib
-        cfg["crawler"]["crawl_mode"] = "api"
-        cfg["crawler"]["scroll_delay"] = 0.0
-        cfg["crawler"]["tab_switch_delay"] = 0.0
-        tw_config._apply_to_module(cfg)
-        tw_spider.set_event_emitter(lambda t, d: emitted.append((t, d)))
+    async def _run():
+      tx = ClientTransaction()
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await tx.init(client, {"User-Agent": "UA"})
+        self.assertTrue(tx.is_inited())
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-          client = TwitterApiClient("auth_token=tok_e2e; ct0=ct0_e2e", http_client=http_client,
-            query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-          spider = tw_spider.MediasSpider("alice", media_filter="image", api_client=client)
-          with patch.object(tw_spider.chrome, "get_tab",
-            new=AsyncMock(side_effect=AssertionError("offline API test must not connect Chrome"))):
-            tw_spider.Library.load(tmp_lib, force=True)
-            coro = await spider.init()
-            self.assertTrue(spider._active)
-            active_snapshots.append(tw_runner._aggregate_stats([spider]))
-            self.assertEqual(active_snapshots[0]["active_target"], "Medias: @alice")
+    asyncio.run(_run())
+
+  def test_handshake_fault_injection_and_page_headers(self):
+    cleaned = page_headers({"Authorization": "Bearer x", "X-Csrf-Token": "c", "X-Twitter-Auth-Type": "OAuth2Session", "User-Agent": "UA"})
+    self.assertEqual(cleaned, {"User-Agent": "UA"})
+
+    async def _run():
+      async with httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(403, text="denied"))) as c:
+        with self.assertRaises(ClientTransactionError):
+          await ClientTransaction().init(c, {})
+      async with httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200, text="<a href='/account/access'>locked</a>"))) as c:
+        with self.assertRaises(AccountLocked):
+          await ClientTransaction().init(c, {})
+      async with httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200, text=_LOGGED_OUT_HTML))) as c:
+        with self.assertRaises(InvalidSession):
+          await ClientTransaction().init(c, {})
+
+    asyncio.run(_run())
+
+
+class TestTwiforkAuthAndLoginFlow(unittest.TestCase):
+  def test_totp_rfc6238_vector(self):
+    secret = base64.b32encode(b"12345678901234567890").decode("ascii").rstrip("=")
+    spaced = f"{secret[:4].lower()} {secret[4:8]} - {secret[8:]}"
+    self.assertEqual(generate_totp_code(spaced, for_time=59, digits=6), "287082")
+
+  def test_full_login_flow_with_alt_identifier_and_totp(self):
+    steps: list[str] = []
+
+    class FakeClient:
+      async def v11_guest_activate(self):
+        steps.append("guest")
+        return "gt-1"
+
+      async def v11_sso_init(self, provider, gt):
+        steps.append(f"sso:{provider}:{gt}")
+
+      async def v11_onboarding_task(self, gt, token, subtask_inputs, data=None, params=None):
+        sid = subtask_inputs[0]["subtask_id"] if subtask_inputs else f"start:{(params or {}).get('flow_name')}"
+        steps.append(sid)
+        mapping = {
+          "start:login": {"flow_token": "f1", "subtasks": [{"subtask_id": "LoginJsInstrumentationSubtask"}]},
+          "LoginJsInstrumentationSubtask": {"flow_token": "f2", "subtasks": [{"subtask_id": "LoginEnterUserIdentifierSSO"}]},
+          "LoginEnterUserIdentifierSSO": {"flow_token": "f3", "subtasks": [{"subtask_id": "LoginEnterAlternateIdentifierSubtask"}]},
+          "LoginEnterAlternateIdentifierSubtask": {"flow_token": "f4", "subtasks": [{"subtask_id": "LoginEnterPassword"}]},
+          "LoginEnterPassword": {"flow_token": "f5", "subtasks": [{"subtask_id": "LoginTwoFactorAuthChallenge"}]},
+          "LoginTwoFactorAuthChallenge": {"flow_token": "f6", "subtasks": [{"subtask_id": "AccountDuplicationCheck"}]},
+          "AccountDuplicationCheck": {"flow_token": "f7", "subtasks": [{"subtask_id": "Done", "open_account": {"user": {"id_str": "12345"}}}]},
+        }
+        return mapping[sid], None
+
+    async def _run():
+      res = await LoginFlow(FakeClient()).run(
+        auth_info_1="alice", auth_info_2="alice@example.com", password="SecretPassword!", totp_secret="JBSWY3DPEHPK3PXP"
+      )
+      self.assertEqual(res["user_id"], "12345")
+      self.assertEqual(steps[0], "guest")
+      self.assertIn("sso:apple:gt-1", steps)
+      self.assertIn("LoginEnterAlternateIdentifierSubtask", steps)
+      self.assertIn("LoginTwoFactorAuthChallenge", steps)
+
+    asyncio.run(_run())
+
+  def test_login_flow_faults_and_secret_redaction(self):
+    class RetiredClient:
+      async def v11_guest_activate(self):
+        return "gt"
+
+      async def v11_sso_init(self, provider, gt):
+        pass
+
+      async def v11_onboarding_task(self, *args, **kwargs):
+        return {"errors": [{"code": 366, "message": "flow name LoginFlow is currently not accessible"}]}, None
+
+    class AcidClient:
+      async def v11_guest_activate(self):
+        return "gt"
+
+      async def v11_sso_init(self, provider, gt):
+        pass
+
+      async def v11_onboarding_task(self, gt, token, subtask_inputs, data=None, params=None):
+        sid = subtask_inputs[0]["subtask_id"] if subtask_inputs else "start"
+        if sid == "LoginEnterPassword":
+          return {"flow_token": "f", "subtasks": [{"subtask_id": "LoginAcid"}]}, None
+        return {"flow_token": "f", "subtasks": [{"subtask_id": "Next"}]}, None
+
+    async def _run():
+      with self.assertRaises(LoginRetired):
+        await LoginFlow(RetiredClient()).run(auth_info_1="u", password="pw")
+      with self.assertRaises(Unauthorized):
+        await LoginFlow(AcidClient()).run(auth_info_1="u", password="MySuperSecretPass123!")
+
+    asyncio.run(_run())
+    redacted = sanitize_error_text(
+      "Bearer SECRET_BEARER auth_token=TOK_123456 ct0=CSRF_123456 MySuperSecretPass123!",
+      secrets=("MySuperSecretPass123!", "TOK_123456", "CSRF_123456"),
+    )
+    self.assertNotIn("SECRET_BEARER", redacted)
+    self.assertNotIn("TOK_123456", redacted)
+    self.assertNotIn("CSRF_123456", redacted)
+    self.assertNotIn("MySuperSecretPass123!", redacted)
+
+
+class TestTwiforkClient(unittest.TestCase):
+  def setUp(self) -> None:
+    clear_x_web_indices_cache()
+
+  def test_cookie_domain_isolation_and_auto_ct0_synthesis(self):
+    seen_cookies: dict[str, str] = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      seen_cookies[req.url.host] = req.headers.get("cookie", "")
+      hs = _serve_x_web_handshake(req)
+      if hs is not None:
+        return hs
+      if req.url.path.endswith("/UserByScreenName"):
+        return httpx.Response(200, json=_make_user_payload())
+      return httpx.Response(404)
+
+    async def _run():
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+        client = TwiforkClient("auth_token=ONLY_AUTH_TOK", http_client=hc)
+        ct0 = client.get_cookies().get("ct0", "")
+        self.assertTrue(bool(re.fullmatch(r"[0-9a-f]{32}", ct0)))
+        user = await client.get_user_by_screen_name("alice")
+        self.assertEqual(user["rest_id"], "42")
+        self.assertIn("auth_token=ONLY_AUTH_TOK", seen_cookies.get("x.com", ""))
+        self.assertNotIn("auth_token", seen_cookies.get("abs.twimg.com", ""))
+
+    asyncio.run(_run())
+
+  def test_fetch_endpoints_ct0_rotation_and_tx_id_header(self):
+    tx_headers: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      hs = _serve_x_web_handshake(req)
+      if hs is not None:
+        return hs
+      tx_headers.append(req.headers.get("x-client-transaction-id", ""))
+      if req.url.path.endswith("/UserMedia"):
+        return httpx.Response(200, json=_make_tweet_payload(tweet_id="101"), headers={"set-cookie": "ct0=NEW_CT0_VAL; Domain=.x.com; Path=/"})
+      if req.url.path.endswith("/Likes"):
+        self.assertEqual(req.headers.get("x-csrf-token"), "NEW_CT0_VAL")
+        return httpx.Response(200, json=_make_tweet_payload(tweet_id="102"))
+      return httpx.Response(404)
+
+    async def _run():
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+        client = TwiforkClient("auth_token=A1; ct0=OLD_CT0", http_client=hc)
+        await client.get_user_media_page("42")
+        self.assertEqual(client.get_cookies().get("ct0"), "NEW_CT0_VAL")
+        await client.get_user_likes_page("42")
+        self.assertTrue(all(h for h in tx_headers))
+
+    asyncio.run(_run())
+
+  def test_http_404_refreshes_transaction_once_and_retries(self):
+    attempts = 0
+    seen_tx_ids: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      nonlocal attempts
+      hs = _serve_x_web_handshake(req)
+      if hs is not None:
+        return hs
+      if req.url.path.endswith("/UserByScreenName"):
+        attempts += 1
+        seen_tx_ids.append(req.headers.get("x-client-transaction-id", ""))
+        if attempts == 1:
+          return httpx.Response(404)
+        return httpx.Response(200, json=_make_user_payload())
+      return httpx.Response(404)
+
+    async def _run():
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+        client = TwiforkClient("auth_token=A1; ct0=C1", http_client=hc)
+        with patch.object(client, "refresh_transaction", wraps=client.refresh_transaction) as refresh_spy:
+          user = await client.get_user_by_screen_name("alice")
+          self.assertEqual(user["rest_id"], "42")
+          self.assertEqual(attempts, 2)
+          self.assertEqual(refresh_spy.call_count, 1)
+
+    asyncio.run(_run())
+
+  def test_rate_limit_429_preserves_headers_when_user_state_fails(self):
+    def handler(req: httpx.Request) -> httpx.Response:
+      hs = _serve_x_web_handshake(req)
+      if hs is not None:
+        return hs
+      if req.url.path.endswith("/UserMedia"):
+        return httpx.Response(429, headers={"x-rate-limit-remaining": "0", "x-rate-limit-reset": "9999999999"})
+      if "user_state.json" in str(req.url):
+        return httpx.Response(500, text="boom")
+      return httpx.Response(404)
+
+    async def _run():
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+        client = TwiforkClient("auth_token=A1; ct0=C1", http_client=hc)
+        with self.assertRaises(TooManyRequests) as ctx:
+          await client.get_user_media_page("42")
+        self.assertEqual(ctx.exception.headers.get("x-rate-limit-remaining"), "0")
+        self.assertEqual(client.rate_limit_remaining, 0)
+        self.assertEqual(client.rate_limit_reset, 9999999999)
+
+    asyncio.run(_run())
+
+  def test_verification_326_and_cloudflare_403_pause_resume_and_stop(self):
+    calls = 0
+    events: list[tuple[str, dict]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      nonlocal calls
+      hs = _serve_x_web_handshake(req)
+      if hs is not None:
+        return hs
+      if req.url.path.endswith("/UserByScreenName"):
+        calls += 1
+        if calls == 1:
+          return httpx.Response(200, json={"errors": [{"code": 326, "message": "locked"}]})
+        self.assertEqual(req.headers.get("x-csrf-token"), "NEW_AFTER_VERIFY")
+        return httpx.Response(200, json=_make_user_payload())
+      return httpx.Response(404)
+
+    async def _run():
+      resume_ev = asyncio.Event()
+      stop_ev = asyncio.Event()
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+        client = TwiforkClient(
+          "auth_token=A1; ct0=OLD",
+          http_client=hc,
+          resume_event=resume_ev,
+          stop_event=stop_ev,
+          cookie_reloader=lambda: "auth_token=A1; ct0=NEW_AFTER_VERIFY",
+          emit_fn=lambda t, p: events.append((t, p)),
+        )
+        task = asyncio.create_task(client.get_user_by_screen_name("alice"))
+        await asyncio.sleep(0.05)
+        self.assertTrue(any(t == "verification_required" for t, _ in events))
+        resume_ev.set()
+        res = await task
+        self.assertEqual(res["rest_id"], "42")
+
+      # Cloudflare 403 without resume_event raises immediately
+      def cf_handler(req: httpx.Request) -> httpx.Response:
+        hs = _serve_x_web_handshake(req)
+        if hs is not None:
+          return hs
+        return httpx.Response(403, text="<html>Just a moment Cloudflare</html>", headers={"cf-mitigated": "challenge"})
+
+      async with httpx.AsyncClient(transport=httpx.MockTransport(cf_handler)) as hc:
+        client = TwiforkClient("auth_token=A1; ct0=C1", http_client=hc)
+        with self.assertRaises(TwiforkVerificationRequiredError):
+          await client.get_user_by_screen_name("alice")
+
+      # STOP cancels waiting cleanly
+      stop_ev2 = asyncio.Event()
+      async with httpx.AsyncClient(transport=httpx.MockTransport(cf_handler)) as hc:
+        client = TwiforkClient("auth_token=A1; ct0=C1", http_client=hc, resume_event=asyncio.Event(), stop_event=stop_ev2)
+        t = asyncio.create_task(client.get_user_by_screen_name("alice"))
+        await asyncio.sleep(0.05)
+        stop_ev2.set()
+        with self.assertRaises(asyncio.CancelledError):
+          await t
+
+    asyncio.run(_run())
+
+  def test_invalid_session_falls_back_to_credential_login_once(self):
+    logged_in = False
+
+    def handler(req: httpx.Request) -> httpx.Response:
+      if req.url.host == "x.com" and req.url.path in ("", "/"):
+        return httpx.Response(200, text=_X_WEB_HOME_HTML if logged_in else _LOGGED_OUT_HTML)
+      hs = _serve_x_web_handshake(req)
+      if hs is not None:
+        return hs
+      if req.url.path.endswith("/UserByScreenName"):
+        return httpx.Response(200, json=_make_user_payload())
+      return httpx.Response(404)
+
+    async def _run():
+      async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+        client = TwiforkClient("auth_token=EXPIRED; ct0=C1", auth_info_1="alice", password="pw", http_client=hc)
+
+        async def _fake_login():
+          nonlocal logged_in
+          logged_in = True
+          client._login_attempted = True
+          client.set_cookies("auth_token=FRESH; ct0=C2", clear_cookies=True)
+          return client.get_cookies()
+
+        with patch.object(client, "login", side_effect=_fake_login) as login_spy:
+          user = await client.get_user_by_screen_name("alice")
+          self.assertEqual(user["rest_id"], "42")
+          self.assertEqual(login_spy.call_count, 1)
+
+    asyncio.run(_run())
+
+  def test_curl_cffi_bridge_contract(self):
+    recorded: list[dict] = []
+
+    class FakeCookie:
+      def __init__(self, name, value, domain):
+        self.name, self.value, self.domain = name, value, domain
+
+    class FakeJar:
+      def __init__(self):
+        self.jar = []
+
+      def clear(self):
+        self.jar.clear()
+
+    class FakeResp:
+      def __init__(self, status_code, content, headers=None, cookies=None):
+        self.status_code = status_code
+        self.content = content
+        self.headers = headers or {}
+        self.cookies = FakeJar()
+        self.cookies.jar = list(cookies or [])
+
+    class FakeCurlSession:
+      def __init__(self):
+        self.cookies = FakeJar()
+        self.cleared_count = 0
+
+      async def request(self, method, url, **kwargs):
+        recorded.append({"method": method, "url": url, "kwargs": kwargs})
+        if "abs.twimg.com" in url:
+          return FakeResp(200, b"js", headers={"content-encoding": "br", "content-length": "999"})
+        return FakeResp(
+          200,
+          b'{"ok":true}',
+          headers={"content-type": "application/json", "content-encoding": "gzip"},
+          cookies=[FakeCookie("ct0", "ROTATED", ".x.com")],
+        )
+
+    async def _run():
+      curl_sess = FakeCurlSession()
+      orig_clear = curl_sess.cookies.clear
+
+      def _tracked_clear():
+        curl_sess.cleared_count += 1
+        orig_clear()
+
+      curl_sess.cookies.clear = _tracked_clear
+      client = TwiforkClient("auth_token=SECRET; ct0=OLD", curl_session=curl_sess)
+      r_cdn = await client._send("GET", "https://abs.twimg.com/x.js")
+      self.assertEqual(recorded[-1]["kwargs"]["allow_redirects"], False)
+      self.assertNotIn("auth_token", recorded[-1]["kwargs"]["cookies"])
+      self.assertNotIn("content-encoding", r_cdn.headers)
+      self.assertEqual(r_cdn.headers.get("content-length"), "2")
+      await client._send("GET", "https://x.com/i/api/graphql/test")
+      self.assertEqual(recorded[-1]["kwargs"]["cookies"].get("auth_token"), "SECRET")
+      self.assertEqual(client.get_cookies().get("ct0"), "ROTATED")
+      self.assertEqual(curl_sess.cleared_count, 2)
+      await client.close()
+
+    asyncio.run(_run())
+
+
+class TestTwitterSpiderTwiforkMode(unittest.TestCase):
+  def test_medias_spider_twifork_mode_media_filter_and_early_stop(self):
+    async def _run():
+      with tempfile.TemporaryDirectory() as tmp:
+        orig_cfg = tw_config.as_dict()
+        try:
+          tw_config.crawl_mode = "api"
+          tw_config.library_path = tmp
+          tw_config.load_json_method = tw_config.UPDATE
+          tw_config.update_stop_batches = 1
+          tw_config.scroll_delay = 0.0
+          tw_config.tab_switch_delay = 0.0
+          tw_config.artist_rest_every = 0
+
+          fake_api = AsyncMock()
+          fake_api.stop_event = asyncio.Event()
+          fake_api.quota_tracker.compute_page_pace = lambda h, b, max_rl_wait=900.0: (1.0, 0.0, "")
+          fake_api.switch_pacer.wait_before_next_artist = AsyncMock(return_value=0.0)
+          fake_api.switch_pacer.mark_artist_finished = lambda: None
+          fake_api.get_user_by_screen_name = AsyncMock(return_value=_make_user_payload("42", "alice", "Alice")["data"]["user"]["result"])
+          fake_api.get_user_media_page = AsyncMock(
+            return_value=(_make_tweet_payload(tweet_id="201", has_image=True, has_video=True, bottom_cursor="cur2"), {})
+          )
+
+          seen_events: list[tuple[str, dict]] = []
+          tw_spider.set_event_emitter(lambda t, p: seen_events.append((t, p)))
+          sp = tw_spider.MediasSpider("alice", media_filter="image", api_client=fake_api)
+
+          async def _fake_batch(spider_obj, likes, emit_fn):
+            emit_fn("works_batch", {"items": [spider_obj._serialize_like_for_db(likes[0])]})
+            return 1, 0, 0
+
+          with patch("twifork.crawl_runner.process_likes_batch", side_effect=_fake_batch):
+            coro = await sp.init()
             await coro
-          self.assertFalse(spider._active)
-          done_stats = tw_runner._aggregate_stats([spider])
-          self.assertEqual(done_stats["active_target"], "")
-          self.assertEqual(done_stats["completed_users"], 1)
+          self.assertFalse(sp._active)
+          self.assertEqual(fake_api.get_user_media_page.call_count, 1)
+          works = [p["items"][0] for t, p in seen_events if t == "works_batch"]
+          self.assertEqual(len(works), 1)
+          self.assertEqual([m["media_type"] for m in works[0]["media_files"]], ["image"])
+        finally:
+          tw_spider.set_event_emitter(None)
+          tw_config._apply_to_module(orig_cfg)
 
-        prof_events = [d for t, d in emitted if t == "creator_profile"]
-        self.assertEqual(len(prof_events), 1)
-        self.assertEqual(prof_events[0]["handle"], "alice")
+    asyncio.run(_run())
 
-        batch_events = [d for t, d in emitted if t == "works_batch"]
-        self.assertEqual(len(batch_events), 1)
-        media_files = batch_events[0]["items"][0]["media_files"]
-        self.assertEqual(len(media_files), 1)
-        self.assertEqual(media_files[0]["media_type"], "image")
-        self.assertTrue(media_files[0]["rel_path"].endswith("5001-0.jpg"))
-    finally:
-      tw_spider.set_event_emitter(prev_emitter)
-      tw_config._apply_to_module(prev_data)
+  def test_likes_spider_resolves_self_account_and_stops_on_5_empty_pages(self):
+    async def _run():
+      with tempfile.TemporaryDirectory() as tmp:
+        orig_cfg = tw_config.as_dict()
+        try:
+          tw_config.crawl_mode = "api"
+          tw_config.library_path = tmp
+          tw_config.load_json_method = tw_config.TRAVERSE
+          tw_config.scroll_delay = 0.0
+          tw_config.tab_switch_delay = 0.0
+          tw_config.artist_rest_every = 0
 
-  async def test_likes_spider_stops_on_5_empty_pages_with_new_cursors(self):
-    page_idx = 0
+          call_idx = 0
 
-    def handler(_request: httpx.Request) -> httpx.Response:
-      nonlocal page_idx
-      page_idx += 1
-      return httpx.Response(200, json=_make_empty_payload(bottom_cursor=f"cur_{page_idx}"))
+          async def _empty_page(uid, cursor=None, count=20):
+            nonlocal call_idx
+            call_idx += 1
+            return _make_empty_payload(bottom_cursor=f"c{call_idx}"), {}
 
-    prev_data = tw_config.as_dict()
-    try:
-      with tempfile.TemporaryDirectory() as tmp_lib:
-        cfg = tw_config.get_default_config()
-        cfg["run_mode"] = tw_config.MODE_TRAVERSE
-        cfg["paths"]["library_path"] = tmp_lib
-        cfg["crawler"]["crawl_mode"] = "api"
-        cfg["crawler"]["scroll_delay"] = 0.0
-        cfg["crawler"]["tab_switch_delay"] = 0.0
-        tw_config._apply_to_module(cfg)
+          fake_api = AsyncMock()
+          fake_api.stop_event = asyncio.Event()
+          fake_api.quota_tracker.compute_page_pace = lambda h, b, max_rl_wait=900.0: (1.0, 0.0, "")
+          fake_api.switch_pacer.wait_before_next_artist = AsyncMock(return_value=0.0)
+          fake_api.switch_pacer.mark_artist_finished = lambda: None
+          fake_api.resolve_self_account = AsyncMock(return_value=("99", "me_user"))
+          fake_api.get_user_by_screen_name = AsyncMock(return_value=_make_user_payload("99", "me_user", "Me")["data"]["user"]["result"])
+          fake_api.get_user_likes_page = AsyncMock(side_effect=_empty_page)
 
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-          client = TwitterApiClient("auth_token=tok_l; ct0=ct0_l", http_client=http_client,
-            query_ids={"UserByScreenName": "u1", "UserMedia": "m1", "Likes": "l1"})
-          spider = tw_spider.LikesSpider(xid="", api_client=client, self_uid="123456")
-          with patch.object(tw_spider.chrome, "get_tab",
-            new=AsyncMock(side_effect=AssertionError("offline API test must not connect Chrome"))):
-            tw_spider.Library.load(tmp_lib, force=True)
-            coro = await spider.init()
-            await coro
-          self.assertEqual(page_idx, 5)
-          self.assertFalse(spider._active)
-    finally:
-      tw_config._apply_to_module(prev_data)
+          sp = tw_spider.LikesSpider("", api_client=fake_api, self_uid="")
+          coro = await sp.init()
+          await coro
+          self.assertEqual(call_idx, 5)
+          self.assertEqual(sp.xid, "me_user")
+        finally:
+          tw_config._apply_to_module(orig_cfg)
+
+    asyncio.run(_run())
+
 
 if __name__ == "__main__":
   unittest.main()

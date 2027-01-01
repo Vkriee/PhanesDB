@@ -27,8 +27,8 @@ class _FakeMultiProfileCDP:
     """
 
   def __init__(self) -> None:
-    self.profiles_by_bc: dict[str, str] = {"bc-default": r"C:\Users\Test\AppData\Local\Google\Chrome\User Data\Default",
-      "bc-work": r"C:\Users\Test\AppData\Local\Google\Chrome\User Data\Profile 2"}
+    self.profiles_by_bc: dict[str, str] = {"bc-default": os.path.join("mock", "Chrome", "User Data", "Default"),
+      "bc-work": os.path.join("mock", "Chrome", "User Data", "Profile 2")}
     self.active_bc: str = "bc-default"
     self.cookies_by_bc: dict[str, list[dict]] = {
       "bc-default": [{"name": "auth_token", "value": "tok_default", "domain": ".x.com"}, {"name": "ct0", "value": "ct0_default", "domain": ".x.com"}],

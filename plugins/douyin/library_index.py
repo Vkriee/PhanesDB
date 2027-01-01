@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 import os
 import re
 import time
+from typing import Any, Sequence
 
 from core.creeper import logger
 from core.plugin_sdk import atomic_link_or_copy, sanitize_filename
@@ -28,9 +30,34 @@ def build_creator_folder_name(nickname: str, sec_user_id: str) -> str:
     return f"{safe_uid}({safe_uid})"
   return f"{safe_nick}({safe_uid})"
 
-def build_collection_rel_path(collects_name: str, fallback: str = "默认收藏") -> str:
+def build_collection_rel_path(collects_name: str, fallback: str = "默认收藏", *,
+  disambiguate_id: str = "") -> str:
   safe_name = sanitize_folder_name(collects_name, fallback=fallback)
+  cid = str(disambiguate_id or "").strip()
+  if cid and not safe_name.endswith(f"({cid})"):
+    safe_name = f"{safe_name}({cid})"
   return f"{FAVORITES_ROOT_DIR}/{safe_name}"
+
+def build_collection_rel_paths(collections: Sequence[Any]) -> dict[str, str]:
+  """批量生成收藏夹相对目录：非重名沿用 `收藏夹/{名称}`，同名夹自动附加 `({collects_id})` 防覆盖。"""
+  entries: list[tuple[str, str, str]] = []
+  for col in collections or ():
+    if isinstance(col, dict):
+      cid = str(col.get("id") or col.get("collects_id") or col.get("external_id") or "").strip()
+      name = str(col.get("name") or col.get("collects_name") or "").strip()
+    else:
+      cid = str(getattr(col, "collects_id", "") or "").strip()
+      name = str(getattr(col, "name", "") or "").strip()
+    if not cid:
+      continue
+    safe = sanitize_folder_name(name, fallback=cid)
+    entries.append((cid, name, safe))
+  counts = Counter(safe.lower() for _, _, safe in entries)
+  out: dict[str, str] = {}
+  for cid, name, safe in entries:
+    suffix = cid if counts[safe.lower()] > 1 else ""
+    out[cid] = build_collection_rel_path(name, fallback=cid, disambiguate_id=suffix)
+  return out
 
 class Library:
   """

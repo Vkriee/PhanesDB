@@ -366,7 +366,7 @@ async def _preview_author_dedup(payload: dict[str, Any], config: dict[str, Any],
     else []
   )
 
-  policy = DedupPolicy.from_config(effective_cfg)
+  policy = DedupPolicy.from_config(effective_cfg, target_author=target)
   raw_items, _html_tag_count = await enrich_missing_tags_for_dedup(raw_items, adapter=adapter, target_author=target,
     policy=policy, max_pages=max_pages)
   llm_error = ""

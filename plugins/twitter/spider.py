@@ -20,21 +20,19 @@ from utils import makeIfNotExists
 
 try:
   from . import cdp_client, tab_listener
-  from .api_client import TwitterAuthError, TwitterRateLimitError, TwitterVerificationRequiredError
   from .chrome import Media, XTab, chrome
-  from .graphql_parser import _parsePocketDetail, _parse_user_profile_dict
   from .library_index import Library, sanitize_folder_name
   from .media_pipeline import (build_creator_profile_payload, plan_media_item, process_likes_batch, save_media_response,
     serialize_like_for_db)
+  from .twifork.crawl_runner import run_twifork_crawl
 except ImportError:
   import cdp_client
   import tab_listener
-  from api_client import TwitterAuthError, TwitterRateLimitError, TwitterVerificationRequiredError
   from chrome import Media, XTab, chrome
-  from graphql_parser import _parsePocketDetail, _parse_user_profile_dict
   from library_index import Library, sanitize_folder_name
   from media_pipeline import (build_creator_profile_payload, plan_media_item, process_likes_batch, save_media_response,
     serialize_like_for_db)
+  from twifork.crawl_runner import run_twifork_crawl
 
 __all__ = ["Library", "LikesSpider", "MediasSpider", "TwitterSpider", "sanitize_folder_name", "set_event_emitter"]
 
@@ -176,22 +174,6 @@ class TwitterSpider(BaseSpider):
   def _is_api_mode(self) -> bool:
     return (self._api_client is not None and str(getattr(config, "crawl_mode", "browser")).strip().lower() == "api")
 
-  @staticmethod
-  async def _sleep_interruptible(seconds: float, stop_event: asyncio.Event | None) -> bool:
-    delay = max(0.0, float(seconds))
-    if delay <= 0:
-      return bool(stop_event is not None and stop_event.is_set())
-    if stop_event is None:
-      await asyncio.sleep(delay)
-      return False
-    if stop_event.is_set():
-      return True
-    try:
-      await asyncio.wait_for(stop_event.wait(), timeout=delay)
-      return True
-    except asyncio.TimeoutError:
-      return False
-
   def _prepare_creator_dir(self, profile_data: dict[str, Any] | None) -> None:
     abs_lib = os.path.abspath(config.library_path)
     desired_subpath = os.path.join(abs_lib, f"{self.username}({self.xid})")
@@ -226,158 +208,12 @@ class TwitterSpider(BaseSpider):
 
     return self.getMedias()
 
-  async def _api_paginate(self, user_id: str) -> None:
-    api = self._api_client
-    is_likes = isinstance(self, LikesSpider)
-    op_name = "Likes" if is_likes else "UserMedia"
-    fetcher = api.fetch_likes_page if is_likes else api.fetch_user_media_page
-    stop_event = getattr(api, "stop_event", None)
-    cursor: str | None = None
-    seen_cursors: set[str] = set()
-    consecutive_empty = 0
-    no_new_batches = 0
-    rl_attempts = 0
-    stop_batches = max(1, int(getattr(config, "update_stop_batches", 1)))
-    base_scroll_delay = float(getattr(config, "scroll_delay", 1.6))
-    max_rl_wait = float(getattr(config, "max_rate_limit_wait", 900.0))
-
-    logger.info(self.name, "getMedias", f"开始通过接口模式抓取 {op_name} (uid={user_id})")
-    while True:
-      if stop_event is not None and stop_event.is_set():
-        return
-      if self.max_pages is not None and self.current_page_num >= self.max_pages:
-        return
-      try:
-        payload, headers = await fetcher(user_id, cursor=cursor, count=20)
-      except TwitterRateLimitError as rl_ex:
-        if rl_attempts >= 3:
-          logger.error(self.name, "rate_limit", f"{op_name} 连续触发 HTTP 429，终止当前目标")
-          return
-        rl_attempts += 1
-        wait_s = min(max_rl_wait, max(5.0, rl_ex.wait_sec))
-        logger.warning(self.name, "rate_limit", f"{op_name} 触发 HTTP 429，等待 {wait_s:.0f}s 后重试...")
-        if await self._sleep_interruptible(wait_s, stop_event):
-          return
-        continue
-
-      parsed = _parsePocketDetail(payload)
-      if parsed.user_unavailable:
-        logger.warning(self.name, "getMedias", f"目标用户 {self.xid} 不可用，跳过抓取")
-        return
-      if parsed.rate_limited:
-        api.quota_tracker.record_rate_limit(f"https://x.com/i/api/graphql/x/{op_name}", headers, 429)
-        if rl_attempts >= 3:
-          logger.warning(self.name, "rate_limit", f"{op_name} 返回 GraphQL 限流错误 (code 88)，结束翻页")
-          return
-        rl_attempts += 1
-        _, wait_reset, log_msg = api.quota_tracker.compute_page_pace(headers, base_scroll_delay,
-          max_rl_wait=max_rl_wait)
-        wait_s = wait_reset if wait_reset > 0 else min(max_rl_wait, 60.0)
-        if log_msg:
-          logger.warning(self.name, "rate_limit", log_msg)
-        if await self._sleep_interruptible(wait_s, stop_event):
-          return
-        continue
-
-      rl_attempts = 0
-      likes = parsed.medias
-      if likes:
-        self.current_page_num += 1
-        self.stats["tweets"] += len(likes)
-        media_in_batch, new_queued, copied_cnt = await process_likes_batch(self, likes, _emit)
-        logger.info(self.name, "getMedias",
-          f"解析 {len(likes)} 条推文 ({media_in_batch} 个媒体): 新下载 {new_queued}, 本地复用 {copied_cnt}")
-        consecutive_empty = 0
-        if config.load_json_method == config.UPDATE:
-          if new_queued == 0 and copied_cnt == 0 and media_in_batch > 0:
-            no_new_batches += 1
-            if no_new_batches >= stop_batches or media_in_batch >= 10:
-              logger.info(self.name, "getMedias", "增量模式：当前页面媒体已全部在库中（已完成元数据回填），停止翻页")
-              return
-          else:
-            no_new_batches = 0
-      else:
-        consecutive_empty += 1
-
-      if parsed.terminated:
-        return
-      next_cursor = parsed.bottom_cursor
-      if not next_cursor or next_cursor == cursor or next_cursor in seen_cursors:
-        return
-      if consecutive_empty >= 5:
-        logger.info(self.name, "getMedias", "连续 5 页未解析到媒体推文，停止翻页")
-        return
-      seen_cursors.add(next_cursor)
-      cursor = next_cursor
-
-      factor, wait_reset_sec, log_msg = api.quota_tracker.compute_page_pace(headers, base_scroll_delay,
-        max_rl_wait=max_rl_wait)
-      if log_msg:
-        logger.warning(self.name, "rate_limit", log_msg)
-      if wait_reset_sec > 0:
-        if await self._sleep_interruptible(wait_reset_sec, stop_event):
-          return
-      elif base_scroll_delay >= 0.2:
-        pause = random.uniform(0.85, 1.25) * base_scroll_delay * factor
-        if await self._sleep_interruptible(pause, stop_event):
-          return
-
-  async def _init_and_crawl_api(self) -> None:
-    api = self._api_client
-    stop_event = getattr(api, "stop_event", None)
-    try:
-      await api.switch_pacer.wait_before_next_artist(switch_delay=float(getattr(config, "tab_switch_delay", 15.0)),
-        artist_rest_every=int(getattr(config, "artist_rest_every", 8)),
-        artist_rest_min=float(getattr(config, "artist_rest_min", 15.0)),
-        artist_rest_max=float(getattr(config, "artist_rest_max", 26.0)),
-        max_rl_wait=float(getattr(config, "max_rate_limit_wait", 900.0)),
-        log_fn=lambda msg: logger.info(self.name, "pacing", msg))
-      if stop_event is not None and stop_event.is_set():
-        return
-
-      profile_data: dict[str, Any] | None = None
-      user_id = str(self._user_id or "").strip()
-      if self.xid:
-        user_res = await api.fetch_user_by_screen_name(self.xid)
-        if isinstance(user_res, dict) and user_res.get("__typename") == "UserUnavailable":
-          raise RuntimeError(f"目标用户 {self.xid} 不可用（已注销/封禁/受保护）")
-        profile_data = _parse_user_profile_dict(user_res)
-        resolved_uid = str((user_res or {}).get("rest_id") or (profile_data or {}).get("external_id") or "").strip()
-        if resolved_uid:
-          user_id = resolved_uid
-      if not user_id:
-        raise RuntimeError(f"未能解析用户 {self.xid or 'Likes'} 的数字 ID")
-
-      if profile_data:
-        if not self.xid and profile_data.get("handle"):
-          self.xid = str(profile_data["handle"]).strip()
-        self.username = sanitize_folder_name(str(profile_data.get("display_name") or self.xid or user_id),
-          fallback=self.xid or user_id)
-      else:
-        self.username = sanitize_folder_name(self.xid or user_id, fallback="Likes")
-      if not self.xid:
-        self.xid = user_id
-      self.name = f"{self.username}({self.xid})"
-      logger.info(self.name, "init", f"接口模式就绪 (uid={user_id}, 显示名={self.username})")
-      self._prepare_creator_dir(profile_data)
-      await self._api_paginate(user_id)
-    except TwitterAuthError as ex:
-      _emit("auth_error", {"kind": "cookies", "reason": "auth_failed", "message": str(ex)})
-      raise
-    except TwitterVerificationRequiredError as ex:
-      logger.error(self.name, "verify", str(ex))
-    except asyncio.CancelledError:
-      raise
-    finally:
-      self._active = False
-      api.switch_pacer.mark_artist_finished()
-
   async def init(self):
     Library.load()
     self._start_time = time.monotonic()
     if self._is_api_mode():
       self._active = True
-      return self._init_and_crawl_api()
+      return run_twifork_crawl(self, _emit, config_mod=config)
     self._xtab = await chrome.get_tab()
     try:
       return await self._finish_init_with_tab()
@@ -478,6 +314,7 @@ class TwitterSpider(BaseSpider):
       (f"完成! 耗时 {elapsed:.1f}s | 推文 {self.stats['tweets']} | " f"下载 {self.stats['downloaded']} ({mb:.2f} MB, {speed:.2f} MB/s) | " f"库复用 {self.stats['copied']} | 跳过 {self.stats['skipped']} | " f"失败 {self.stats['failed']}{stub_note}"))
 
 class LikesSpider(TwitterSpider):
+  is_likes_spider = True
   target = [r"https://(?:api\.)?(?:x|twitter)\.com/(?:i/api/)?graphql/[^/]+/(?:Likes|likesQuery)"]
 
   def __init__(self, xid: str = "", max_pages: int | None = None, api_client: Any = None, self_uid: str = ""):

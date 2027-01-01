@@ -712,11 +712,13 @@ async def run_author_dedup_pipeline(raw_items: list[tuple[str, dict[str, Any]]],
 
   if not bypass_cache:
     cached_entries = _load_cache_entries(resolved_cache_path)
-    cached = cached_entries.get(cache_key)
+    matched_cache_key = cache_key if isinstance(cached_entries.get(cache_key), dict) else ""
+    cached = cached_entries.get(matched_cache_key) if matched_cache_key else None
     if not isinstance(cached, dict):
       # 兼容首次抓取下载落盘后的等价命中（保留项由 owned=False 变为 owned=True 不反转既有裁决）
-      for cand in cached_entries.values():
+      for entry_key, cand in cached_entries.items():
         if isinstance(cand, dict) and cand.get("post_download_key") == cache_key:
+          matched_cache_key = entry_key
           cached = cand
           break
     if isinstance(cached, dict):
@@ -726,6 +728,14 @@ async def run_author_dedup_pipeline(raw_items: list[tuple[str, dict[str, Any]]],
       except _LlmOutputValidationError:
         validated_cached = None
       if validated_cached is not None:
+        if matched_cache_key:
+          # 命中时刷新最近使用时间（LRU），避免模型切换/条目增多后常用记录被提前淘汰
+          touched_entry = dict(cached)
+          touched_entry["updated_at"] = time.time()
+          try:
+            _save_cache_entry(resolved_cache_path, matched_cache_key, touched_entry)
+          except OSError:
+            pass
         dropped_ids = {d["dropped_id"] for d in validated_cached}
         final_selected = [(aid, meta) for aid, meta in rule_decision.selected if aid not in dropped_ids]
         return AuthorDedupPipelineResult(selected=final_selected, filtered_by_author=rule_decision.filtered_by_author,

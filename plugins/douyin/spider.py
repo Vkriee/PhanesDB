@@ -11,26 +11,29 @@ from core.creeper import logger
 
 try:
   from . import config
+  from .api_client import DouyinAuthError, DouyinVerificationRequiredError
   from .chrome import chrome
   from .fav_sync import (load_douyin_local_favorite_state, reconcile_douyin_collection_renames,
     reconcile_douyin_custom_collection_moves, reconcile_douyin_uncategorized_moves)
-  from .library_index import Library, build_collection_rel_path, build_creator_folder_name
+  from .library_index import (Library, build_collection_rel_path, build_collection_rel_paths,
+    build_creator_folder_name)
   from .media_pipeline import build_creator_profile_payload, process_works_batch
   from .models import DouyinCollection
-  from .parser import parse_aweme_list_response, parse_other_profile, parse_self_profile
+  from .parser import parse_author_profile_from_aweme_list, parse_aweme_list_response
   from .spider_common import (_BaseDouyinSpider, emit, flush_pending_moves, flush_pending_unfavorites,
     set_event_emitter)
   from .tab_controller import DouyinTab, RE_AWEME_POST, RE_LIST_COLLECTION
   from .tab_listener import run_listening_loop
 except ImportError:
   import config
+  from api_client import DouyinAuthError, DouyinVerificationRequiredError
   from chrome import chrome
   from fav_sync import (load_douyin_local_favorite_state, reconcile_douyin_collection_renames,
     reconcile_douyin_custom_collection_moves, reconcile_douyin_uncategorized_moves)
-  from library_index import Library, build_collection_rel_path, build_creator_folder_name
+  from library_index import Library, build_collection_rel_path, build_collection_rel_paths, build_creator_folder_name
   from media_pipeline import build_creator_profile_payload, process_works_batch
   from models import DouyinCollection
-  from parser import parse_aweme_list_response, parse_other_profile, parse_self_profile
+  from parser import parse_author_profile_from_aweme_list, parse_aweme_list_response
   from spider_common import (_BaseDouyinSpider, emit, flush_pending_moves, flush_pending_unfavorites, set_event_emitter)
   from tab_controller import DouyinTab, RE_AWEME_POST, RE_LIST_COLLECTION
   from tab_listener import run_listening_loop
@@ -63,17 +66,18 @@ class FavoritesSpider(_BaseDouyinSpider):
     return await chrome.fetch_collection_videos_page(tab, collects_id, cursor=cursor, count=count)
 
   async def _crawl_single_collection(self, tab: DouyinTab | None, col: DouyinCollection, *, categorized_ids: set[str],
-    local_fav_by_aweme: dict[str, list[tuple[str, int]]] | None = None, suspect_old_handles: set[str] | None = None,
-    relocate_skip_ids: set[str] | None = None, allow_early_stop: bool = True) -> tuple[set[str], bool]:
+    folder_rel: str | None = None, local_fav_by_aweme: dict[str, list[tuple[str, int]]] | None = None,
+    suspect_old_handles: set[str] | None = None, relocate_skip_ids: set[str] | None = None,
+    allow_early_stop: bool = True) -> tuple[set[str], bool]:
     handle = f"favorites_{col.collects_id}"
-    folder_rel = build_collection_rel_path(col.name, fallback=col.collects_id)
-    subpath = os.path.join(config.library_path, *folder_rel.split("/"))
+    eff_folder_rel = folder_rel or build_collection_rel_path(col.name, fallback=col.collects_id)
+    subpath = os.path.join(config.library_path, *eff_folder_rel.split("/"))
     Library.register_dir(subpath, handle=handle)
 
     self.active_label = f"收藏夹: {col.name}"
     self.current_page_num = 0
     emit("creator_profile",
-      build_creator_profile_payload(handle=handle, display_name=col.name, external_id=col.collects_id, avatar_url=col.cover_url, folder_rel_path=folder_rel, library_root=config.library_path, group_name="收藏夹", group_type="favorites", favcat_name=col.name))
+      build_creator_profile_payload(handle=handle, display_name=col.name, external_id=col.collects_id, avatar_url=col.cover_url, folder_rel_path=eff_folder_rel, library_root=config.library_path, group_name="收藏夹", group_type="favorites", favcat_name=col.name))
 
     cursor = 0
     seen_ids: set[str] = set()
@@ -85,14 +89,15 @@ class FavoritesSpider(_BaseDouyinSpider):
     scroll_delay = max(0.3, float(getattr(config, "scroll_delay", 1.8)))
     is_complete = False
     eff_skip_ids = set(self.skip_aweme_ids) | set(relocate_skip_ids or set())
+    page_size = 20 if self._is_api_mode() else 10
 
     page_idx = 0
     while True:
       await self.wait_queue_backpressure()
       page_idx += 1
       self.current_page_num = page_idx
-      status, body, err = await self._fetch_collection_page(tab, col.collects_id, cursor=cursor, count=10)
-      if status in (401, 403):
+      status, body, err = await self._fetch_collection_page(tab, col.collects_id, cursor=cursor, count=page_size)
+      if not self._is_api_mode() and status in (401, 403):
         msg = f"收藏夹 [{col.name}] 返回 HTTP {status}（登录失效或触发风控），中止该收藏夹"
         emit("auth_error", {"kind": "browser", "reason": f"http_{status}", "message": msg})
         logger.warning(self.name, "rate_limit", msg)
@@ -123,7 +128,7 @@ class FavoritesSpider(_BaseDouyinSpider):
         if uncat_candidates:
           moved_uncat = await asyncio.to_thread(reconcile_douyin_uncategorized_moves, config.DB_PATH,
             config.library_path, target_col=col, remote_aweme_ids=uncat_candidates, skip_aweme_ids=eff_skip_ids,
-            emit_fn=emit)
+            emit_fn=emit, target_folder_rel=eff_folder_rel)
           if moved_uncat > 0 and local_fav_by_aweme:
             for aid in uncat_candidates:
               entries = local_fav_by_aweme.get(aid)
@@ -131,7 +136,7 @@ class FavoritesSpider(_BaseDouyinSpider):
                 local_fav_by_aweme[aid] = [(h, wid) for h, wid in entries if h != "favorites"]
 
         res = await process_works_batch(self, fresh, creator_handle=handle, creator_display_name=col.name,
-          subpath=subpath, folder_rel_path=folder_rel, library_root=config.library_path, emit_fn=emit,
+          subpath=subpath, folder_rel_path=eff_folder_rel, library_root=config.library_path, emit_fn=emit,
           creator_group_name="收藏夹", creator_group_type="favorites", creator_favcat_name=col.name,
           skip_aweme_ids=self.skip_aweme_ids)
         if allow_early_stop and is_update and res["non_top_total"] > 0:
@@ -287,7 +292,13 @@ class FavoritesSpider(_BaseDouyinSpider):
     }
     relocate_skip_ids = set(self.skip_aweme_ids) | pending_move_ids
     if self._is_api_mode():
-      collections = await self.api_client.fetch_all_collections()  # type: ignore[union-attr]
+      try:
+        collections = await self.api_client.fetch_all_collections()  # type: ignore[union-attr]
+      except (DouyinAuthError, DouyinVerificationRequiredError):
+        raise
+      except RuntimeError as ex:
+        logger.warning(self.name, "collects", f"获取收藏夹列表失败，中止本次收藏夹同步以防归类错乱: {ex}")
+        return
     if collections:
       config.persist_known_collects(
         [{"id": c.collects_id, "name": c.name, "total_number": c.total_number, "cover_url": c.cover_url} for c in collections]
@@ -309,6 +320,7 @@ class FavoritesSpider(_BaseDouyinSpider):
         continue
       enabled_cols.append(col)
 
+    rel_paths_by_id = build_collection_rel_paths(collections)
     collections_by_handle = {f"favorites_{c.collects_id}": c for c in enabled_cols}
     suspect_old_handles = {
       f"favorites_{c.collects_id}"
@@ -321,7 +333,8 @@ class FavoritesSpider(_BaseDouyinSpider):
     for col in enabled_cols:
       h = f"favorites_{col.collects_id}"
       col_seen, is_complete = await self._crawl_single_collection(tab, col, categorized_ids=categorized_ids,
-        local_fav_by_aweme=local_by_aweme, suspect_old_handles=suspect_old_handles, relocate_skip_ids=relocate_skip_ids,
+        folder_rel=rel_paths_by_id.get(col.collects_id), local_fav_by_aweme=local_by_aweme,
+        suspect_old_handles=suspect_old_handles, relocate_skip_ids=relocate_skip_ids,
         allow_early_stop=(h not in suspect_old_handles))
       remote_ids_by_handle[h] = col_seen
       if is_complete:
@@ -340,21 +353,31 @@ class FavoritesSpider(_BaseDouyinSpider):
       if complete_handles:
         await asyncio.to_thread(reconcile_douyin_custom_collection_moves, config.DB_PATH, config.library_path,
           collections_by_handle=collections_by_handle, remote_ids_by_handle=remote_ids_by_handle,
-          complete_handles=complete_handles, skip_aweme_ids=relocate_skip_ids, emit_fn=emit)
+          complete_handles=complete_handles, skip_aweme_ids=relocate_skip_ids, emit_fn=emit,
+          rel_paths_by_id=rel_paths_by_id)
     if not self.only_collects_id and getattr(config, "crawl_uncategorized_favorites", True) and "__uncategorized__" not in disabled:
       await self._crawl_uncategorized_favorites(tab, categorized_ids=categorized_ids)
 
   async def _run(self) -> None:
     self._start_time = time.monotonic()
     if self._is_api_mode():
+      if getattr(self.api_client, "_fatal_auth_emitted", False):
+        return
       self._api_active = True
       try:
-        status, body, _err = await self.api_client.get_self_profile()  # type: ignore[union-attr]
-        prof = parse_self_profile(body) if (status == 200 and body is not None) else None
+        prof = await self.api_client.get_self_account()  # type: ignore[union-attr]
         if prof is not None:
           config.persist_auth_state(uid=prof.uid, sec_uid=prof.sec_uid, account_name=prof.nickname,
             account_status=f"已登录 ({prof.nickname})" if prof.nickname else "已登录")
         await self._run_collections_flow(None, self_uid=(prof.uid if prof else "") or config.auth_uid, collections=[])
+      except DouyinAuthError as ex:
+        msg = str(ex) or "抖音登录态已失效，请重新同步或粘贴 Cookie"
+        setattr(self.api_client, "_fatal_auth_emitted", True)
+        emit("auth_error", {"kind": "cookie", "reason": "login_expired", "message": msg})
+        logger.warning(self.name, "auth", msg)
+      except DouyinVerificationRequiredError as ex:
+        emit("auth_error", {"kind": "cookie", "reason": ex.reason, "message": ex.message})
+        logger.warning(self.name, "auth", ex.message)
       finally:
         self._api_active = False
       return
@@ -400,23 +423,29 @@ class CreatorSpider(_BaseDouyinSpider):
     return self.api_client is not None and getattr(config, "crawl_mode", "browser") == "api"
 
   def _prepare_creator_profile(self, prof: object | None) -> tuple[str, str, str]:
-    nickname = (getattr(prof, "nickname", "") if prof else "") or self.sec_user_id
+    raw_nick = str(getattr(prof, "nickname", "") or "").strip() if prof else ""
+    nickname = raw_nick or self.sec_user_id
     self.active_label = f"创作者: {nickname}"
     folder_name = build_creator_folder_name(nickname, self.sec_user_id)
     target_subpath = os.path.join(config.library_path, folder_name)
     existing_dir = Library.find_creator_dir(self.sec_user_id)
-    if existing_dir and os.path.isdir(existing_dir):
-      subpath = Library.rename_dir(existing_dir, target_subpath, self.sec_user_id)
+    has_existing = bool(existing_dir and os.path.isdir(existing_dir))
+    if has_existing:
+      assert existing_dir is not None
+      subpath = Library.rename_dir(existing_dir, target_subpath, self.sec_user_id) if raw_nick else existing_dir
       folder_rel = os.path.basename(subpath)
     else:
       subpath = target_subpath
       folder_rel = folder_name
       Library.register_dir(subpath, handle=self.sec_user_id)
-    emit("creator_profile",
-      build_creator_profile_payload(handle=self.sec_user_id, display_name=nickname, external_id=getattr(prof, "uid", "") if prof else "", bio=getattr(prof, "bio", "") if prof else "", avatar_url=getattr(prof, "avatar_url", "") if prof else "", followers_count=getattr(prof, "followers_count", 0) if prof else 0, following_count=getattr(prof, "following_count", 0) if prof else 0, folder_rel_path=folder_rel, library_root=config.library_path, raw_profile=getattr(prof, "raw_profile", None) if prof else None))
+    if prof is not None or not has_existing:
+      emit("creator_profile",
+        build_creator_profile_payload(handle=self.sec_user_id, display_name=nickname, external_id=getattr(prof, "uid", "") if prof else "", bio=getattr(prof, "bio", "") if prof else "", avatar_url=getattr(prof, "avatar_url", "") if prof else "", followers_count=getattr(prof, "followers_count", 0) if prof else 0, following_count=getattr(prof, "following_count", 0) if prof else 0, folder_rel_path=folder_rel, library_root=config.library_path, raw_profile=getattr(prof, "raw_profile", None) if prof else None))
     return nickname, subpath, folder_rel
 
   async def _run_api(self) -> None:
+    if getattr(self.api_client, "_fatal_auth_emitted", False):
+      return
     self._api_active = True
     api = self.api_client
     try:
@@ -432,10 +461,8 @@ class CreatorSpider(_BaseDouyinSpider):
             aid, to_collects_id=to_collects_id, to_collects_name=to_collects_name, from_collects_id=from_collects_id,
           ),
         )
-      p_status, p_body, _p_err = await api.get_other_profile(self.sec_user_id)  # type: ignore[union-attr]
-      prof = parse_other_profile(p_body) if (p_status == 200 and p_body is not None) else None
-      nickname, subpath, folder_rel = self._prepare_creator_profile(prof)
-
+      profile_prepared = False
+      nickname, subpath, folder_rel = self.sec_user_id, "", ""
       max_cursor, seen_ids, seen_cursors, page_idx, consecutive_existing = 0, set(), set(), 0, 0
       stop_batches = max(1, int(getattr(config, "update_stop_batches", 2)))
       is_update = config.run_mode == config.MODE_UPDATE
@@ -454,6 +481,12 @@ class CreatorSpider(_BaseDouyinSpider):
         if not page.ok:
           logger.warning(self.name, "post", f"创作者 [{nickname}] status_code={page.status_code}")
           break
+        if not profile_prepared:
+          # 先确认页面正常再从 author 提取资料；空作品列表且无作者信息时不动既有目录与资料
+          prof = parse_author_profile_from_aweme_list(body, sec_user_id=self.sec_user_id)
+          if prof is not None or page.works:
+            nickname, subpath, folder_rel = self._prepare_creator_profile(prof)
+            profile_prepared = True
         fresh = [w for w in page.works if w.aweme_id not in seen_ids]
         seen_ids.update(w.aweme_id for w in fresh)
         if fresh:
@@ -475,6 +508,14 @@ class CreatorSpider(_BaseDouyinSpider):
           logger.info(self.name, "post", f"创作者 [{nickname}] 游标未正常递减 ({max_cursor} -> {next_cursor})，结束翻页")
           break
         max_cursor = next_cursor
+    except DouyinAuthError as ex:
+      msg = str(ex) or "抖音登录态已失效，请重新同步或粘贴 Cookie"
+      setattr(api, "_fatal_auth_emitted", True)
+      emit("auth_error", {"kind": "cookie", "reason": "login_expired", "message": msg})
+      logger.warning(self.name, "auth", msg)
+    except DouyinVerificationRequiredError as ex:
+      emit("auth_error", {"kind": "cookie", "reason": ex.reason, "message": ex.message})
+      logger.warning(self.name, "auth", ex.message)
     finally:
       self._api_active = False
 

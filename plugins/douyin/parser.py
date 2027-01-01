@@ -14,9 +14,9 @@ except ImportError:
     infer_image_ext, select_video_stream)
 
 __all__ = ["AwemePageResult", "DouyinAudioItem", "DouyinCollection", "DouyinMediaItem", "DouyinProfile", "DouyinWork",
-  "detect_audio_ext", "extract_companion_audio", "extract_image_urls", "infer_image_ext", "parse_aweme_item",
-  "parse_aweme_list_response", "parse_collects_list", "parse_other_profile", "parse_self_profile",
-  "select_video_stream"]
+  "detect_audio_ext", "extract_companion_audio", "extract_image_urls", "infer_image_ext",
+  "parse_author_profile_from_aweme_list", "parse_aweme_item", "parse_aweme_list_response", "parse_collects_list",
+  "parse_other_profile", "parse_self_profile", "select_video_stream"]
 
 def _first_avatar_url(user: dict[str, Any]) -> str:
   for key in ("avatar_larger", "avatar_medium", "avatar_thumb"):
@@ -166,6 +166,38 @@ def parse_other_profile(body: dict[str, Any] | None) -> DouyinProfile | None:
   if not isinstance(user, dict):
     return None
   return DouyinProfile(uid=str(user.get("uid") or "").strip(), sec_uid=str(user.get("sec_uid") or "").strip(),
+    nickname=str(user.get("nickname") or "").strip(), unique_id=str(user.get("unique_id") or "").strip(),
+    bio=str(user.get("signature") or "").strip(), avatar_url=_first_avatar_url(user),
+    followers_count=int(user.get("follower_count") or 0), following_count=int(user.get("following_count") or 0),
+    aweme_count=int(user.get("aweme_count") or 0), raw_profile=user)
+
+def parse_author_profile_from_aweme_list(body: dict[str, Any] | None, *,
+  sec_user_id: str = "") -> DouyinProfile | None:
+  """从作品列表响应的 author 字段提取创作者资料（绕开高风控空响应的 user/profile/other 接口）。"""
+  if not isinstance(body, dict) or int(body.get("status_code", -1)) != 0:
+    return None
+  raw_awemes = body.get("aweme_list")
+  if not isinstance(raw_awemes, list) or not raw_awemes:
+    return None
+  target_sec = str(sec_user_id or "").strip()
+  fallback_author: dict[str, Any] | None = None
+  chosen: dict[str, Any] | None = None
+  for item in raw_awemes:
+    if not isinstance(item, dict):
+      continue
+    author = item.get("author")
+    if not isinstance(author, dict):
+      continue
+    if fallback_author is None:
+      fallback_author = author
+    if target_sec and str(author.get("sec_uid") or "").strip() == target_sec:
+      chosen = author
+      break
+  user = chosen or fallback_author
+  if not isinstance(user, dict):
+    return None
+  return DouyinProfile(uid=str(user.get("uid") or "").strip(),
+    sec_uid=str(user.get("sec_uid") or target_sec).strip(),
     nickname=str(user.get("nickname") or "").strip(), unique_id=str(user.get("unique_id") or "").strip(),
     bio=str(user.get("signature") or "").strip(), avatar_url=_first_avatar_url(user),
     followers_count=int(user.get("follower_count") or 0), following_count=int(user.get("following_count") or 0),

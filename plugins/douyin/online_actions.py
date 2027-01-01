@@ -9,76 +9,67 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 from pathlib import Path
-import time
 from typing import Any, Awaitable, Callable
 from urllib.parse import urlencode
-import uuid
 
 from core.app_config import PROJECT_ROOT
 from core.cdp_hub import get_active_cdp_hub
 from core.plugin_manager.hook_loader import MoveFavoriteContext, OnlineActionError, UnfavoriteContext
-from core.plugin_sdk import resolve_plugin_proxy_settings, sanitize_filename
+from core.plugin_sdk import resolve_plugin_proxy_settings
 
+from . import config as douyin_config
 from .api_client import (DouyinApiClient, DouyinAuthError, DouyinVerificationRequiredError, inspect_douyin_cookies)
 from .collects_sync import _DouyinCollectsCDPSession
+from .library_index import build_collection_rel_paths
 
 DEFAULT_DOUYIN_PENDING_QUEUE_PATH = os.path.join(PROJECT_ROOT, "plugins", "douyin", "data", "pending_unfavorite.json")
 DEFAULT_DOUYIN_PENDING_MOVE_PATH = os.path.join(PROJECT_ROOT, "plugins", "douyin", "data", "pending_move_favorite.json")
 
-def _atomic_write_json(path: str, payload: Any) -> None:
-  parent = os.path.dirname(os.path.abspath(path))
-  if parent:
-    os.makedirs(parent, exist_ok=True)
-  tmp_path = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp"
-  try:
-    with open(tmp_path, "w", encoding="utf-8") as f:
-      json.dump(payload, f, ensure_ascii=False, indent=2)
-    os.replace(tmp_path, path)
-  except BaseException:
-    try:
-      if os.path.exists(tmp_path):
-        os.remove(tmp_path)
-    except OSError:
-      pass
-    raise
-
 def load_douyin_pending_unfavorites(path: str = DEFAULT_DOUYIN_PENDING_QUEUE_PATH,) -> list[dict[str, Any]]:
-  """读取待办取消在线收藏队列（与 plugins/douyin/config.py 格式完全一致）。"""
-  if not os.path.isfile(path):
-    return []
-  try:
-    with open(path, "r", encoding="utf-8") as f:
-      raw = json.load(f)
-  except Exception:
-    return []
-  items = raw if isinstance(raw, list) else (raw.get("items") if isinstance(raw, dict) else [])
-  out: list[dict[str, Any]] = []
-  seen: set[str] = set()
-  for it in items or []:
-    if not isinstance(it, dict):
-      continue
-    aid = str(it.get("aweme_id") or "").strip()
-    if not aid or aid in seen:
-      continue
-    seen.add(aid)
-    out.append(
-      {"aweme_id": aid, "aweme_type": int(it.get("aweme_type") or 0), "created_at": int(it.get("created_at") or 0)})
-  return out
+  """读取待办取消在线收藏队列（复用 plugins/douyin/config.py）。"""
+  return douyin_config.load_pending_unfavorites(path)
 
 def enqueue_douyin_pending_unfavorite(aweme_id: str, aweme_type: int = 0,
   path: str = DEFAULT_DOUYIN_PENDING_QUEUE_PATH) -> list[dict[str, Any]]:
   """向待办队列原子追加一条去重记录（.tmp -> os.replace）。"""
-  aid = str(aweme_id or "").strip()
-  items = load_douyin_pending_unfavorites(path)
-  if not aid:
-    return items
-  if not any(it["aweme_id"] == aid for it in items):
-    items.append({"aweme_id": aid, "aweme_type": int(aweme_type or 0), "created_at": int(time.time())})
-    _atomic_write_json(path, items)
-  return items
+  return douyin_config.enqueue_pending_unfavorite(aweme_id, aweme_type=aweme_type, path=path)
+
+def _batch_api_trip_key(cookie_str: str, *, proxy: str | None, use_system_proxy: bool) -> tuple[Any, ...]:
+  return ("douyin_api_batch_tripped", cookie_str, proxy or "", bool(use_system_proxy))
+
+def _raise_if_batch_api_tripped(batch_state: dict[str, Any] | None, trip_key: tuple[Any, ...]) -> None:
+  if not isinstance(batch_state, dict):
+    return
+  tripped = batch_state.get(trip_key)
+  if not isinstance(tripped, tuple) or len(tripped) != 2:
+    return
+  kind, msg = tripped
+  if kind == "auth":
+    raise DouyinAuthError(msg)
+  raise DouyinVerificationRequiredError(url="", reason="batch_tripped", message=msg)
+
+def _acquire_api_client_for_action(cookie_str: str, *, proxy: str | None, use_system_proxy: bool,
+  api_delay: float, batch_stack: Any | None = None,
+  batch_state: dict[str, Any] | None = None) -> tuple[DouyinApiClient, bool]:
+  """批量在线动作中复用同一个 DouyinApiClient 会话，单条动作则返回独立短生命周期实例。"""
+  if batch_stack is not None and isinstance(batch_state, dict):
+    key = ("douyin_api_client", cookie_str, proxy or "", bool(use_system_proxy))
+    trip_key = _batch_api_trip_key(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy)
+    client = batch_state.get(key)
+    if client is None:
+      client = DouyinApiClient(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=api_delay)
+
+      async def _close_client(*_exc: Any) -> None:
+        batch_state.pop(key, None)
+        batch_state.pop(trip_key, None)
+        await client.aclose()
+
+      batch_stack.push_async_exit(_close_client)
+      batch_state[key] = client
+    return client, False
+  return DouyinApiClient(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=api_delay), True
 
 def _resolve_douyin_browser_opts(config: dict[str, Any] | None) -> tuple[str, str, str]:
   if not isinstance(config, dict):
@@ -158,7 +149,7 @@ async def _post_douyin_via_connected_hub(path: str, *, form_data: dict[str, Any]
 async def unfavorite_douyin_work(work_id: str, *, aweme_type: int = 0, uid: str = "",
   pending_queue_path: str = DEFAULT_DOUYIN_PENDING_QUEUE_PATH,
   cdp_executor: Callable[..., Awaitable[tuple[bool, int, str]]] | None = None,
-  instant_channel: str = "crawler") -> dict[str, Any]:
+  instant_channel: str = "crawler", no_channel_message: str = "") -> dict[str, Any]:
   """
     取消单条抖音作品在线收藏：
     - 传入运行中抖音爬虫或已连接 CDP Hub 的 `cdp_executor` 且执行成功：即时完成；
@@ -201,7 +192,8 @@ async def unfavorite_douyin_work(work_id: str, *, aweme_type: int = 0, uid: str 
 
   queued_items = await asyncio.to_thread(enqueue_douyin_pending_unfavorite, aid, int(aweme_type or 0),
     pending_queue_path)
-  msg = fallback_msg or ("即时取消未完成，已加入取消收藏待办，将在下次抖音爬取时自动同步" if has_channel else "当前未连接调试浏览器，已加入取消收藏待办，将在下次抖音爬取时自动同步")
+  default_no_channel = no_channel_message or "当前未连接调试浏览器，已加入取消收藏待办，将在下次抖音爬取时自动同步"
+  msg = fallback_msg or ("即时取消未完成，已加入取消收藏待办，将在下次抖音爬取时自动同步" if has_channel else default_no_channel)
   return {"ok": True, "source": "douyin", "work_id": aid, "mode": "queued", "queued": True,
     "pending_count": len(queued_items), "results": {"collect": "queued"}, "message": msg}
 
@@ -244,13 +236,27 @@ async def unfavorite_work(work_detail: dict[str, Any], config: dict[str, Any],
           api_delay = max(0.0, min(15.0, float((config.get("crawler") or {}).get("api_delay", 1.2))))
         except (TypeError, ValueError):
           api_delay = 1.2
+        trip_key = _batch_api_trip_key(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy)
 
         async def _api_exec(aid: str, *, aweme_type: int = 0, uid: str = "") -> tuple[bool, int, str]:
-          client = DouyinApiClient(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=api_delay)
+          _raise_if_batch_api_tripped(ctx.batch_state, trip_key)
+          client, owned = _acquire_api_client_for_action(
+            cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=api_delay,
+            batch_stack=ctx.batch_stack, batch_state=ctx.batch_state,
+          )
           try:
             return await client.uncollect_aweme(aid, aweme_type=aweme_type, uid=uid)
+          except DouyinAuthError as ex:
+            if isinstance(ctx.batch_state, dict):
+              ctx.batch_state[trip_key] = ("auth", str(ex))
+            raise
+          except DouyinVerificationRequiredError as ex:
+            if isinstance(ctx.batch_state, dict):
+              ctx.batch_state[trip_key] = ("verify", ex.message)
+            raise
           finally:
-            await client.aclose()
+            if owned:
+              await client.aclose()
 
         cdp_executor = _api_exec
     else:
@@ -270,45 +276,21 @@ async def unfavorite_work(work_detail: dict[str, Any], config: dict[str, Any],
 
         cdp_executor = _hub_exec
 
+  no_ch_msg = ""
+  if cdp_executor is None and isinstance(config, dict) and str(((config.get("crawler") or {}).get("crawl_mode") or "browser")).strip().lower() == "api":
+    no_ch_msg = "当前未配置有效抖音登录 Cookie，已加入取消收藏待办，将在下次抖音爬取时自动同步"
   return await unfavorite_douyin_work(work_id, aweme_type=aweme_type, uid=dy_uid, pending_queue_path=queue_path,
-    cdp_executor=cdp_executor, instant_channel=instant_channel)
+    cdp_executor=cdp_executor, instant_channel=instant_channel, no_channel_message=no_ch_msg)
 
 def load_douyin_pending_moves(path: str = DEFAULT_DOUYIN_PENDING_MOVE_PATH,) -> list[dict[str, Any]]:
-  if not os.path.isfile(path):
-    return []
-  try:
-    with open(path, "r", encoding="utf-8") as f:
-      raw = json.load(f)
-  except Exception:
-    return []
-  items = raw if isinstance(raw, list) else (raw.get("items") if isinstance(raw, dict) else [])
-  by_aid: dict[str, dict[str, Any]] = {}
-  for it in items or []:
-    if not isinstance(it, dict):
-      continue
-    aid = str(it.get("aweme_id") or "").strip()
-    to_cid = str(it.get("to_collects_id") or "").strip()
-    if not aid or not to_cid:
-      continue
-    by_aid[aid] = {"aweme_id": aid, "to_collects_id": to_cid,
-      "to_collects_name": str(it.get("to_collects_name") or to_cid).strip() or to_cid,
-      "from_collects_id": str(it.get("from_collects_id") or "").strip(), "created_at": int(it.get("created_at") or 0)}
-  return list(by_aid.values())
+  return douyin_config.load_pending_moves(path)
 
 def enqueue_douyin_pending_move(aweme_id: str, *, to_collects_id: str, to_collects_name: str,
   from_collects_id: str = "", path: str = DEFAULT_DOUYIN_PENDING_MOVE_PATH) -> list[dict[str, Any]]:
-  aid = str(aweme_id or "").strip()
-  to_cid = str(to_collects_id or "").strip()
-  items = load_douyin_pending_moves(path)
-  if not aid or not to_cid:
-    return items
-  filtered = [it for it in items if it["aweme_id"] != aid]
-  filtered.append(
-    {"aweme_id": aid, "to_collects_id": to_cid, "to_collects_name": str(to_collects_name or to_cid).strip() or to_cid,
-      "from_collects_id": str(from_collects_id or "").strip(), "created_at": int(time.time())}
+  return douyin_config.enqueue_pending_move(
+    aweme_id, to_collects_id=to_collects_id, to_collects_name=to_collects_name,
+    from_collects_id=from_collects_id, path=path,
   )
-  _atomic_write_json(path, filtered)
-  return filtered
 
 def list_favorite_folders(config: dict[str, Any], db_creators: list[dict[str, Any]]) -> list[dict[str, Any]]:
   """合并抖音 known_collects 与本地库自定义收藏夹分组（排除未分组默认收藏作为移入目标）。"""
@@ -322,25 +304,18 @@ def list_favorite_folders(config: dict[str, Any], db_creators: list[dict[str, An
       db_by_cid[cid] = c
 
   known = (config.get("crawler") or {}).get("known_collects") if isinstance(config, dict) else []
-  merged: list[dict[str, Any]] = []
+  raw_entries: list[tuple[str, str, dict[str, Any] | None]] = []
   seen: set[str] = set()
 
-  def _append(cid: str, name: str, db_row: dict[str, Any] | None) -> None:
+  def _collect(cid: str, name: str, db_row: dict[str, Any] | None) -> None:
     clean_cid = str(cid or "").strip()
     if not clean_cid or clean_cid in seen:
       return
     seen.add(clean_cid)
     eff_name = (
-      str(name or "").strip() or (str(db_row.get("display_name") or "").strip() if db_row else "") or clean_cid)
-    safe_dir = sanitize_filename(eff_name, fallback=clean_cid, max_len=60)
-    folder_rel = (
-      str(db_row.get("folder_rel_path") or "").replace("\\", "/").strip("/") if db_row else "") or f"收藏夹/{safe_dir}"
-    merged.append(
-      {"folder_id": clean_cid, "name": eff_name, "handle": f"favorites_{clean_cid}", "folder_rel_path": folder_rel,
-        "external_id": clean_cid, "group_name": "收藏夹", "group_type": "favorites", "favcat": -1, "favcat_name": eff_name,
-        "creator_id": int(db_row["id"]) if db_row and db_row.get("id") else None, "can_be_target": True,
-        "work_count": int(db_row.get("work_count") or 0) if db_row else 0}
+      str(name or "").strip() or (str(db_row.get("display_name") or "").strip() if db_row else "") or clean_cid
     )
+    raw_entries.append((clean_cid, eff_name, db_row))
 
   for item in known or []:
     if not isinstance(item, dict):
@@ -348,10 +323,23 @@ def list_favorite_folders(config: dict[str, Any], db_creators: list[dict[str, An
     cid = str(item.get("id") or item.get("collects_id_str") or item.get("collects_id") or "").strip()
     if not cid:
       continue
-    _append(cid, str(item.get("name") or item.get("collects_name") or ""), db_by_cid.get(cid))
+    _collect(cid, str(item.get("name") or item.get("collects_name") or ""), db_by_cid.get(cid))
 
   for cid, db_row in db_by_cid.items():
-    _append(cid, str(db_row.get("display_name") or ""), db_row)
+    _collect(cid, str(db_row.get("display_name") or ""), db_row)
+
+  rel_paths = build_collection_rel_paths([{"id": cid, "name": eff_name} for cid, eff_name, _ in raw_entries])
+  merged: list[dict[str, Any]] = []
+  for clean_cid, eff_name, db_row in raw_entries:
+    folder_rel = (
+      str(db_row.get("folder_rel_path") or "").replace("\\", "/").strip("/") if db_row else ""
+    ) or rel_paths.get(clean_cid) or f"收藏夹/{clean_cid}"
+    merged.append(
+      {"folder_id": clean_cid, "name": eff_name, "handle": f"favorites_{clean_cid}", "folder_rel_path": folder_rel,
+        "external_id": clean_cid, "group_name": "收藏夹", "group_type": "favorites", "favcat": -1, "favcat_name": eff_name,
+        "creator_id": int(db_row["id"]) if db_row and db_row.get("id") else None, "can_be_target": True,
+        "work_count": int(db_row.get("work_count") or 0) if db_row else 0}
+    )
 
   return merged
 
@@ -412,14 +400,29 @@ async def move_favorite_work(work_detail: dict[str, Any], target_folder: dict[st
         except (TypeError, ValueError):
           api_delay = 1.2
 
+        trip_key = _batch_api_trip_key(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy)
+
         async def _api_move_exec(aid: str, *, to_collects_id: str, to_collects_name: str,
           from_collects_id: str = "") -> tuple[bool, int, str]:
-          client = DouyinApiClient(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=api_delay)
+          _raise_if_batch_api_tripped(ctx.batch_state, trip_key)
+          client, owned = _acquire_api_client_for_action(
+            cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=api_delay,
+            batch_stack=ctx.batch_stack, batch_state=ctx.batch_state,
+          )
           try:
             return await client.move_aweme_to_collect(aid, to_collects_id=to_collects_id,
               to_collects_name=to_collects_name, from_collects_id=from_collects_id)
+          except DouyinAuthError as ex:
+            if isinstance(ctx.batch_state, dict):
+              ctx.batch_state[trip_key] = ("auth", str(ex))
+            raise
+          except DouyinVerificationRequiredError as ex:
+            if isinstance(ctx.batch_state, dict):
+              ctx.batch_state[trip_key] = ("verify", ex.message)
+            raise
           finally:
-            await client.aclose()
+            if owned:
+              await client.aclose()
 
         eff_exec = _api_move_exec
     else:

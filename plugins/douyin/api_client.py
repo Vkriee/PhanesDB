@@ -1,234 +1,253 @@
-"""抖音 Web API 异步客户端与人机验证暂停恢复控制器。"""
+"""抖音 Web API 异步客户端：动态凭证交换、受保护接口调用与人工验证暂停恢复。"""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import inspect
 import json
+import random
 import re
 import time
 from typing import Any, Callable
-from urllib.parse import urlencode
+import urllib.parse
 
 import httpx
 
-from core.plugin_sdk import build_httpx_proxy_kwargs
-
 try:
-  from .abogus import DEFAULT_USER_AGENT, generate_abogus, generate_ms_token, generate_verify_fp
-  from .models import DouyinCollection
+  from .api_auth import (DOUYIN_API_BASE, DouyinAuthState, build_csrf_head_headers, build_mssdk_headers,
+    build_platform_params, build_xhr_headers, inspect_douyin_cookies, parse_cookie_string, sanitize_error_text)
+  from .api_security import build_dtrait_blob, build_mstoken_report_body, build_session_dtrait
+  from .api_sign import (ABogusSigner, DEFAULT_USER_AGENT, generate_a_bogus, generate_fake_webid,
+    generate_fallback_ms_token, is_websign_protected, sign_web_url, splice_url)
+  from .api_transport import (DOUYIN_FAV_PAGE_URL, DouyinAuthError, DouyinHttpTransport,
+    DouyinVerificationRequiredError, classify_response, parse_mutation_result)
+  from .models import DouyinCollection, DouyinProfile
   from .parser import parse_collects_list
 except ImportError:
-  from abogus import DEFAULT_USER_AGENT, generate_abogus, generate_ms_token, generate_verify_fp
-  from models import DouyinCollection
+  from api_auth import (DOUYIN_API_BASE, DouyinAuthState, build_csrf_head_headers, build_mssdk_headers,
+    build_platform_params, build_xhr_headers, inspect_douyin_cookies, parse_cookie_string, sanitize_error_text)
+  from api_security import build_dtrait_blob, build_mstoken_report_body, build_session_dtrait
+  from api_sign import (ABogusSigner, DEFAULT_USER_AGENT, generate_a_bogus, generate_fake_webid,
+    generate_fallback_ms_token, is_websign_protected, sign_web_url, splice_url)
+  from api_transport import (DOUYIN_FAV_PAGE_URL, DouyinAuthError, DouyinHttpTransport,
+    DouyinVerificationRequiredError, classify_response, parse_mutation_result)
+  from models import DouyinCollection, DouyinProfile
   from parser import parse_collects_list
 
-DOUYIN_API_BASE = "https://www.douyin.com"
-DOUYIN_FAV_PAGE_URL = "https://www.douyin.com/user/self?showTab=favorite_collection"
+_MSSDK_TOKEN_URL = "https://mssdk.bytedance.com/web/r/token?ms_appid=6383"
+_CREATOR_USER_INFO_URL = "https://creator.douyin.com/web/api/media/user/info/"
+_MS_TOKEN_TTL_SEC = 600.0
+_CSRF_TOKEN_TTL_SEC = 1800.0
+_WEBID_FAIL_COOLDOWN_SEC = 60.0
+_MD5_HEX_RE = re.compile(r"^[0-9a-f]{32}$")
 
-_SESSION_COOKIE_KEYS = ("sessionid", "sessionid_ss", "sid_tt", "uid_tt", "uid_tt_ss")
-_SENSITIVE_COOKIE_KEYS = ("sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "uid_tt_ss", "odin_tt",
-  "msToken", "s_v_web_id", "ttwid", "passport_csrf_token", "passport_auth_status")
-_CHALLENGE_TEXT_MARKERS = ("<html", "<!doctype html", "verifycenter", "captcha", "secsdk", "baxia", "x-vc-bdturing")
-_CHALLENGE_MSG_MARKERS = ("captcha", "verify", "verify_fp", "验证", "风控", "人机", "滑动", "安全")
-_RISK_STATUS_CODES = frozenset({10000, 2154, 10101, 10102})
-_CHROME_VER_RE = re.compile(r"Chrome/([\d.]+)")
 
-class DouyinAuthError(RuntimeError):
-  """抖音登录态失效或未认证异常（例如 HTTP 401 或 status_code == 8）。"""
+def _clean_valid_uid(raw: Any) -> str:
+  val = str(raw or "").strip()
+  return "" if val in ("", "0") else val
 
-class DouyinVerificationRequiredError(RuntimeError):
-  """抖音触发人机验证 / 风控质询异常（绝不自动绕过或求解）。"""
-
-  def __init__(self, *, url: str, reason: str, message: str) -> None:
-    super().__init__(message)
-    self.url = str(url or DOUYIN_FAV_PAGE_URL)
-    self.reason = str(reason or "verification_required")
-    self.message = str(message or "抖音触发人机验证，请在浏览器完成验证后重试")
-
-def parse_cookie_string(cookie_str: str) -> dict[str, str]:
-  """将 Cookie 请求头字符串解析为字典（保序去空）。"""
-  out: dict[str, str] = {}
-  for chunk in str(cookie_str or "").split(";"):
-    part = chunk.strip()
-    if not part or "=" not in part:
-      continue
-    k, v = part.split("=", 1)
-    if k.strip():
-      out[k.strip()] = v.strip()
-  return out
-
-def inspect_douyin_cookies(cookie_str: str) -> dict[str, Any]:
-  """安全检查抖音 Cookie 是否包含登录会话（绝不返回任何明文 Cookie 值）。"""
-  parsed = parse_cookie_string(cookie_str)
-  has_session = any(bool(parsed.get(k)) for k in _SESSION_COOKIE_KEYS)
-  return {"logged_in": bool(has_session), "cookie_count": len(parsed), "uid": "", "has_session": bool(has_session)}
-
-def sanitize_error_text(text: str, cookie_str: str = "") -> str:
-  """脱敏报错或日志文本，防止 Cookie / sessionid / msToken / odin_tt 明文泄露。"""
-  cleaned = str(text or "")
-  if not cleaned:
-    return ""
-  if cookie_str:
-    parsed = parse_cookie_string(cookie_str)
-    for key in _SENSITIVE_COOKIE_KEYS:
-      val = parsed.get(key)
-      if val and len(val) >= 4:
-        cleaned = cleaned.replace(val, "[REDACTED]")
-    if len(cookie_str.strip()) >= 8:
-      cleaned = cleaned.replace(cookie_str.strip(), "[REDACTED]")
-  for key in _SENSITIVE_COOKIE_KEYS:
-    cleaned = re.sub(rf"(?i)\b{re.escape(key)}\s*=\s*[^;\s,'\"]+", f"{key}=[REDACTED]", cleaned)
-  return cleaned
-
-def _extract_chrome_version(user_agent: str) -> str:
-  m = _CHROME_VER_RE.search(str(user_agent or ""))
-  return m.group(1) if m else "131.0.0.0"
-
-def _is_loopback_url(base_url: str) -> bool:
-  low = str(base_url or "").lower()
-  return "127.0.0.1" in low or "localhost" in low or "[::1]" in low
-
-def _parse_mutation_result(status: int, body: dict[str, Any] | None, err: str) -> tuple[bool, int, str]:
-  if status == 200 and isinstance(body, dict) and int(body.get("status_code", -1)) == 0:
-    return True, 0, ""
-  sc = int(body.get("status_code", -1)) if isinstance(body, dict) else -1
-  msg = (
-    str(body.get("status_msg") or err or f"HTTP {status}") if isinstance(body, dict) else (err or f"HTTP {status}"))
-  return False, sc, msg
-
-def _classify_response(status_code: int, text: str,
-  headers: httpx.Headers | dict[str, str] | None = None) -> tuple[str, dict[str, Any] | None, str]:
-  """识别抖音响应类别：ok / auth / verify / http_error / json_error。"""
-  if status_code == 401:
-    return "auth", None, "http_401"
-  if status_code in (403, 444):
-    return "verify", None, f"http_{status_code}"
-  if headers:
-    lower_hdrs = {str(k).lower(): str(v) for k, v in headers.items()}
-    if "bdturing-verify" in lower_hdrs or "x-vc-bdturing-parameters" in lower_hdrs:
-      return "verify", None, "verify_header"
-
-  stripped = str(text or "").strip()
-  if status_code == 200 and not stripped:
-    return "verify", None, "empty_response"
-  if status_code != 200:
-    low = stripped.lower()
-    if any(m in low for m in _CHALLENGE_TEXT_MARKERS):
-      return "verify", None, f"http_{status_code}_challenge"
-    return "http_error", None, f"http_{status_code}"
-
-  try:
-    data = json.loads(stripped)
-  except Exception:
-    low = stripped.lower()
-    if any(m in low for m in _CHALLENGE_TEXT_MARKERS):
-      return "verify", None, "html_challenge"
-    return "json_error", None, "invalid_json"
-  if not isinstance(data, dict):
-    return "json_error", None, "non_object_json"
-
-  sc_raw = data.get("status_code")
-  sc = int(sc_raw) if sc_raw is not None and str(sc_raw).lstrip("-").isdigit() else None
-  msg_low = str(data.get("status_msg") or "").strip().lower()
-  if sc == 8:
-    return "auth", data, "login_expired"
-  if data.get("verify_data") or data.get("verify_center_decision_conf"):
-    return "verify", data, "verify_data"
-  if sc in _RISK_STATUS_CODES:
-    return "verify", data, f"risk_code_{sc}"
-  if sc is not None and sc != 0 and any(m in msg_low for m in _CHALLENGE_MSG_MARKERS):
-    return "verify", data, f"captcha_status_{sc}"
-  return "ok", data, ""
 
 class DouyinApiClient:
-  """抖音 Web API 异步请求客户端（支持代理配置、a_bogus 签名与人机验证人工接管）。"""
+  """抖音 Web API 异步请求客户端（组合 Chrome 传输层、动态凭证与验证交接控制器）。"""
 
   def __init__(self, cookie_str: str = "", *, proxy: str | None = None, use_system_proxy: bool = True,
     api_delay: float = 1.2, user_agent: str = DEFAULT_USER_AGENT, base_url: str = DOUYIN_API_BASE,
     http_client: httpx.AsyncClient | None = None, resume_event: asyncio.Event | None = None,
     stop_event: asyncio.Event | None = None, cookie_reloader: Callable[[], str] | None = None,
     event_emitter: Callable[[str, dict[str, Any]], None] | None = None, max_verification_retries: int = 5,
-    timeout: float = 20.0) -> None:
-    self._proxy = str(proxy).strip() if (proxy and str(proxy).strip()) else None
-    self._use_system_proxy = bool(use_system_proxy)
+    max_transient_retries: int = 2, timeout: float = 20.0) -> None:
     self._api_delay = max(0.0, float(api_delay))
     self.user_agent = str(user_agent or DEFAULT_USER_AGENT)
     self._base_url = str(base_url or DOUYIN_API_BASE).rstrip("/")
-    self._http_client: httpx.AsyncClient | None = http_client
-    self._owns_client = http_client is None
+    self._timeout = max(3.0, float(timeout))
+    self._transport = DouyinHttpTransport(
+      base_url=self._base_url, proxy=proxy, use_system_proxy=use_system_proxy, timeout=self._timeout, http_client=http_client
+    )
     self._resume_event = resume_event
     self._stop_event = stop_event
     self._cookie_reloader = cookie_reloader
     self._event_emitter = event_emitter
     self._max_verification_retries = max(1, int(max_verification_retries))
-    self._timeout = max(3.0, float(timeout))
+    self._max_transient_retries = max(0, int(max_transient_retries))
     self._last_request_at = 0.0
     self._pace_lock = asyncio.Lock()
-    self._cookie_str = ""
-    self._cookies: dict[str, str] = {}
+    self._bootstrap_lock = asyncio.Lock()
+    self._verify_lock = asyncio.Lock()
+
+    self._auth = DouyinAuthState(cookie_str)
+    self._signer = ABogusSigner(fixed=False, ua=self.user_agent) if self.user_agent != DEFAULT_USER_AGENT else None
     self._ms_token = ""
-    self._verify_fp = ""
-    self._update_cookies(cookie_str)
+    self._ms_token_ts = 0.0
+    self._webid = ""
+    self._webid_fallback = ""
+    self._webid_fail_ts = 0.0
+    self._uid = ""
+    self._sec_uid = ""
+    self._csrf_token = ""
+    self._csrf_token_ts = 0.0
+    self._dtrait_blob = ""
+    self._dtrait_material: tuple[str, bytes] | None = None
+    self._verify_generation = 0
 
-  def _update_cookies(self, cookie_str: str) -> None:
-    raw = str(cookie_str or "").strip()
-    self._cookie_str = raw
-    self._cookies = parse_cookie_string(raw)
-    self._ms_token = self._cookies.get("msToken") or generate_ms_token(126)
-    self._verify_fp = self._cookies.get("s_v_web_id") or generate_verify_fp()
+  def _sanitize(self, text: str) -> str:
+    return sanitize_error_text(text, self._auth.all_sensitive_cookie_str())
 
-  def _ensure_client(self) -> httpx.AsyncClient:
-    if self._http_client is None:
-      proxy_kwargs = build_httpx_proxy_kwargs(self._proxy, self._use_system_proxy,
-        is_loopback=_is_loopback_url(self._base_url))
-      self._http_client = httpx.AsyncClient(
-        timeout=httpx.Timeout(connect=min(8.0, self._timeout), read=self._timeout, write=min(10.0, self._timeout), pool=self._timeout),
-        http2=False, follow_redirects=True, **proxy_kwargs)
-      self._owns_client = True
-    return self._http_client
+  def _ensure_curl_session(self) -> Any:
+    return self._transport.ensure_curl_session()
+
+  def _reset_session_tokens(self) -> None:
+    self._ms_token = ""
+    self._ms_token_ts = 0.0
+    self._webid = ""
+    self._webid_fallback = ""
+    self._webid_fail_ts = 0.0
+    self._csrf_token = ""
+    self._csrf_token_ts = 0.0
+    self._dtrait_material = None
 
   async def aclose(self) -> None:
-    if self._owns_client and self._http_client is not None:
-      await self._http_client.aclose()
-      self._http_client = None
+    await self._transport.aclose()
 
   async def __aenter__(self) -> "DouyinApiClient":
-    self._ensure_client()
     return self
 
   async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
     await self.aclose()
 
-  def _common_params(self) -> dict[str, str]:
-    chrome_ver = _extract_chrome_version(self.user_agent)
-    return {"device_platform": "webapp", "aid": "6383", "channel": "channel_pc_web", "update_version_code": "170400",
-      "pc_client_type": "1", "version_code": "290100", "version_name": "29.1.0", "cookie_enabled": "true",
-      "screen_width": "1920", "screen_height": "1080", "browser_language": "zh-CN", "browser_platform": "Win32",
-      "browser_name": "Chrome", "browser_version": chrome_ver, "browser_online": "true", "engine_name": "Blink",
-      "engine_version": chrome_ver, "os_name": "Windows", "os_version": "10", "verifyFp": self._verify_fp,
-      "fp": self._verify_fp, "msToken": self._ms_token}
+  async def _sleep_interruptible(self, delay_sec: float) -> None:
+    if delay_sec <= 0:
+      return
+    if self._stop_event is not None:
+      try:
+        await asyncio.wait_for(self._stop_event.wait(), timeout=delay_sec)
+        raise asyncio.CancelledError("stop_requested")
+      except asyncio.TimeoutError:
+        return
+    await asyncio.sleep(delay_sec)
 
-  def _build_headers(self, *, method: str, referer: str | None = None, has_form: bool = False) -> dict[str, str]:
-    headers: dict[str, str] = {"User-Agent": self.user_agent, "Accept": "application/json, text/plain, */*",
-      "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8", "Referer": referer or f"{DOUYIN_API_BASE}/",
-      "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin"}
-    if method.upper() == "POST":
-      headers["Origin"] = DOUYIN_API_BASE
-      if has_form:
-        headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
-    if self._cookie_str:
-      headers["Cookie"] = self._cookie_str
-    return headers
+  async def _pace(self) -> None:
+    if self._api_delay <= 0:
+      return
+    async with self._pace_lock:
+      jittered = random.uniform(self._api_delay * 0.85, self._api_delay * 1.15)
+      wait_sec = jittered - (time.monotonic() - self._last_request_at)
+      if self._last_request_at > 0 and wait_sec > 0:
+        await self._sleep_interruptible(wait_sec)
+      self._last_request_at = time.monotonic()
 
-  def _build_signed_url(self, path: str, params: dict[str, Any] | None = None, *, body_str: str = "") -> str:
-    merged = self._common_params()
-    for k, v in (params or {}).items():
-      if v is not None:
-        merged[str(k)] = str(v)
-    base_qs = urlencode(merged)
-    abogus = generate_abogus(base_qs, body_str, self.user_agent)
+  async def _ensure_ms_token(self) -> str:
+    now = time.monotonic()
+    if self._ms_token and (now - self._ms_token_ts < _MS_TOKEN_TTL_SEC):
+      return self._ms_token
+    async with self._bootstrap_lock:
+      now = time.monotonic()
+      if self._ms_token and (now - self._ms_token_ts < _MS_TOKEN_TTL_SEC):
+        return self._ms_token
+      token = ""
+      try:
+        url = _MSSDK_TOKEN_URL + (f"&msToken={urllib.parse.quote(self._ms_token, safe='')}" if self._ms_token else "")
+        resp = await self._transport.send(
+          "POST", url, headers=build_mssdk_headers(user_agent=self.user_agent), content=build_mstoken_report_body(),
+          timeout=min(15.0, self._timeout),
+        )
+        token = resp.headers.get("x-ms-token", "").strip() or str(resp.cookies.get("msToken") or "").strip()
+        if not token:
+          m = re.search(r"msToken=([^;]+)", resp.headers.get("set-cookie", ""))
+          token = m.group(1).strip() if m else ""
+      except asyncio.CancelledError:
+        raise
+      except Exception:
+        token = ""
+      self._ms_token = token or self._ms_token or self._auth.initial_ms_token or generate_fallback_ms_token(107)
+      self._ms_token_ts = time.monotonic()
+      return self._ms_token
+
+  async def _ensure_webid(self) -> str:
+    if self._webid:
+      return self._webid
+    now = time.monotonic()
+    if self._webid_fallback and (now - self._webid_fail_ts < _WEBID_FAIL_COOLDOWN_SEC):
+      return self._webid_fallback
+    async with self._bootstrap_lock:
+      if self._webid:
+        return self._webid
+      now = time.monotonic()
+      if self._webid_fallback and (now - self._webid_fail_ts < _WEBID_FAIL_COOLDOWN_SEC):
+        return self._webid_fallback
+      try:
+        status, body, _err = await self._request_query_user(pause_on_verify=False, allow_errors=True)
+        if status == 200 and isinstance(body, dict):
+          wid = str(body.get("id") or "").strip()
+          uid = _clean_valid_uid(body.get("user_uid"))
+          if uid and not self._uid:
+            self._uid = uid
+          if wid:
+            self._webid = wid
+            self._webid_fallback = ""
+            self._webid_fail_ts = 0.0
+            return wid
+      except asyncio.CancelledError:
+        raise
+      except Exception:
+        pass
+      self._webid_fallback = generate_fake_webid()
+      self._webid_fail_ts = time.monotonic()
+      return self._webid_fallback
+
+  async def _ensure_csrf_token(self, *, force_refresh: bool = False) -> str:
+    now = time.monotonic()
+    if not force_refresh and self._csrf_token and (now - self._csrf_token_ts < _CSRF_TOKEN_TTL_SEC):
+      return self._csrf_token
+    async with self._bootstrap_lock:
+      now = time.monotonic()
+      if not force_refresh and self._csrf_token and (now - self._csrf_token_ts < _CSRF_TOKEN_TTL_SEC):
+        return self._csrf_token
+      try:
+        url = f"{self._base_url}/service/2/abtest_config/"
+        resp = await self._transport.send(
+          "HEAD", url,
+          headers=build_csrf_head_headers(self._auth.cookie_header(), origin=self._base_url, user_agent=self.user_agent),
+          timeout=min(10.0, self._timeout),
+        )
+        self._auth.merge_response_cookies(resp.cookies)
+        parts = resp.headers.get("x-ware-csrf-token", "").split(",")
+        if len(parts) > 1 and parts[1].strip():
+          self._csrf_token = parts[1].strip()
+          self._csrf_token_ts = time.monotonic()
+      except asyncio.CancelledError:
+        raise
+      except Exception:
+        pass
+      return self._csrf_token
+
+  def _build_dtrait_header(self, api_path: str) -> str:
+    if not self._dtrait_blob:
+      self._dtrait_blob = build_dtrait_blob()
+    res = build_session_dtrait(
+      api_path, self._dtrait_blob, session_material=self._dtrait_material, return_material=True
+    )
+    assert isinstance(res, tuple)
+    header, self._dtrait_material = res
+    return header
+
+  def _build_signed_url(self, method: str, path: str, params: dict[str, Any], *, body_str: str = "",
+    post_abogus_params: dict[str, Any] | None = None, apply_websign: bool | None = None) -> str:
     clean_path = path if path.startswith("/") else f"/{path}"
-    return f"{self._base_url}{clean_path}?{base_qs}&{urlencode({'a_bogus': abogus})}"
+    base_qs = splice_url(params)
+    abogus = (
+      self._signer.sign_query(base_qs, body_str, host="www.douyin.com")
+      if self._signer is not None
+      else generate_a_bogus(base_qs, body_str, host="www.douyin.com")
+    )
+    full_qs = f"{base_qs}&a_bogus={urllib.parse.quote(abogus, safe='')}"
+    if post_abogus_params:
+      tail = splice_url(post_abogus_params)
+      if tail:
+        full_qs = f"{full_qs}&{tail}"
+    url = f"{self._base_url}{clean_path}?{full_qs}"
+    need_websign = is_websign_protected(clean_path, method) if apply_websign is None else bool(apply_websign)
+    return sign_web_url(url, uifid=self._auth.uifid) if need_websign else url
 
   def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
     if self._event_emitter is not None:
@@ -237,132 +256,259 @@ class DouyinApiClient:
       except Exception:
         pass
 
-  async def _pace(self) -> None:
-    if self._api_delay <= 0:
-      return
-    async with self._pace_lock:
-      wait_sec = self._api_delay - (time.monotonic() - self._last_request_at)
-      if self._last_request_at > 0 and wait_sec > 0:
-        if self._stop_event is not None:
-          try:
-            await asyncio.wait_for(self._stop_event.wait(), timeout=wait_sec)
-            raise asyncio.CancelledError("stop_requested")
-          except asyncio.TimeoutError:
-            pass
-        else:
-          await asyncio.sleep(wait_sec)
-      self._last_request_at = time.monotonic()
-
   async def _wait_for_human_verification(self, *, page_url: str, reason: str, message: str) -> None:
-    """发出 verification_required 事件并等待用户自行完成验证后发 RESUME 或 STOP。"""
-    safe_msg = sanitize_error_text(message, self._cookie_str)
+    """发出 verification_required 事件并加锁等待用户完成验证后发 RESUME 或 STOP。"""
+    safe_msg = self._sanitize(message)
     if self._resume_event is None:
       raise DouyinVerificationRequiredError(url=page_url, reason=reason, message=safe_msg)
 
-    self._resume_event.clear()
-    self._emit("verification_required", {"source": "douyin", "url": page_url, "reason": reason, "message": safe_msg,
-      "supports_cookie_sync": True})
-    resume_task = asyncio.create_task(self._resume_event.wait())
-    tasks: list[asyncio.Task[Any]] = [resume_task]
-    stop_task: asyncio.Task[Any] | None = None
-    if self._stop_event is not None:
-      stop_task = asyncio.create_task(self._stop_event.wait())
-      tasks.append(stop_task)
-    try:
-      done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-      for t in pending:
-        t.cancel()
-      if pending:
-        await asyncio.gather(*pending, return_exceptions=True)
-      if stop_task is not None and stop_task in done:
-        raise asyncio.CancelledError("stop_requested_during_verification")
-    except BaseException:
-      for t in tasks:
-        if not t.done():
+    gen_before = self._verify_generation
+    async with self._verify_lock:
+      if self._verify_generation != gen_before:
+        return
+      self._resume_event.clear()
+      self._emit(
+        "verification_required",
+        {"source": "douyin", "url": page_url, "reason": reason, "message": safe_msg, "supports_cookie_sync": True},
+      )
+      resume_task = asyncio.create_task(self._resume_event.wait())
+      tasks: list[asyncio.Task[Any]] = [resume_task]
+      stop_task: asyncio.Task[Any] | None = None
+      if self._stop_event is not None:
+        stop_task = asyncio.create_task(self._stop_event.wait())
+        tasks.append(stop_task)
+      try:
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in pending:
           t.cancel()
-      raise
+        if pending:
+          await asyncio.gather(*pending, return_exceptions=True)
+        if stop_task is not None and stop_task in done:
+          raise asyncio.CancelledError("stop_requested_during_verification")
+      except BaseException:
+        for t in tasks:
+          if not t.done():
+            t.cancel()
+        raise
 
-    self._resume_event.clear()
-    if self._cookie_reloader is not None:
-      try:
-        reloaded = self._cookie_reloader()
-        if isinstance(reloaded, str):
-          self._update_cookies(reloaded)
-      except Exception:
-        pass
+      self._resume_event.clear()
+      if self._cookie_reloader is not None:
+        try:
+          reloaded = self._cookie_reloader()
+          if isinstance(reloaded, str) and reloaded.strip():
+            self._auth.update(reloaded)
+        except Exception:
+          pass
+      self._reset_session_tokens()
+      self._verify_generation += 1
 
-  async def _request_json(self, method: str, path: str, *, params: dict[str, Any] | None = None,
-    form_data: dict[str, Any] | None = None, verify_url: str = DOUYIN_FAV_PAGE_URL,
-    referer: str | None = None) -> tuple[int, dict[str, Any] | None, str]:
+  async def _request_json(self, method: str, path: str, *, build_url: Callable[[], Any],
+    form_body: str = "", verify_url: str = DOUYIN_FAV_PAGE_URL, referer: str | None = None,
+    build_extra_headers: Callable[[], Any] | None = None, pause_on_verify: bool = True,
+    allow_errors: bool = False) -> tuple[int, dict[str, Any] | None, str]:
     m_upper = method.strip().upper()
-    body_str = urlencode(form_data) if (m_upper == "POST" and form_data) else ""
-    client = self._ensure_client()
+    verify_attempt = 0
+    transient_attempt = 0
 
-    for attempt in range(self._max_verification_retries + 1):
+    while True:
       await self._pace()
-      url = self._build_signed_url(path, params, body_str=body_str)
-      headers = self._build_headers(method=m_upper, referer=referer, has_form=bool(body_str))
+      url_res = build_url()
+      url = await url_res if inspect.isawaitable(url_res) else str(url_res)
+      extra_hdrs: dict[str, str] = {}
+      if build_extra_headers is not None:
+        eh_res = build_extra_headers()
+        extra_hdrs = await eh_res if inspect.isawaitable(eh_res) else dict(eh_res or {})
+      headers = build_xhr_headers(
+        m_upper,
+        referer=referer or f"{self._base_url}/",
+        uifid=self._auth.uifid,
+        cookie_str=self._auth.cookie_header(),
+        has_form=bool(form_body),
+        csrf_token=extra_hdrs.get("csrf_token", ""),
+        session_dtrait=extra_hdrs.get("session_dtrait", ""),
+        origin=self._base_url,
+        user_agent=self.user_agent,
+      )
       try:
-        resp = await (
-          client.post(url, headers=headers, content=body_str or None)
-          if m_upper == "POST"
-          else client.get(url, headers=headers)
-        )
+        resp = await self._transport.send(m_upper, url, headers=headers, content=form_body or None)
       except asyncio.CancelledError:
         raise
-      except httpx.HTTPError as ex:
-        return 0, None, sanitize_error_text(f"network_error:{type(ex).__name__}", self._cookie_str)
+      except Exception as ex:
+        if transient_attempt < self._max_transient_retries:
+          transient_attempt += 1
+          await self._sleep_interruptible(0.0 if self._api_delay == 0 else 0.35 * transient_attempt)
+          continue
+        return 0, None, self._sanitize(f"network_error:{type(ex).__name__}")
 
-      kind, data, reason = _classify_response(resp.status_code, resp.text, resp.headers)
+      self._auth.merge_response_cookies(resp.cookies)
+      kind, data, reason = classify_response(resp.status_code, resp.text, resp.headers)
       if kind == "ok":
         return 200, data, ""
+      if kind in ("transient", "rate_limit"):
+        if transient_attempt < self._max_transient_retries:
+          transient_attempt += 1
+          backoff = 0.0 if self._api_delay == 0 else (0.5 * transient_attempt if kind == "transient" else 1.2 * transient_attempt)
+          await self._sleep_interruptible(backoff)
+          continue
+        return resp.status_code, None, self._sanitize(reason)
       if kind == "auth":
-        raise DouyinAuthError(sanitize_error_text(f"抖音登录态已失效 ({reason})，请重新同步或粘贴 Cookie", self._cookie_str))
+        if allow_errors:
+          return resp.status_code, data, self._sanitize(reason)
+        raise DouyinAuthError(
+          self._sanitize(f"抖音登录态已失效 ({reason})，请重新同步或粘贴 Cookie")
+        )
       if kind == "verify":
+        if allow_errors:
+          return resp.status_code, data, self._sanitize(reason)
         msg = f"抖音触发风控/人机验证 ({reason})，请在浏览器打开 {verify_url} 手动完成验证后继续"
-        if attempt >= self._max_verification_retries:
-          raise DouyinVerificationRequiredError(url=verify_url, reason=reason,
-            message=sanitize_error_text(msg, self._cookie_str))
+        if not pause_on_verify or verify_attempt >= self._max_verification_retries:
+          raise DouyinVerificationRequiredError(
+            url=verify_url, reason=reason, message=self._sanitize(msg)
+          )
+        verify_attempt += 1
         await self._wait_for_human_verification(page_url=verify_url, reason=reason, message=msg)
         continue
-      return resp.status_code, None, sanitize_error_text(reason, self._cookie_str)
+      return resp.status_code, None, self._sanitize(reason)
 
-    return 0, None, "verification_retry_exhausted"
+  async def _request_query_user(self, *, pause_on_verify: bool = True,
+    allow_errors: bool = False) -> tuple[int, dict[str, Any] | None, str]:
+    wid = self._webid or generate_fake_webid()
 
-  async def get_self_profile(self) -> tuple[int, dict[str, Any] | None, str]:
-    return await self._request_json("GET", "/aweme/v1/web/user/profile/self/", verify_url=DOUYIN_FAV_PAGE_URL)
+    def _url() -> str:
+      params: dict[str, Any] = {"publish_video_strategy_type": "2"}
+      params.update(build_platform_params(webid=wid, uifid=self._auth.uifid, verify_fp=self._auth.verify_fp))
+      return self._build_signed_url("GET", "/aweme/v1/web/query/user/", params, apply_websign=False)
 
-  async def get_other_profile(self, sec_user_id: str) -> tuple[int, dict[str, Any] | None, str]:
-    uid = str(sec_user_id or "").strip()
-    page_url = f"{DOUYIN_API_BASE}/user/{uid}" if uid else DOUYIN_API_BASE
-    return await self._request_json("GET", "/aweme/v1/web/user/profile/other/", params={"sec_user_id": uid},
-      verify_url=page_url, referer=page_url)
+    return await self._request_json(
+      "GET", "/aweme/v1/web/query/user/", build_url=_url, verify_url=DOUYIN_FAV_PAGE_URL,
+      referer=f"{self._base_url}/", pause_on_verify=pause_on_verify, allow_errors=allow_errors,
+    )
+
+  async def get_self_account(self, *, pause_on_verify: bool = True) -> DouyinProfile | None:
+    """使用实测可用的 query/user + creator user/info 校验登录态并获取当前账号信息。"""
+    status, body, _err = await self._request_query_user(pause_on_verify=pause_on_verify)
+    if status != 200 or not isinstance(body, dict):
+      return None
+    uid = _clean_valid_uid(body.get("user_uid"))
+    wid = str(body.get("id") or "").strip()
+    if wid:
+      self._webid = wid
+    if uid:
+      self._uid = uid
+
+    sec_uid, nickname, avatar_url = "", "", ""
+    creator_auth_failed = False
+    creator_empty_ok = False
+    try:
+      headers = {
+        "accept": "application/json, text/plain, */*",
+        "accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "referer": "https://creator.douyin.com/creator-micro/home",
+        "user-agent": self.user_agent,
+        "cookie": self._auth.cookie_header(),
+      }
+      resp = await self._transport.send("GET", _CREATOR_USER_INFO_URL, headers=headers, timeout=min(10.0, self._timeout))
+      if resp.status_code == 401:
+        creator_auth_failed = True
+      elif resp.status_code == 200 and resp.text.lstrip().startswith("{"):
+        cdata = json.loads(resp.text) or {}
+        sc_raw = cdata.get("status_code") if isinstance(cdata, dict) else None
+        if sc_raw is not None and str(sc_raw).lstrip("-").isdigit() and int(sc_raw) == 8:
+          creator_auth_failed = True
+        user = (cdata.get("user") or {}) if isinstance(cdata, dict) else {}
+        if isinstance(user, dict) and user:
+          sec_uid = str(user.get("sec_uid") or "").strip()
+          nickname = str(user.get("nickname") or "").strip()
+          avatar_url = str(user.get("avatar_url") or "").strip()
+          uid = uid or _clean_valid_uid(user.get("uid"))
+        elif not creator_auth_failed:
+          creator_empty_ok = True
+    except asyncio.CancelledError:
+      raise
+    except Exception:
+      pass
+
+    if sec_uid:
+      self._sec_uid = sec_uid
+    if uid:
+      self._uid = uid
+    if not (uid or sec_uid or nickname):
+      if creator_auth_failed or (wid and creator_empty_ok):
+        raise DouyinAuthError(self._sanitize("抖音登录态已失效 (empty_account)，请重新同步或粘贴 Cookie"))
+      return None
+    return DouyinProfile(uid=uid, sec_uid=sec_uid, nickname=nickname, avatar_url=avatar_url)
 
   async def get_aweme_post_page(self, sec_user_id: str, *, max_cursor: int = 0,
     count: int = 18) -> tuple[int, dict[str, Any] | None, str]:
     uid = str(sec_user_id or "").strip()
-    page_url = f"{DOUYIN_API_BASE}/user/{uid}" if uid else DOUYIN_API_BASE
-    return await self._request_json("GET", "/aweme/v1/web/aweme/post/",
-      params={"sec_user_id": uid, "max_cursor": int(max_cursor), "count": int(count)}, verify_url=page_url,
-      referer=page_url)
+    page_url = f"{self._base_url}/user/{uid}" if uid else self._base_url
+    from_user_page = "0" if (self._sec_uid and self._sec_uid == uid) else "1"
 
-  async def get_listcollection_page(self, *, cursor: int = 0,
-    count: int = 20) -> tuple[int, dict[str, Any] | None, str]:
-    return await self._request_json("GET", "/aweme/v1/web/aweme/listcollection/",
-      params={"cursor": int(cursor), "count": int(count)}, verify_url=DOUYIN_FAV_PAGE_URL, referer=DOUYIN_FAV_PAGE_URL)
+    async def _url() -> str:
+      webid, ms_token = await self._ensure_webid(), await self._ensure_ms_token()
+      params: dict[str, Any] = {
+        "device_platform": "webapp", "aid": "6383", "channel": "channel_pc_web",
+        "sec_user_id": uid, "max_cursor": str(int(max_cursor)), "locate_query": "false",
+        "show_live_replay_strategy": "1", "need_time_list": "1" if int(max_cursor) == 0 else "0",
+        "time_list_query": "0", "whale_cut_token": "", "cut_version": "1",
+        "count": str(int(count)), "publish_video_strategy_type": "2", "from_user_page": from_user_page,
+      }
+      plat = build_platform_params(
+        webid=webid, uifid=self._auth.uifid, verify_fp="", round_trip_time="0",
+        version_code="290100", version_name="29.1.0", include_verify_fp=False,
+      )
+      for k in ("device_platform", "aid", "channel"):
+        plat.pop(k, None)
+      params.update(plat)
+      params["msToken"] = ms_token
+      tail = {"verifyFp": self._auth.verify_fp, "fp": self._auth.verify_fp} if self._auth.verify_fp else None
+      return self._build_signed_url("GET", "/aweme/v1/web/aweme/post/", params, post_abogus_params=tail)
 
-  async def get_collects_list_page(self, *, cursor: int = 0, count: int = 10) -> tuple[int, dict[str, Any] | None, str]:
-    return await self._request_json("GET", "/aweme/v1/web/collects/list/",
-      params={"cursor": int(cursor), "count": int(count)}, verify_url=DOUYIN_FAV_PAGE_URL, referer=DOUYIN_FAV_PAGE_URL)
+    return await self._request_json("GET", "/aweme/v1/web/aweme/post/", build_url=_url, verify_url=page_url, referer=page_url)
 
-  async def fetch_all_collections(self, *, max_pages: int = 30) -> list[DouyinCollection]:
-    """分页拉取当前登录账号的全部自定义收藏夹分组。"""
+  async def _get_collection_endpoint_page(self, path: str, extra: dict[str, Any]) -> tuple[int, dict[str, Any] | None, str]:
+    async def _url() -> str:
+      webid, ms_token = await self._ensure_webid(), await self._ensure_ms_token()
+      params: dict[str, Any] = {"device_platform": "webapp", "aid": "6383", "channel": "channel_pc_web"}
+      params.update(extra)
+      plat = build_platform_params(webid=webid, uifid=self._auth.uifid, verify_fp=self._auth.verify_fp)
+      for k in ("device_platform", "aid", "channel"):
+        plat.pop(k, None)
+      params.update(plat)
+      params["msToken"] = ms_token
+      return self._build_signed_url("GET", path, params)
+
+    return await self._request_json("GET", path, build_url=_url, verify_url=DOUYIN_FAV_PAGE_URL, referer=DOUYIN_FAV_PAGE_URL)
+
+  async def get_listcollection_page(self, *, cursor: int = 0, count: int = 20) -> tuple[int, dict[str, Any] | None, str]:
+    return await self._get_collection_endpoint_page(
+      "/aweme/v1/web/aweme/listcollection/", {"cursor": str(int(cursor)), "count": str(int(count))}
+    )
+
+  async def get_collects_list_page(self, *, cursor: int = 0, count: int = 20) -> tuple[int, dict[str, Any] | None, str]:
+    return await self._get_collection_endpoint_page(
+      "/aweme/v1/web/collects/list/", {"cursor": str(int(cursor)), "count": str(int(count))}
+    )
+
+  async def fetch_all_collections(self, *, max_pages: int = 30,
+    raise_on_error: bool = True) -> list[DouyinCollection]:
+    """完整分页拉取当前账号的全部自定义收藏夹分组（遇错误默认抛异常，防覆盖/漏抓）。"""
     all_cols: list[DouyinCollection] = []
     seen: set[str] = set()
     cursor = 0
-    for _ in range(max_pages):
-      status, body, _err = await self.get_collects_list_page(cursor=cursor, count=10)
+    for page_idx in range(max_pages):
+      status, body, err = await self.get_collects_list_page(cursor=cursor, count=20)
       if status != 200 or body is None:
+        if raise_on_error:
+          raise RuntimeError(self._sanitize(f"获取抖音收藏夹分组失败 (第 {page_idx + 1} 页, HTTP {status}, {err or '未知错误'})"))
+        break
+      sc_raw = body.get("status_code", -1)
+      sc = int(sc_raw) if sc_raw is not None and str(sc_raw).lstrip("-").isdigit() else -1
+      if sc != 0:
+        if raise_on_error:
+          smsg = str(body.get("status_msg") or "").strip()
+          suffix = f": {smsg}" if smsg else ""
+          raise RuntimeError(self._sanitize(f"获取抖音收藏夹分组失败 (第 {page_idx + 1} 页, status_code={sc}{suffix})"))
         break
       cols, has_more, next_cursor = parse_collects_list(body)
       for c in cols:
@@ -375,30 +521,89 @@ class DouyinApiClient:
     return all_cols
 
   async def get_collects_video_list_page(self, collects_id: str, *, cursor: int = 0,
-    count: int = 10) -> tuple[int, dict[str, Any] | None, str]:
-    return await self._request_json("GET", "/aweme/v1/web/collects/video/list/",
-      params={"collects_id": str(collects_id), "cursor": int(cursor), "count": int(count)},
-      verify_url=DOUYIN_FAV_PAGE_URL, referer=DOUYIN_FAV_PAGE_URL)
+    count: int = 20) -> tuple[int, dict[str, Any] | None, str]:
+    return await self._get_collection_endpoint_page(
+      "/aweme/v1/web/collects/video/list/",
+      {"collects_id": str(collects_id), "cursor": str(int(cursor)), "count": str(int(count))},
+    )
 
-  async def uncollect_aweme(self, aweme_id: str, *, aweme_type: int = 0, uid: str = "") -> tuple[bool, int, str]:
-    """取消收藏作品（POST /aweme/v1/web/aweme/collect/ action=0）。"""
-    params: dict[str, Any] = {"uid": str(uid)} if uid else {}
-    status, body, err = await self._request_json("POST", "/aweme/v1/web/aweme/collect/", params=params,
-      form_data={"action": "0", "aweme_id": str(aweme_id), "aweme_type": str(int(aweme_type or 0))},
-      verify_url=DOUYIN_FAV_PAGE_URL, referer=DOUYIN_FAV_PAGE_URL)
-    return _parse_mutation_result(status, body, err)
+  async def _post_mutation_with_csrf_retry(self, api_path: str, *, build_url: Callable[[], Any],
+    form_body: str = "", referer: str, pause_on_verify: bool = True) -> tuple[bool, int, str]:
+    for attempt in range(2):
+      force_csrf = attempt > 0
+
+      async def _extra_hdrs(force: bool = force_csrf) -> dict[str, str]:
+        return {
+          "csrf_token": await self._ensure_csrf_token(force_refresh=force),
+          "session_dtrait": self._build_dtrait_header(api_path),
+        }
+
+      status, body, err = await self._request_json(
+        "POST", api_path, build_url=build_url, form_body=form_body, verify_url=DOUYIN_FAV_PAGE_URL,
+        referer=referer, build_extra_headers=_extra_hdrs, pause_on_verify=pause_on_verify,
+      )
+      ok, sc, msg = parse_mutation_result(status, body, err)
+      if not ok and attempt == 0 and status == 200 and self._csrf_token and "csrf" in msg.lower():
+        self._csrf_token = ""
+        self._csrf_token_ts = 0.0
+        continue
+      return ok, sc, msg
+    return False, -1, "csrf_retry_exhausted"
+
+  async def uncollect_aweme(self, aweme_id: str, *, aweme_type: int = 0, uid: str = "",
+    pause_on_verify: bool = True) -> tuple[bool, int, str]:
+    """取消收藏作品（POST /aweme/v1/web/aweme/collect/ action=0，携带 CSRF 与 dtrait）。"""
+    api_path = "/aweme/v1/web/aweme/collect/"
+    body_str = splice_url({"action": "0", "aweme_id": str(aweme_id), "aweme_type": str(int(aweme_type or 0))})
+
+    async def _url() -> str:
+      webid, ms_token = await self._ensure_webid(), await self._ensure_ms_token()
+      raw_uid = str(uid or self._uid or "").strip()
+      uid_md5 = raw_uid.lower() if _MD5_HEX_RE.match(raw_uid.lower()) else (hashlib.md5(raw_uid.encode("utf-8")).hexdigest() if raw_uid else "")
+      params = build_platform_params(webid=webid, uifid=self._auth.uifid, verify_fp=self._auth.verify_fp)
+      params["msToken"] = ms_token
+      return self._build_signed_url(
+        "POST", api_path, params, body_str=body_str, post_abogus_params={"uid": uid_md5} if uid_md5 else None,
+        apply_websign=False,
+      )
+
+    return await self._post_mutation_with_csrf_retry(
+      api_path, build_url=_url, form_body=body_str, referer=f"{self._base_url}/?recommend=1",
+      pause_on_verify=pause_on_verify,
+    )
 
   async def move_aweme_to_collect(self, aweme_id: str, *, to_collects_id: str, to_collects_name: str,
-    from_collects_id: str = "") -> tuple[bool, int, str]:
-    """移入目标收藏夹（POST /aweme/v1/web/collects/video/move/）。"""
-    params: dict[str, Any] = {"collects_name": str(to_collects_name or to_collects_id), "item_ids": str(aweme_id),
-      "item_type": "2", "move_collects_list": str(to_collects_id), "to_collects_id": str(to_collects_id),
-      "update_collects_sort": "true"}
-    if from_collects_id and str(from_collects_id) != str(to_collects_id):
-      params["from_collects_id"] = str(from_collects_id)
-    status, body, err = await self._request_json("POST", "/aweme/v1/web/collects/video/move/", params=params,
-      verify_url=DOUYIN_FAV_PAGE_URL, referer=DOUYIN_FAV_PAGE_URL)
-    return _parse_mutation_result(status, body, err)
+    from_collects_id: str = "", pause_on_verify: bool = True) -> tuple[bool, int, str]:
+    """移入目标收藏夹（POST /aweme/v1/web/collects/video/move/，携带 CSRF 与 dtrait）。"""
+    api_path = "/aweme/v1/web/collects/video/move/"
 
-__all__ = ["DOUYIN_API_BASE", "DOUYIN_FAV_PAGE_URL", "DouyinApiClient", "DouyinAuthError",
-  "DouyinVerificationRequiredError", "inspect_douyin_cookies", "parse_cookie_string", "sanitize_error_text"]
+    async def _url() -> str:
+      webid, ms_token = await self._ensure_webid(), await self._ensure_ms_token()
+      params = build_platform_params(
+        webid=webid, uifid=self._auth.uifid, verify_fp=self._auth.verify_fp, round_trip_time="50"
+      )
+      params.update({
+        "collects_name": str(to_collects_name or to_collects_id), "item_ids": str(aweme_id), "item_type": "2",
+        "move_collects_list": str(to_collects_id), "to_collects_id": str(to_collects_id),
+        "update_collects_sort": "true",
+      })
+      if from_collects_id and str(from_collects_id) != str(to_collects_id):
+        params["from_collects_id"] = str(from_collects_id)
+      params["msToken"] = ms_token
+      return self._build_signed_url("POST", api_path, params, apply_websign=False)
+
+    return await self._post_mutation_with_csrf_retry(
+      api_path, build_url=_url, referer=DOUYIN_FAV_PAGE_URL, pause_on_verify=pause_on_verify,
+    )
+
+
+__all__ = [
+  "DOUYIN_API_BASE",
+  "DOUYIN_FAV_PAGE_URL",
+  "DouyinApiClient",
+  "DouyinAuthError",
+  "DouyinVerificationRequiredError",
+  "inspect_douyin_cookies",
+  "parse_cookie_string",
+  "sanitize_error_text",
+]

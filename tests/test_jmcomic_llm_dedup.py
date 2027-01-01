@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -68,7 +69,8 @@ class TestJmcomicLlmConfigAndRedaction(unittest.TestCase):
     try:
       cfg = load_jmcomic_config(pdir1, resolve_global=True, project_root=root1)
       self.assertFalse(cfg["crawler"]["author_dedup_llm_enabled"])
-      self.assertEqual(cfg["crawler"]["author_dedup_llm_custom_prompt"], "")
+      self.assertEqual(cfg["crawler"]["author_dedup_llm_custom_prompts"], {})
+      self.assertNotIn("author_dedup_llm_custom_prompt", cfg["crawler"])
       self.assertEqual(cfg["llm"]["api_base"], "https://global-llm.example/v1")
       self.assertEqual(cfg["llm"]["api_key"], "sk-global-secret-111")
       self.assertEqual(cfg["llm"]["model"], "deepseek-chat")
@@ -88,12 +90,13 @@ class TestJmcomicLlmConfigAndRedaction(unittest.TestCase):
 
     # 插件覆盖 model 与 timeout_sec，其余继续回退全局
     td2, root2, pdir2 = self._make_temp_plugin_env(
-      user_cfg={"crawler": {"author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompt": "  排除全彩重制版  "}, "llm": {"api_base": "", "api_key": "", "model": "qwen2.5:14b", "timeout_sec": 120}},
+      user_cfg={"crawler": {"author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompts": {"  AuthorA  ": "  排除全彩重制版  ", "empty": "   "}}, "llm": {"api_base": "", "api_key": "", "model": "qwen2.5:14b", "timeout_sec": 120}},
       global_cfg=global_cfg)
     try:
       cfg2 = load_jmcomic_config(pdir2, resolve_global=True, project_root=root2)
       self.assertTrue(cfg2["crawler"]["author_dedup_llm_enabled"])
-      self.assertEqual(cfg2["crawler"]["author_dedup_llm_custom_prompt"], "排除全彩重制版")
+      self.assertEqual(cfg2["crawler"]["author_dedup_llm_custom_prompts"], {"authora": "排除全彩重制版"})
+      self.assertNotIn("author_dedup_llm_custom_prompt", cfg2["crawler"])
       self.assertEqual(cfg2["llm"]["api_base"], "https://global-llm.example/v1")
       self.assertEqual(cfg2["llm"]["api_key"], "sk-global-secret-111")
       self.assertEqual(cfg2["llm"]["model"], "qwen2.5:14b")
@@ -113,11 +116,13 @@ class TestJmcomicLlmConfigAndRedaction(unittest.TestCase):
 
     long_prompt = "A" * (MAX_LLM_CUSTOM_PROMPT_LEN + 350)
     norm = normalize_jmcomic_config(
-      {"crawler": {"author_dedup_llm_enabled": 1, "author_dedup_llm_custom_prompt": f"  {long_prompt}  "},
+      {"crawler": {"author_dedup_llm_enabled": 1, "author_dedup_llm_custom_prompt": "旧全局字段应被清理", "author_dedup_llm_custom_prompts": {"AuthorX": f"  {long_prompt}  ", "AuthorEmpty": "   "}},
         "llm": {"api_base": "  http://127.0.0.1:11434/v1/// ", "api_key": "  ", "model": "  llama3  ", "timeout_sec": 999}}
     )
     self.assertTrue(norm["crawler"]["author_dedup_llm_enabled"])
-    self.assertEqual(len(norm["crawler"]["author_dedup_llm_custom_prompt"]), MAX_LLM_CUSTOM_PROMPT_LEN)
+    self.assertNotIn("author_dedup_llm_custom_prompt", norm["crawler"])
+    self.assertEqual(list(norm["crawler"]["author_dedup_llm_custom_prompts"].keys()), ["authorx"])
+    self.assertEqual(len(norm["crawler"]["author_dedup_llm_custom_prompts"]["authorx"]), MAX_LLM_CUSTOM_PROMPT_LEN)
     self.assertEqual(norm["llm"]["api_base"], "http://127.0.0.1:11434/v1")
     self.assertEqual(norm["llm"]["api_key"], "")
     self.assertEqual(norm["llm"]["model"], "llama3")
@@ -134,10 +139,14 @@ class TestJmcomicLlmConfigAndRedaction(unittest.TestCase):
     self.assertFalse(default_policy.llm_enabled)
     self.assertEqual(default_policy.llm_custom_prompt, "")
 
-    policy = DedupPolicy.from_config(
-      {"crawler": {"author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompt": "  优先保留实体单行本  "}})
-    self.assertTrue(policy.llm_enabled)
-    self.assertEqual(policy.llm_custom_prompt, "优先保留实体单行本")
+    cfg = {"crawler": {"author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompt": "不应再生效的旧全局字段", "author_dedup_llm_custom_prompts": {"AuthorA": "  优先保留实体单行本  "}}}
+    policy_a = DedupPolicy.from_config(cfg, target_author="authora")
+    self.assertTrue(policy_a.llm_enabled)
+    self.assertEqual(policy_a.llm_custom_prompt, "优先保留实体单行本")
+
+    policy_b = DedupPolicy.from_config(cfg, target_author="AuthorB")
+    self.assertTrue(policy_b.llm_enabled)
+    self.assertEqual(policy_b.llm_custom_prompt, "")
 
   def test_redact_secrets_masks_llm_api_key_and_bearer(self) -> None:
     secret_key = "sk-live-jm-9876543210abcdef"
@@ -396,6 +405,79 @@ class TestJmcomicLlmDedupPipeline(unittest.IsolatedAsyncioTestCase):
       with open(evict_file, "r", encoding="utf-8") as f:
         evicted = json.load(f)
       self.assertEqual(set(evicted["entries"].keys()), {"k2", "k3"})
+
+  async def test_model_switch_a_b_a_reuses_cache_and_lru_touch(self) -> None:
+    """A -> B -> A 切换模型沿用 A 的缓存（含下载落盘后等价命中），且命中时刷新 updated_at（LRU）。"""
+    raw_items = [("410001", {"name": "[作者A] 作品1 [中文]", "author": "作者A", "tags": ["中文"]}),
+      ("410002", {"name": "[作者A] Work 1 [Raw]", "author": "作者A", "tags": ["生肉"]})]
+    calls: list[str] = []
+
+    def make_llm(tag: str, kept_id: str, dropped_id: str):
+      async def _llm(_messages: list[dict]) -> str:
+        calls.append(tag)
+        return json.dumps(
+          {"drops": [{"dropped_id": dropped_id, "kept_id": kept_id, "drop_type": "duplicate", "reason": tag}]},
+          ensure_ascii=False,
+        )
+      return _llm
+
+    with tempfile.TemporaryDirectory() as td:
+      cache_file = os.path.join(td, "llm_dedup_cache.json")
+      policy = DedupPolicy(enabled=True, llm_enabled=True)
+      cfg_a = self._base_cfg(model="model-a")
+      cfg_b = self._base_cfg(model="model-b")
+
+      # 1. 模型 A 首次裁决并保存 post_download_key
+      res_a1 = await run_author_dedup_pipeline(raw_items, target_author="作者A", policy=policy, cfg=cfg_a,
+        llm_client=make_llm("A", "410001", "410002"), cache_path=cache_file)
+      self.assertFalse(res_a1.cache_hit)
+      self.assertEqual(calls, ["A"])
+
+      # 人为将 A 的 updated_at 调旧，模拟随后又运行了 B（B 时间戳更新）
+      with open(cache_file, "r", encoding="utf-8") as f:
+        data = json.load(f)
+      data["entries"][res_a1.cache_key]["updated_at"] = 100.0
+      with open(cache_file, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+      # 2. 切到模型 B（且 A 推荐项已落盘 owned=True），未命中 B，独立写入 B
+      res_b = await run_author_dedup_pipeline(raw_items, target_author="作者A", policy=policy, cfg=cfg_b,
+        owned_album_ids={"410001"}, llm_client=make_llm("B", "410002", "410001"), cache_path=cache_file)
+      self.assertFalse(res_b.cache_hit)
+      self.assertEqual(calls, ["A", "B"])
+
+      # 3. 切回模型 A（保持 410001 已落盘），应通过 post_download_key 命中 A 并刷新 A 的 updated_at
+      res_a2 = await run_author_dedup_pipeline(raw_items, target_author="作者A", policy=policy, cfg=cfg_a,
+        owned_album_ids={"410001"}, llm_client=make_llm("A2", "410001", "410002"), cache_path=cache_file)
+      self.assertTrue(res_a2.cache_hit)
+      self.assertEqual(res_a2.model_used, "model-a")
+      self.assertEqual([aid for aid, _ in res_a2.selected], ["410001"])
+      self.assertEqual(calls, ["A", "B"])
+
+      with open(cache_file, "r", encoding="utf-8") as f:
+        after_hit = json.load(f)
+      self.assertGreater(after_hit["entries"][res_a1.cache_key]["updated_at"], 1000.0)
+      self.assertIn(res_b.cache_key, after_hit["entries"])
+
+      # 4. LRU 淘汰校验：把 B 的时间戳调旧到 A 之前后写入第 301 条，B 应被淘汰而 A 保留
+      from plugins.jmcomic.llm_dedup import MAX_CACHE_ENTRIES
+      after_hit["entries"][res_b.cache_key]["updated_at"] = 50.0
+      for i in range(MAX_CACHE_ENTRIES - 1):
+        after_hit["entries"][f"fill_{i}"] = {"updated_at": 1000.0 + i, "drops": []}
+      with open(cache_file, "w", encoding="utf-8") as f:
+        json.dump(after_hit, f, ensure_ascii=False)
+      _save_cache_entry(cache_file, "newest", {"updated_at": time.time() + 10.0, "drops": []})
+      with open(cache_file, "r", encoding="utf-8") as f:
+        after_evict = json.load(f)
+      self.assertIn(res_a1.cache_key, after_evict["entries"])
+      self.assertNotIn(res_b.cache_key, after_evict["entries"])
+
+      # 5. 故障注入：命中刷新 updated_at 时落盘抛出 OSError，仍应安全返回缓存命中结果
+      with mock.patch("plugins.jmcomic.llm_dedup._save_cache_entry", side_effect=OSError("read-only")):
+        res_a3 = await run_author_dedup_pipeline(raw_items, target_author="作者A", policy=policy, cfg=cfg_a,
+          owned_album_ids={"410001"}, llm_client=make_llm("A3", "410001", "410002"), cache_path=cache_file)
+      self.assertTrue(res_a3.cache_hit)
+      self.assertEqual([aid for aid, _ in res_a3.selected], ["410001"])
 
   async def test_skip_llm_when_disabled_or_trivial_single_item(self) -> None:
     called = False
@@ -972,7 +1054,7 @@ class TestPhase4PluginActionAndPreview(unittest.IsolatedAsyncioTestCase):
         conn.close()
 
       cfg = {
-        "crawler": {"author_dedup_enabled": True, "author_exact_match": True, "author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompt": "跳过试看预告片", "api_delay_min": 0.0, "api_delay_max": 0.0},
+        "crawler": {"author_dedup_enabled": True, "author_exact_match": True, "author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompts": {"作者d": "跳过试看预告片"}, "api_delay_min": 0.0, "api_delay_max": 0.0},
         "llm": {"api_base": "https://api.example.com/v1", "api_key": "sk-preview-secret-111", "model": "preview-gpt", "timeout_sec": 30}}
 
       async def ok_llm(_messages: list[dict]) -> str:
@@ -1026,8 +1108,11 @@ class TestPhase4PluginActionAndPreview(unittest.IsolatedAsyncioTestCase):
     dedup_fields = {fld["key"]: fld for fld in sections["author_dedup"]["fields"]}
     self.assertEqual(dedup_fields["crawler.author_dedup_rule_enabled"]["type"], "boolean")
     self.assertEqual(dedup_fields["crawler.author_dedup_llm_enabled"]["type"], "boolean")
-    self.assertEqual(dedup_fields["crawler.author_dedup_llm_custom_prompt"]["type"], "textarea")
+    self.assertNotIn("crawler.author_dedup_llm_custom_prompt", dedup_fields)
     self.assertNotIn("author_dedup_llm_model", sections)
+
+    targets_list = sections["targets_card"]["lists"][0]
+    self.assertEqual(targets_list["item_prompt"]["key"], "crawler.author_dedup_llm_custom_prompts")
 
     llm_page = next(p for p in schema["pages"] if p["id"] == "llm")
     self.assertEqual(llm_page["title"], "语言模型")

@@ -28,7 +28,7 @@
     "author_dedup_priority": "language_first",
     "author_exact_match": true,
     "author_dedup_llm_enabled": false,
-    "author_dedup_llm_custom_prompt": "",
+    "author_dedup_llm_custom_prompts": {},
     "disabled_collects_ids": [],
     "known_collects": [],
     "image_format": "webp",

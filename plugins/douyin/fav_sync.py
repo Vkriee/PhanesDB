@@ -22,19 +22,19 @@ from core.db import MediaDatabase
 from core.plugin_sdk import load_blacklisted_work_ids, load_trashed_work_ids
 
 try:
-  from .library_index import Library, build_collection_rel_path
+  from .library_index import Library, build_collection_rel_path, build_collection_rel_paths
   from .media_pipeline import build_creator_profile_payload
   from .models import DouyinCollection
 except ImportError:
-  from library_index import Library, build_collection_rel_path  # type: ignore[no-redef]
+  from library_index import Library, build_collection_rel_path, build_collection_rel_paths  # type: ignore[no-redef]
   from media_pipeline import build_creator_profile_payload  # type: ignore[no-redef]
   from models import DouyinCollection  # type: ignore[no-redef]
 
-def _build_collection_target_folder(col: DouyinCollection) -> dict[str, Any]:
+def _build_collection_target_folder(col: DouyinCollection, *, folder_rel: str | None = None) -> dict[str, Any]:
   handle = f"favorites_{col.collects_id}"
-  folder_rel = build_collection_rel_path(col.name, fallback=col.collects_id)
+  eff_rel = folder_rel or build_collection_rel_path(col.name, fallback=col.collects_id)
   return {"folder_id": col.collects_id, "external_id": col.collects_id, "handle": handle, "name": col.name,
-    "folder_rel_path": folder_rel, "group_name": "收藏夹", "group_type": "favorites", "favcat_name": col.name}
+    "folder_rel_path": eff_rel, "group_name": "收藏夹", "group_type": "favorites", "favcat_name": col.name}
 
 def load_douyin_local_favorite_state(db_path: str) -> dict[str, Any]:
   """只读加载本地活跃（trashed_at = 0）抖音收藏夹作品归属分布。"""
@@ -106,11 +106,12 @@ def reconcile_douyin_collection_renames(db_path: str, library_path: str, collect
   creator_ids: set[int] = set()
   renamed_cols: list[DouyinCollection] = []
 
+  rel_paths = build_collection_rel_paths(collections)
   db = MediaDatabase(db_path, library_root=abs_lib)
   try:
     for col in collections:
       handle = f"favorites_{col.collects_id}"
-      desired_rel = build_collection_rel_path(col.name, fallback=col.collects_id)
+      desired_rel = rel_paths.get(col.collects_id) or build_collection_rel_path(col.name, fallback=col.collects_id)
       try:
         rres = db.rename_creator_folder("douyin", handle=handle, new_folder_rel=desired_rel, new_display_name=col.name,
           new_favcat_name=col.name, external_id=col.collects_id)
@@ -140,7 +141,7 @@ def reconcile_douyin_collection_renames(db_path: str, library_path: str, collect
     if emit_fn is not None:
       for col in renamed_cols:
         handle = f"favorites_{col.collects_id}"
-        folder_rel = build_collection_rel_path(col.name, fallback=col.collects_id)
+        folder_rel = rel_paths.get(col.collects_id) or build_collection_rel_path(col.name, fallback=col.collects_id)
         emit_fn("creator_profile",
           build_creator_profile_payload(handle=handle, display_name=col.name, external_id=col.collects_id, avatar_url=col.cover_url, folder_rel_path=folder_rel, library_root=abs_lib, group_name="收藏夹", group_type="favorites", favcat_name=col.name))
       emit_fn("works_relocated",
@@ -150,7 +151,7 @@ def reconcile_douyin_collection_renames(db_path: str, library_path: str, collect
 
 def reconcile_douyin_uncategorized_moves(db_path: str, library_path: str, *, target_col: DouyinCollection,
   remote_aweme_ids: set[str], skip_aweme_ids: set[str] | None = None,
-  emit_fn: Callable[[str, dict[str, Any]], None] | None = None) -> int:
+  emit_fn: Callable[[str, dict[str, Any]], None] | None = None, target_folder_rel: str | None = None) -> int:
   """
     若某作品已出现在自定义收藏夹 `target_col` 的远端列表中，而本地仍归属「默认收藏」(handle='favorites')，
     立即将本地媒体与伴随音频原子迁移至 `target_col`，实现零重下、零旧夹残留。
@@ -168,7 +169,7 @@ def reconcile_douyin_uncategorized_moves(db_path: str, library_path: str, *, tar
   if not candidates:
     return 0
 
-  target_folder = _build_collection_target_folder(target_col)
+  target_folder = _build_collection_target_folder(target_col, folder_rel=target_folder_rel)
   moved_count = 0
   moved_work_ids: list[int] = []
   from_creator_ids: set[int] = set()
@@ -228,7 +229,8 @@ def reconcile_douyin_uncategorized_moves(db_path: str, library_path: str, *, tar
 def reconcile_douyin_custom_collection_moves(db_path: str, library_path: str, *,
   collections_by_handle: dict[str, DouyinCollection], remote_ids_by_handle: dict[str, set[str]],
   complete_handles: set[str], skip_aweme_ids: set[str] | None = None,
-  emit_fn: Callable[[str, dict[str, Any]], None] | None = None) -> int:
+  emit_fn: Callable[[str, dict[str, Any]], None] | None = None,
+  rel_paths_by_id: dict[str, str] | None = None) -> int:
   """
     抖音自定义收藏夹间跨夹移动对账（A → B）：
     仅针对已完整扫描确认成员集合的收藏夹 `old_handle in complete_handles`：
@@ -296,7 +298,8 @@ def reconcile_douyin_custom_collection_moves(db_path: str, library_path: str, *,
 
       target_handle = other_targets[0]
       target_col = collections_by_handle[target_handle]
-      target_folder = _build_collection_target_folder(target_col)
+      eff_rel_paths = rel_paths_by_id if rel_paths_by_id is not None else build_collection_rel_paths(list(collections_by_handle.values()))
+      target_folder = _build_collection_target_folder(target_col, folder_rel=eff_rel_paths.get(target_col.collects_id))
       try:
         mres = db.move_work_to_creator(wid, target_folder)
       except Exception as exc:
@@ -324,11 +327,12 @@ def reconcile_douyin_custom_collection_moves(db_path: str, library_path: str, *,
   if moved_count > 0:
     Library.load(abs_lib, force=True)
     if emit_fn is not None:
+      eff_rel_paths = rel_paths_by_id if rel_paths_by_id is not None else build_collection_rel_paths(list(collections_by_handle.values()))
       for th in touched_target_handles:
         col = collections_by_handle.get(th)
         if col is None:
           continue
-        folder_rel = build_collection_rel_path(col.name, fallback=col.collects_id)
+        folder_rel = eff_rel_paths.get(col.collects_id) or build_collection_rel_path(col.name, fallback=col.collects_id)
         emit_fn("creator_profile",
           build_creator_profile_payload(handle=th, display_name=col.name, external_id=col.collects_id, avatar_url=col.cover_url, folder_rel_path=folder_rel, library_root=abs_lib, group_name="收藏夹", group_type="favorites", favcat_name=col.name))
       emit_fn("works_relocated",

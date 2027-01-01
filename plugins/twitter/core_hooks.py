@@ -13,8 +13,14 @@ from urllib.parse import unquote
 
 import httpx
 
-from core.cookie_sync.cdp import parse_cookie_string
 from core.plugin_manager.hook_loader import OnlineActionError, UnfavoriteContext
+
+try:
+  from .twifork.auth import extract_uid_from_cookies, format_cookie_header_from_map, parse_cookies_input
+  from .twifork.constants import DEFAULT_IMPERSONATE, DEFAULT_LANGUAGE, VALID_IMPERSONATES, VALID_LANGUAGES
+except ImportError:
+  from twifork.auth import extract_uid_from_cookies, format_cookie_header_from_map, parse_cookies_input
+  from twifork.constants import DEFAULT_IMPERSONATE, DEFAULT_LANGUAGE, VALID_IMPERSONATES, VALID_LANGUAGES
 
 _DEFAULT_UA = (
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36")
@@ -32,12 +38,10 @@ _X_RESERVED_PATHS = frozenset(
 )
 _X_MAIN_JS_RE = re.compile(r"https://abs\.twimg\.com/responsive-web/client-web(?:-[a-z]+)?/main\.[A-Za-z0-9_-]+\.js")
 _X_QID_OP_RE = re.compile(
-  r'queryId\s*:\s*["\']([A-Za-z0-9_-]+)["\']\s*,\s*operationName\s*:\s*["\'](UnfavoriteTweet|DeleteBookmark|UserByScreenName|UserMedia|Likes)["\']'
+  r'queryId\s*:\s*["\']([A-Za-z0-9_-]+)["\']\s*,\s*operationName\s*:\s*["\'](UnfavoriteTweet|DeleteBookmark)["\']'
 )
 
-_X_QUERY_IDS: dict[str, str] = {"UnfavoriteTweet": "ZYKSe-w7KEslx3JhSIk5LA", "DeleteBookmark": "Wlmlj2-xzyS1GN3a6cj-mQ",
-  "UserByScreenName": "laYnJPCAcVo0o6pzcnlNOA", "UserMedia": "jcrZbonGavBergJf_e9WDA",
-  "Likes": "aeNo2uT66S0W9X5uF5c-2w"}
+_X_QUERY_IDS: dict[str, str] = {"UnfavoriteTweet": "ZYKSe-w7KEslx3JhSIk5LA", "DeleteBookmark": "Wlmlj2-xzyS1GN3a6cj-mQ"}
 
 def normalize_target_list(items: Any) -> list[str]:
   tokens: list[str] = []
@@ -79,16 +83,10 @@ def _normalize_handle(raw: Any) -> str:
   return s.lstrip("@").strip().lower()
 
 def inspect_twitter_cookies(cookie_str: str) -> dict[str, Any]:
-  parsed = parse_cookie_string(cookie_str)
+  parsed = parse_cookies_input(cookie_str)
   auth_token = parsed.get("auth_token", "").strip()
   ct0 = parsed.get("ct0", "").strip()
-  twid_raw = parsed.get("twid", "").strip()
-  uid = ""
-  if twid_raw:
-    twid_decoded = unquote(twid_raw).strip().strip('"').strip("'")
-    m_uid = re.search(r"(\d+)", twid_decoded)
-    if m_uid:
-      uid = m_uid.group(1)
+  uid = extract_uid_from_cookies(parsed)
   logged_in = bool(auth_token and ct0)
   return {"logged_in": logged_in, "uid": uid, "account_name": "", "has_auth_token": bool(auth_token),
     "has_ct0": bool(ct0), "cookie_count": len(parsed)}
@@ -103,11 +101,12 @@ async def verify_twitter_login(cookie_str: str, proxy: str | None = None, *,
   if not info.get("logged_in"):
     return {**info, "verified": False}
 
-  parsed = parse_cookie_string(cookie_str)
+  parsed = parse_cookies_input(cookie_str)
   ct0 = parsed.get("ct0", "").strip()
+  cookie_header = format_cookie_header_from_map(parsed)
   headers = {"User-Agent": _DEFAULT_UA, "Authorization": f"Bearer {_X_PUBLIC_BEARER}", "x-csrf-token": ct0,
     "x-twitter-auth-type": "OAuth2Session", "x-twitter-active-user": "yes", "Accept": "application/json",
-    "Referer": "https://x.com/home", "Cookie": cookie_str.strip()}
+    "Referer": "https://x.com/home", "Cookie": cookie_header}
   kwargs = _build_client_kwargs(proxy=proxy, use_system_proxy=use_system_proxy, timeout=8.0)
 
   try:
@@ -195,16 +194,42 @@ def normalize_config(merged: dict[str, Any], default_cfg: dict[str, Any]) -> dic
   if isinstance(merged.get("crawler"), dict):
     raw_crawl_mode = str(merged["crawler"].get("crawl_mode") or "browser").strip().lower()
     merged["crawler"]["crawl_mode"] = raw_crawl_mode if raw_crawl_mode in ("browser", "api") else "browser"
+    raw_imp = str(
+      merged["crawler"].get("api_impersonate")
+      if merged["crawler"].get("api_impersonate") is not None
+      else DEFAULT_IMPERSONATE
+    ).strip()
+    merged["crawler"]["api_impersonate"] = raw_imp if raw_imp in VALID_IMPERSONATES else DEFAULT_IMPERSONATE
 
-  if isinstance(merged.get("auth"), dict) and "cookies" in merged["auth"]:
-    cookie_val = str(merged["auth"].get("cookies") or "").strip()
-    info = inspect_twitter_cookies(cookie_val)
-    if info["uid"]:
-      merged["auth"]["uid"] = info["uid"]
-    if not merged["auth"].get("account_status"):
-      acct = str(merged["auth"].get("account_name") or "").strip().lstrip("@")
-      suffix = f" (@{acct})" if acct else (f" UID {info['uid']}" if info["uid"] else "")
-      merged["auth"]["account_status"] = (f"已登录 Twitter / X{suffix}" if info["logged_in"] else "未登录")
+  if isinstance(merged.get("auth"), dict):
+    auth_cfg = merged["auth"]
+    if "auth_info_1" in auth_cfg:
+      auth_cfg["auth_info_1"] = str(auth_cfg.get("auth_info_1") or "").strip()
+    if "auth_info_2" in auth_cfg:
+      auth_cfg["auth_info_2"] = str(auth_cfg.get("auth_info_2") or "").strip()
+    if "password" in auth_cfg:
+      auth_cfg["password"] = str(auth_cfg.get("password") if auth_cfg.get("password") is not None else "")
+    if "totp_secret" in auth_cfg:
+      auth_cfg["totp_secret"] = str(auth_cfg.get("totp_secret") or "").strip()
+    if "language" in auth_cfg:
+      raw_lang = str(auth_cfg.get("language") or DEFAULT_LANGUAGE).strip()
+      auth_cfg["language"] = raw_lang if raw_lang in VALID_LANGUAGES else DEFAULT_LANGUAGE
+
+    cookie_val = str(auth_cfg.get("cookies") or "").strip()
+    info = inspect_twitter_cookies(cookie_val) if cookie_val else {"logged_in": False, "uid": "", "has_auth_token": False}
+    if info.get("uid"):
+      auth_cfg["uid"] = info["uid"]
+    has_creds = bool(str(auth_cfg.get("auth_info_1") or "").strip() and str(auth_cfg.get("password") or ""))
+    if info.get("logged_in") or info.get("has_auth_token"):
+      if not auth_cfg.get("account_status") or auth_cfg.get("account_status") in ("未登录", "已配置账号密码（待接口登录）"):
+        acct = str(auth_cfg.get("account_name") or "").strip().lstrip("@")
+        suffix = f" (@{acct})" if acct else (f" UID {info['uid']}" if info.get("uid") else "")
+        auth_cfg["account_status"] = f"已登录 Twitter / X{suffix}"
+    elif has_creds:
+      if not auth_cfg.get("account_status") or auth_cfg.get("account_status") == "未登录":
+        auth_cfg["account_status"] = "已配置账号密码（待接口登录）"
+    elif not auth_cfg.get("account_status"):
+      auth_cfg["account_status"] = "未登录"
   return merged
 
 async def resolve_targets(raw_text: str, config: dict[str, Any]) -> dict[str, Any]:
@@ -268,30 +293,64 @@ async def _call_x_graphql_mutation(client: httpx.AsyncClient, *, operation: str,
       raise OnlineActionError(f"Twitter {operation} 请求失败 (HTTP {resp.status_code})")
 
     data = resp.json() if resp.content else {}
-    errors = data.get("errors")
-    if isinstance(errors, list) and errors:
-      codes = {int(e.get("code") or 0) for e in errors if isinstance(e, dict)}
-      msgs = " ".join(str(e.get("message") or "") for e in errors if isinstance(e, dict)).lower()
-      if (
-        144 in codes
-        or 139 in codes
-        or "not found" in msgs
-        or "not been favorited" in msgs
-        or "not bookmarked" in msgs
-        or "no status found" in msgs
-      ):
-        return "not_found"
-      if 32 in codes or 64 in codes or 239 in codes or 353 in codes:
-        raise OnlineActionError("Twitter 登录态或 CSRF 校验失败，请重新点击「更新 Cookies」")
-      first_msg = (str(errors[0].get("message") or "接口返回错误") if isinstance(errors[0], dict) else "接口返回错误")
-      raise OnlineActionError(f"Twitter {operation} 失败: {first_msg}")
-
-    return "removed"
+    return _classify_mutation_result(operation, data)
 
   raise OnlineActionError(f"Twitter {operation} 接口已变更，刷新 queryId 后仍失败")
 
+def _classify_mutation_result(operation: str, data: dict[str, Any]) -> str:
+  errors = data.get("errors") if isinstance(data, dict) else None
+  if isinstance(errors, list) and errors:
+    codes = {int(e.get("code") or 0) for e in errors if isinstance(e, dict)}
+    msgs = " ".join(str(e.get("message") or "") for e in errors if isinstance(e, dict)).lower()
+    if (
+      144 in codes
+      or 139 in codes
+      or "not found" in msgs
+      or "not been favorited" in msgs
+      or "not bookmarked" in msgs
+      or "no status found" in msgs
+    ):
+      return "not_found"
+    if 32 in codes or 64 in codes or 239 in codes or 353 in codes:
+      raise OnlineActionError("Twitter 登录态或 CSRF 校验失败，请重新点击「更新 Cookies」")
+    first_msg = (str(errors[0].get("message") or "接口返回错误") if isinstance(errors[0], dict) else "接口返回错误")
+    raise OnlineActionError(f"Twitter {operation} 失败: {first_msg}")
+  return "removed"
+
+async def _call_x_graphql_mutation_via_twifork(api: Any, *, operation: str, tweet_id: str) -> str:
+  try:
+    from .twifork.errors import (
+      AUTH_FATAL_ERRORS, AccountLocked, Forbidden, NotFound, TooManyRequests, TwiforkError,
+      TwiforkVerificationRequiredError,
+    )
+  except ImportError:
+    from twifork.errors import (
+      AUTH_FATAL_ERRORS, AccountLocked, Forbidden, NotFound, TooManyRequests, TwiforkError,
+      TwiforkVerificationRequiredError,
+    )
+  try:
+    data, _ = await api.graphql_mutation(
+      operation,
+      {"tweet_id": tweet_id},
+      default_query_id=_X_QUERY_IDS[operation],
+      referer=f"https://x.com/i/web/status/{tweet_id}",
+    )
+  except (*AUTH_FATAL_ERRORS, Forbidden, AccountLocked, TwiforkVerificationRequiredError):
+    raise OnlineActionError("Twitter 登录态已失效或触发安全校验，请前往 Cats → Twitter 重新点击「更新 Cookies」")
+  except TooManyRequests:
+    raise OnlineActionError("Twitter 接口触发频率限制 (HTTP 429)，请稍后再试")
+  except NotFound:
+    raise OnlineActionError(f"Twitter {operation} 接口已变更，刷新 queryId 后仍失败")
+  except TwiforkError as exc:
+    raise OnlineActionError(f"Twitter {operation} 请求失败: {exc}")
+  fresh_qid = api._gql_query_ids.get(operation)
+  if fresh_qid:
+    _X_QUERY_IDS[operation] = fresh_qid
+  return _classify_mutation_result(operation, data)
+
 async def unfavorite_twitter_work(work_id: str, *, cookie_str: str, actions: list[str] | None = None,
-  proxy: str | None = None, use_system_proxy: bool = True, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+  proxy: str | None = None, use_system_proxy: bool = True, client: httpx.AsyncClient | None = None,
+  impersonate: str | None = DEFAULT_IMPERSONATE) -> dict[str, Any]:
   """取消单条 Twitter 推文的在线喜欢 (Like) 与/或书签 (Bookmark)。"""
   tid = str(work_id or "").strip()
   if not tid.isdigit():
@@ -302,8 +361,9 @@ async def unfavorite_twitter_work(work_id: str, *, cookie_str: str, actions: lis
   if not cookie_clean or not ck_info.get("logged_in"):
     raise OnlineActionError("未配置有效的 Twitter Cookies，请先前往 Cats → Twitter 点击「更新 Cookies」")
 
-  parsed = parse_cookie_string(cookie_clean)
+  parsed = parse_cookies_input(cookie_clean)
   ct0 = parsed.get("ct0", "").strip()
+  cookie_header = format_cookie_header_from_map(parsed)
   if not ct0:
     raise OnlineActionError("Twitter Cookies 缺少 ct0 令牌，请重新点击「更新 Cookies」")
 
@@ -312,21 +372,25 @@ async def unfavorite_twitter_work(work_id: str, *, cookie_str: str, actions: lis
   if not valid_actions:
     raise OnlineActionError("请至少选择一项要取消的在线操作（喜欢或书签）")
 
-  owns_client = client is None
-  if client is None:
-    client = httpx.AsyncClient(**_build_client_kwargs(proxy=proxy, use_system_proxy=use_system_proxy))
-
   results: dict[str, str] = {}
-  try:
+  if client is not None:
     if "like" in valid_actions:
       results["like"] = await _call_x_graphql_mutation(client, operation="UnfavoriteTweet", tweet_id=tid,
-        cookie_str=cookie_clean, ct0=ct0)
+        cookie_str=cookie_header, ct0=ct0)
     if "bookmark" in valid_actions:
       results["bookmark"] = await _call_x_graphql_mutation(client, operation="DeleteBookmark", tweet_id=tid,
-        cookie_str=cookie_clean, ct0=ct0)
-  finally:
-    if owns_client:
-      await client.aclose()
+        cookie_str=cookie_header, ct0=ct0)
+  else:
+    try:
+      from .twifork.client import TwiforkClient
+    except ImportError:
+      from twifork.client import TwiforkClient
+    async with TwiforkClient(cookie_clean, impersonate=impersonate or None, proxy=proxy,
+      use_system_proxy=use_system_proxy, timeout=15.0) as api:
+      if "like" in valid_actions:
+        results["like"] = await _call_x_graphql_mutation_via_twifork(api, operation="UnfavoriteTweet", tweet_id=tid)
+      if "bookmark" in valid_actions:
+        results["bookmark"] = await _call_x_graphql_mutation_via_twifork(api, operation="DeleteBookmark", tweet_id=tid)
 
   parts: list[str] = []
   if "like" in results:
@@ -342,27 +406,34 @@ async def unfavorite_work(work_detail: dict[str, Any], config: dict[str, Any],
   from core.plugin_sdk import resolve_plugin_proxy_settings
 
   cookie_str = str((config.get("auth") or {}).get("cookies") or "")
+  impersonate = str((config.get("crawler") or {}).get("api_impersonate", DEFAULT_IMPERSONATE) or "").strip()
   proxy, use_system_proxy = resolve_plugin_proxy_settings(config)
   actions = ctx.actions if ctx.actions else ["like", "bookmark"]
   return await unfavorite_twitter_work(str(work_detail.get("work_id") or "").strip(), cookie_str=cookie_str,
-    actions=actions, proxy=proxy, use_system_proxy=use_system_proxy)
+    actions=actions, proxy=proxy, use_system_proxy=use_system_proxy, impersonate=impersonate)
 
 def inspect_crawl_readiness(config: dict[str, Any], *, cdp_connected: bool = False, chrome_probed: bool = False,
   target_kind: str = "") -> dict[str, Any]:
   del target_kind
   crawler_cfg = (config or {}).get("crawler") if isinstance(config, dict) else None
   crawl_mode = str((crawler_cfg or {}).get("crawl_mode") or "browser").strip().lower()
+  auth_cfg = (config or {}).get("auth") if isinstance(config, dict) else None
+  cookie_str = str((auth_cfg or {}).get("cookies") or "").strip()
   if crawl_mode == "api":
-    cookie_str = str(((config or {}).get("auth") or {}).get("cookies") or "").strip()
     info = inspect_twitter_cookies(cookie_str) if cookie_str else {}
-    if info.get("logged_in"):
+    if info.get("logged_in") or info.get("has_auth_token"):
       return {"ready": True, "auth_kind": "cookies", "reason": "已检测到有效 Twitter / X Cookies，可直接以接口模式抓取"}
-    return {"ready": False, "auth_kind": "none", "reason": "接口模式需要包含 auth_token 与 ct0 的登录 Cookies，请先从浏览器同步或手动粘贴"}
+    has_creds = bool(
+      str((auth_cfg or {}).get("auth_info_1") or "").strip()
+      and str((auth_cfg or {}).get("password") or "")
+    )
+    if has_creds:
+      return {"ready": True, "auth_kind": "credentials", "reason": "已配置 Twitter / X 登录账号与密码，启动接口模式时将自动登录"}
+    return {"ready": False, "auth_kind": "none", "reason": "接口模式请先同步/粘贴 Cookies（含 auth_token），或在核心配置页填写登录账号与密码"}
   if cdp_connected:
     return {"ready": True, "auth_kind": "browser", "reason": "已连接到调试浏览器"}
   if chrome_probed:
     return {"ready": True, "auth_kind": "browser", "reason": "检测到调试浏览器端口在线"}
-  cookie_str = str(((config or {}).get("auth") or {}).get("cookies") or "").strip()
   info = inspect_cookies(cookie_str) if cookie_str else {}
   if info.get("logged_in"):
     return {"ready": False, "auth_kind": "browser", "reason": "Twitter 抓取依赖调试浏览器，请先打开并连接调试浏览器"}

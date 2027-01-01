@@ -602,13 +602,13 @@ class JMComicSpider:
     if trashed_rules is None:
       trashed_rules = load_trashed_album_rules(self.db_path)
 
-    policy = DedupPolicy.from_config(self.cfg)
     blacklisted = get_spider_blacklisted_ids(self, db_path=self.db_path, source="jmcomic", include_trashed=False)
     owned_ids: set[str] = set(local_states.keys()) | set(disk_index.keys()) | set(covered_by_favorites)
 
     for author_name in target_authors:
       if self.stop_event.is_set():
         raise asyncio.CancelledError("收到 STOP 信号")
+      policy = DedupPolicy.from_config(self.cfg, target_author=author_name)
 
       raw_items = await self._fetch_author_albums(author_name)
       if not raw_items:

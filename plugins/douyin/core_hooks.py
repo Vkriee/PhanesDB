@@ -26,9 +26,8 @@ import httpx
 from core.plugin_manager.helpers import _get_nested
 
 from .api_client import (DouyinApiClient, DouyinAuthError, DouyinVerificationRequiredError, inspect_douyin_cookies)
-from .collects_sync import fetch_douyin_collects_via_cdp, parse_douyin_collects_page
+from .collects_sync import fetch_douyin_collects_via_cdp
 from .config import (inspect_folder_config_link, relink_folder_to_config, unlink_folder_from_config)
-from .parser import parse_self_profile
 from .online_actions import (DEFAULT_DOUYIN_PENDING_MOVE_PATH, DEFAULT_DOUYIN_PENDING_QUEUE_PATH,
   enqueue_douyin_pending_move, enqueue_douyin_pending_unfavorite, list_favorite_folders, load_douyin_pending_moves,
   load_douyin_pending_unfavorites, move_favorite_work, unfavorite_douyin_work, unfavorite_work)
@@ -217,7 +216,8 @@ def format_cookie_status(meta: dict[str, Any]) -> str:
     acct = str(meta.get("account_name") or "").strip()
     uid = str(meta.get("uid") or "").strip()
     suffix = f" ({acct})" if acct else (f" (UID {uid})" if uid else "")
-    return f"已登录 Douyin{suffix}"
+    uifid_note = "（缺少 UIFID，建议从 Chrome 重新同步）" if meta.get("has_uifid") is False else ""
+    return f"已登录 Douyin{suffix}{uifid_note}"
   return "未检测到有效抖音登录 Cookie（接口模式需同步或粘贴）"
 
 async def verify_cookies_online(cookie_str: str, proxy: str | None = None, meta: dict[str, Any] | None = None, *,
@@ -226,18 +226,18 @@ async def verify_cookies_online(cookie_str: str, proxy: str | None = None, meta:
   if info.get("logged_in"):
     client = DouyinApiClient(cookie_str, proxy=proxy, use_system_proxy=use_system_proxy, api_delay=0.0, timeout=10.0)
     try:
-      status, body, _err = await client.get_self_profile()
-      if status == 200 and body is not None:
-        prof = parse_self_profile(body)
-        if prof is not None and (prof.uid or prof.nickname):
-          info["verified"] = True
-          info["logged_in"] = True
-          if prof.uid:
-            info["uid"] = prof.uid
-          if prof.sec_uid:
-            info["sec_uid"] = prof.sec_uid
-          if prof.nickname:
-            info["account_name"] = prof.nickname
+      prof = await client.get_self_account()
+      if prof is not None and (prof.uid or prof.sec_uid or prof.nickname):
+        info["verified"] = True
+        info["logged_in"] = True
+        if prof.uid:
+          info["uid"] = prof.uid
+        if prof.sec_uid:
+          info["sec_uid"] = prof.sec_uid
+        if prof.nickname:
+          info["account_name"] = prof.nickname
+      else:
+        info["verified"] = False
     except DouyinAuthError:
       info["logged_in"] = False
       info["verified"] = True
@@ -402,7 +402,13 @@ def inspect_crawl_readiness(config: dict[str, Any], *, cdp_connected: bool = Fal
     cookie_str = str(_get_nested(config, "auth.cookies", "") or "").strip()
     info = inspect_cookies(cookie_str)
     if info.get("logged_in"):
-      return {"ready": True, "auth_kind": "cookie", "reason": "已配置抖音登录 Cookie（接口模式）"}
+      if info.get("has_uifid"):
+        return {"ready": True, "auth_kind": "cookie", "reason": "已配置抖音登录 Cookie（接口模式）"}
+      return {
+        "ready": True,
+        "auth_kind": "cookie",
+        "reason": "已配置抖音登录 Cookie（接口模式，但缺少 UIFID，受保护接口易触发风控，建议从 Chrome 重新同步）",
+      }
     return {"ready": False, "auth_kind": "none", "reason": "接口模式需要登录 Cookie，请先从 Chrome 同步或手动粘贴"}
   if cdp_connected:
     return {"ready": True, "auth_kind": "browser", "reason": "已连接到调试浏览器"}
@@ -467,6 +473,6 @@ __all__ = ["DEFAULT_DOUYIN_PENDING_MOVE_PATH", "DEFAULT_DOUYIN_PENDING_QUEUE_PAT
   "extract_douyin_short_urls", "fetch_douyin_collects_via_cdp", "format_cookie_status", "inspect_cookies",
   "inspect_crawl_readiness", "inspect_folder_config_link", "link_folder_to_config", "list_favorite_folders",
   "load_douyin_pending_moves", "load_douyin_pending_unfavorites", "move_favorite_work", "normalize_config",
-  "normalize_douyin_target_list", "parse_douyin_collects_page", "relink_folder_to_config",
+  "normalize_douyin_target_list", "relink_folder_to_config",
   "resolve_douyin_target_input", "resolve_folder_role", "resolve_single_crawl_target", "resolve_targets",
   "sync_collects", "unfavorite_douyin_work", "unfavorite_work", "unlink_folder_from_config", "verify_cookies_online"]

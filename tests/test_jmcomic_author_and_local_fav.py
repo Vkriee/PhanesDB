@@ -538,7 +538,7 @@ class TestJMComicSpiderAuthorAndLocalConsume(unittest.IsolatedAsyncioTestCase):
         conn.close()
 
       cfg = _base_cfg(lib_dir, targets={"authors": ["桃月すず"], "albums": []},
-        crawler={"crawl_favorites": False, "crawl_author_targets": True, "crawl_local_targets": False, "author_dedup_enabled": True, "author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompt": "不要试看版"},
+        crawler={"crawl_favorites": False, "crawl_author_targets": True, "crawl_local_targets": False, "author_dedup_enabled": True, "author_dedup_llm_enabled": True, "author_dedup_llm_custom_prompts": {"桃月すず": "不要试看版"}},
         llm={"api_base": "https://llm.example/v1", "api_key": "sk-test-llm-key", "model": "test-model", "timeout_sec": 30})
 
       llm_prompts: list[str] = []

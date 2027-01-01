@@ -15,11 +15,14 @@ import time
 from typing import Callable
 
 def extract_graphql_endpoint(url: str) -> str:
-  """从 X GraphQL URL 中提取端点名（如 UserPhotoTimeline / UserMedia / Likes）。"""
+  """从 X GraphQL/v1.1 URL 中提取独立端点桶名（如 UserPhotoTimeline / UserMedia / Likes）。"""
   if "/graphql/" in url:
     tail = url.split("/graphql/", 1)[1].split("?", 1)[0]
     parts = tail.split("/")
     return parts[1] if len(parts) >= 2 else parts[0]
+  if "/1.1/" in url:
+    tail = url.split("/1.1/", 1)[1].split("?", 1)[0].removesuffix(".json")
+    return f"v11:{tail}" if tail else "v11"
   return "graphql"
 
 def _compute_reserve(limit: float) -> float:

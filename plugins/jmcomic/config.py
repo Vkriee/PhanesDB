@@ -258,8 +258,16 @@ def normalize_jmcomic_config(cfg: dict[str, Any]) -> dict[str, Any]:
     crawler["author_dedup_enabled"] = bool(crawler.get("author_dedup_enabled", True))
     crawler["author_dedup_rule_enabled"] = bool(crawler.get("author_dedup_rule_enabled", True))
     crawler["author_dedup_llm_enabled"] = bool(crawler.get("author_dedup_llm_enabled", False))
-    raw_custom_prompt = crawler.get("author_dedup_llm_custom_prompt")
-    crawler["author_dedup_llm_custom_prompt"] = (str(raw_custom_prompt or "").strip()[:MAX_LLM_CUSTOM_PROMPT_LEN])
+    raw_custom_prompts = crawler.get("author_dedup_llm_custom_prompts")
+    clean_custom_prompts: dict[str, str] = {}
+    if isinstance(raw_custom_prompts, dict):
+      for raw_k, raw_v in raw_custom_prompts.items():
+        ck = str(raw_k or "").strip().lower()
+        cv = str(raw_v or "").strip()[:MAX_LLM_CUSTOM_PROMPT_LEN]
+        if ck and cv:
+          clean_custom_prompts[ck] = cv
+    crawler["author_dedup_llm_custom_prompts"] = clean_custom_prompts
+    crawler.pop("author_dedup_llm_custom_prompt", None)
 
     impl = str(crawler.get("client_impl") or "api").strip().lower()
     crawler["client_impl"] = impl if impl in ("api", "html") else "api"

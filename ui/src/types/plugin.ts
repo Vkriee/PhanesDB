@@ -171,6 +171,13 @@ export interface PluginTargetItemFilter {
   options: PluginTargetItemFilterOption[]
 }
 
+export interface PluginTargetItemPrompt {
+  key: string
+  label?: string
+  placeholder?: string
+  max_length?: number
+}
+
 export interface PluginSchemaSection {
   id: string
   type?:
@@ -215,6 +222,7 @@ export interface PluginSchemaSection {
     item_label?: string
     show_previews?: boolean
     item_filter?: PluginTargetItemFilter
+    item_prompt?: PluginTargetItemPrompt
   }>
   fields?: PluginSchemaField[]
 }

@@ -19,7 +19,13 @@
               "case_insensitive": true,
               "item_label": "作者",
               "empty_text": "暂无目标作者",
-              "show_previews": true
+              "show_previews": true,
+              "item_prompt": {
+                "key": "crawler.author_dedup_llm_custom_prompts",
+                "label": "去重偏好",
+                "placeholder": "留空则按默认规则去重（例如：跳过试看版；合集已覆盖单话时仅留合集）",
+                "max_length": 2000
+              }
             }
           ]
         },
@@ -81,13 +87,6 @@
               "label": "启用 AI 辅助去重",
               "hint": "用 AI 识别不同译名、试看版和合集覆盖关系（需先在左侧「语言模型」页配置）；若 AI 调用失败会跳过该作者本轮下载以防下错",
               "type": "boolean"
-            },
-            {
-              "key": "crawler.author_dedup_llm_custom_prompt",
-              "label": "补充去重偏好",
-              "hint": "留空则按上方设置正常去重；填写后可按你的要求额外过滤（如跳过试看版、3D 重制等）",
-              "placeholder": "例如：跳过未完结的试看版；合集已覆盖单话时仅留合集；不下载 3D/AI 重制版",
-              "type": "textarea"
             }
           ]
         },

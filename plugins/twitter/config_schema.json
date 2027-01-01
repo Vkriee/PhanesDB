@@ -41,10 +41,50 @@
           "fields": [
             {
               "key": "auth.cookies",
-              "label": "Cookies",
-              "hint": "用于在线取消喜欢/书签与登录校验，支持从浏览器一键同步或手动粘贴",
+              "label": "Cookies（优先复用）",
+              "hint": "接口模式与在线取消收藏优先复用已保存的 Cookies（支持浏览器一键同步、粘贴 Cookie 字符串或浏览器/twifork 导出的 JSON 格式）；留空时将尝试用下方账号信息登录",
               "type": "secret_textarea",
-              "placeholder": "粘贴包含 auth_token=...; ct0=... 的浏览器登录信息"
+              "placeholder": "粘贴 auth_token=...; ct0=... 或浏览器导出的 JSON Cookies"
+            },
+            {
+              "key": "auth.auth_info_1",
+              "label": "登录账号（用户名 / 邮箱 / 手机号）",
+              "hint": "twifork 主登录标识（auth_info_1），无可用 Cookies 时用于接口模式自动登录",
+              "type": "text",
+              "placeholder": "输入用户名、邮箱或手机号"
+            },
+            {
+              "key": "auth.auth_info_2",
+              "label": "备用验证账号（可选）",
+              "hint": "twifork 备用登录标识（auth_info_2），当 X 要求二次确认身份时自动填写绑定的邮箱或用户名",
+              "type": "text",
+              "placeholder": "输入备用邮箱或用户名"
+            },
+            {
+              "key": "auth.password",
+              "label": "登录密码",
+              "hint": "仅本地脱敏保存，不会出现在日志或明文接口中；若 X 限制账号密码登录，请优先使用上方同步或粘贴 Cookies",
+              "type": "secret_text",
+              "placeholder": "输入账号密码"
+            },
+            {
+              "key": "auth.totp_secret",
+              "label": "两步验证密钥（TOTP，可选）",
+              "hint": "开启验证器 App 两步验证时填写 Base32 密钥，登录遇 2FA 验证时自动生成 6 位验证码（脱敏保存）",
+              "type": "secret_text",
+              "placeholder": "例如 JBSWY3DPEHPK3PXP"
+            },
+            {
+              "key": "auth.language",
+              "label": "接口请求语言",
+              "hint": "twifork 接口客户端发送的语言偏好（默认 en-US）",
+              "type": "select",
+              "options": [
+                { "label": "English (en-US)", "value": "en-US" },
+                { "label": "日本語 (ja-JP)", "value": "ja-JP" },
+                { "label": "简体中文 (zh-CN)", "value": "zh-CN" },
+                { "label": "繁體中文 (zh-TW)", "value": "zh-TW" }
+              ]
             }
           ]
         },
@@ -55,11 +95,22 @@
             {
               "key": "crawler.crawl_mode",
               "label": "抓取模式",
-              "hint": "浏览器模式为默认方式（需连接调试浏览器）；接口模式直接使用已保存的 Cookies 请求 X 接口，无需打开浏览器",
+              "hint": "浏览器模式为默认方式（需连接调试浏览器）；接口模式基于 twifork 协议直连 X 接口（支持交易签名与浏览器指纹伪装），无需打开浏览器",
               "type": "segmented",
               "options": [
                 { "label": "浏览器模式", "value": "browser" },
                 { "label": "接口模式", "value": "api" }
+              ]
+            },
+            {
+              "key": "crawler.api_impersonate",
+              "label": "接口浏览器指纹伪装",
+              "hint": "接口模式模拟真实浏览器 TLS 指纹发包，有助于避开 X 403 拦截（默认开启）",
+              "type": "select",
+              "options": [
+                { "label": "Chrome 136（推荐）", "value": "chrome136" },
+                { "label": "Chrome 124", "value": "chrome124" },
+                { "label": "关闭（标准 HTTP）", "value": "" }
               ]
             },
             {

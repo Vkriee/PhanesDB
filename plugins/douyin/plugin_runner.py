@@ -209,7 +209,9 @@ async def _handle_unfavorite_rpc(payload: dict[str, Any]) -> None:
         {"req_id": req_id, "aweme_id": aweme_id, "ok": False, "status_code": -1, "message": "invalid_aweme_id"})
       return
     if _active_api_client is not None:
-      ok, sc, msg = await _active_api_client.uncollect_aweme(aweme_id, aweme_type=aweme_type, uid=uid)
+      ok, sc, msg = await _active_api_client.uncollect_aweme(
+        aweme_id, aweme_type=aweme_type, uid=uid, pause_on_verify=False
+      )
     else:
       ok, sc, msg = await chrome.uncollect_via_active_cdp(aweme_id, aweme_type=aweme_type, uid=uid)
     emit_event("douyin_unfavorite_result",
@@ -236,8 +238,9 @@ async def _handle_move_favorite_rpc(payload: dict[str, Any]) -> None:
         {"req_id": req_id, "aweme_id": aweme_id, "ok": False, "status_code": -1, "message": "invalid_params"})
       return
     if _active_api_client is not None:
-      ok, sc, msg = await _active_api_client.move_aweme_to_collect(aweme_id, to_collects_id=to_cid,
-        to_collects_name=to_name, from_collects_id=from_cid)
+      ok, sc, msg = await _active_api_client.move_aweme_to_collect(
+        aweme_id, to_collects_id=to_cid, to_collects_name=to_name, from_collects_id=from_cid, pause_on_verify=False
+      )
     else:
       ok, sc, msg = await chrome.move_collect_via_active_cdp(aweme_id, to_collects_id=to_cid, to_collects_name=to_name,
         from_collects_id=from_cid)

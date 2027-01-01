@@ -20,32 +20,19 @@ from core.chrome_profiles import (open_blank_tab_in_context, resolve_target_brow
 from core.cookie_sync.cdp import resolve_browser_ws_url_sync
 from core.plugin_manager.helpers import probe_chrome_port_passive
 
+try:
+  from .parser import parse_collects_list
+except ImportError:
+  from parser import parse_collects_list
+
 _DOUYIN_FAV_PAGE_URL = "https://www.douyin.com/user/self?showTab=favorite_collection"
 
 def parse_douyin_collects_page(body: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool, int]:
-  """解析 `/aweme/v1/web/collects/list/` 响应页为标准收藏夹字典列表。"""
-  if not isinstance(body, dict) or int(body.get("status_code", -1)) != 0:
-    return [], False, 0
-  raw_list = body.get("collects_list") or []
-  items: list[dict[str, Any]] = []
-  seen: set[str] = set()
-  for it in raw_list:
-    if not isinstance(it, dict):
-      continue
-    cid = str(it.get("collects_id_str") or it.get("collects_id") or "").strip()
-    if not cid or cid in seen:
-      continue
-    seen.add(cid)
-    name = str(it.get("collects_name") or "").strip() or cid
-    cover_url = ""
-    cover = it.get("collects_cover")
-    if isinstance(cover, dict):
-      urls = [str(u).strip() for u in (cover.get("url_list") or []) if isinstance(u, str) and u.strip()]
-      if urls:
-        cover_url = urls[0]
-    items.append({"id": cid, "name": name, "total_number": int(it.get("total_number") or 0), "cover_url": cover_url})
-  has_more = bool(int(body.get("has_more") or 0))
-  next_cursor = int(body.get("cursor") or 0)
+  """解析 `/aweme/v1/web/collects/list/` 响应页为标准收藏夹字典列表（复用 parser.parse_collects_list）。"""
+  cols, has_more, next_cursor = parse_collects_list(body)
+  items = [
+    {"id": c.collects_id, "name": c.name, "total_number": c.total_number, "cover_url": c.cover_url} for c in cols
+  ]
   return items, has_more, next_cursor
 
 class _DouyinCollectsCDPSession:

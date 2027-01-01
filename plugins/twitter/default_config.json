@@ -11,6 +11,11 @@
   },
   "auth": {
     "cookies": "",
+    "auth_info_1": "",
+    "auth_info_2": "",
+    "password": "",
+    "totp_secret": "",
+    "language": "en-US",
     "uid": "",
     "account_name": "",
     "account_status": "未登录",
@@ -25,6 +30,7 @@
   },
   "crawler": {
     "crawl_mode": "browser",
+    "api_impersonate": "chrome136",
     "auto_run_update_on_startup": false,
     "crawl_likes": true,
     "traverse_skip_likes": false,

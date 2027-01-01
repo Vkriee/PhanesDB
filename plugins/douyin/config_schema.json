@@ -61,7 +61,7 @@
             {
               "key": "auth.cookies",
               "label": "Cookies（接口模式）",
-              "hint": "仅用于接口模式抓取、收藏夹同步与在线收藏操作，支持从 Chrome 一键同步或手动粘贴；浏览器模式无需填写",
+              "hint": "仅用于接口模式抓取、收藏夹同步与在线收藏操作，推荐从 Chrome 一键同步完整 Cookie（手动粘贴须包含 UIFID）；浏览器模式无需填写",
               "type": "secret_textarea",
               "mask_in_response": true,
               "placeholder": "粘贴包含 sessionid=... 的抖音浏览器 Cookie"
