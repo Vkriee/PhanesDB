@@ -26,11 +26,13 @@ try:
   from .bootstrap_helpers import (
     BOOTSTRAP_LOG_REL,
     append_file_log as _append_file_log,
+    build_fallback_proxy_env,
     friendly_error_hint as _friendly_error_hint,
     needs_frontend_build as _needs_frontend_build,
     needs_host_build as _needs_host_build,
     reset_log_file as _reset_log_file,
     resolve_console_python,
+    resolve_pip_index_candidates,
     show_error_box as _show_error_box,
   )
   from .host_compiler import (_default_log, _run_cmd, capture_subprocess_output, compile_host_executable,
@@ -39,11 +41,13 @@ except ImportError:
   from bootstrap_helpers import (  # type: ignore[no-redef]
     BOOTSTRAP_LOG_REL,
     append_file_log as _append_file_log,
+    build_fallback_proxy_env,
     friendly_error_hint as _friendly_error_hint,
     needs_frontend_build as _needs_frontend_build,
     needs_host_build as _needs_host_build,
     reset_log_file as _reset_log_file,
     resolve_console_python,
+    resolve_pip_index_candidates,
     show_error_box as _show_error_box,
   )
   from host_compiler import (  # type: ignore[no-redef]
@@ -205,13 +209,25 @@ def parse_requirements_file(req_path: str) -> tuple[list[str], list[str]]:
   return normal_specs, no_deps_specs
 
 def _pip_install_args_with_fallback(venv_py: str, pip_args: list[str], cwd: str, *, env: dict[str, str] | None = None,
-  log_cb: Callable[[str], None] = _default_log) -> None:
+  log_cb: Callable[[str], None] = _default_log,
+  index_candidates: list[tuple[str, str | None]] | None = None) -> None:
   base_cmd = [venv_py, "-m", "pip", "install", "--disable-pip-version-check", *pip_args]
-  try:
-    _run_cmd(base_cmd, cwd=cwd, log_cb=log_cb, env=env)
-  except RuntimeError:
-    log_cb("默认 pip 镜像源安装失败，自动回退官方 PyPI (https://pypi.org/simple) 重试 ...")
-    _run_cmd([*base_cmd, "-i", "https://pypi.org/simple"], cwd=cwd, log_cb=log_cb, env=env)
+  candidates = resolve_pip_index_candidates(env) if index_candidates is None else index_candidates
+  last_err: RuntimeError | None = None
+  for idx, (label, index_url) in enumerate(candidates):
+    cmd = base_cmd if not index_url else [*base_cmd, "-i", index_url]
+    if idx == 0 and index_url:
+      log_cb(f"使用 pip 源: {label} ({index_url}) ...")
+    elif idx > 0:
+      desc = f"{label} ({index_url})" if index_url else label
+      log_cb(f"当前 pip 源安装失败，自动切换至 {desc} 重试 ...")
+    try:
+      _run_cmd(cmd, cwd=cwd, log_cb=log_cb, env=env)
+      return
+    except RuntimeError as ex:
+      last_err = ex
+  if last_err is not None:
+    raise last_err
 
 def _normalize_dist_name(name: str) -> str:
   return re.sub(r"[-_.]+", "-", name).lower()
@@ -277,6 +293,8 @@ def sync_python_requirements(project_root: str, *, force: bool = False,
   if need_install:
     log_cb("正在向 .venv 虚拟环境安装/同步 Python 依赖 (requirements.txt) ...")
     proxy_env = _build_proxy_env(root)
+    if proxy_env is None:
+      proxy_env = build_fallback_proxy_env()
     install_requirements_file(venv_py, req_path, root, env=proxy_env, log_cb=log_cb, prune_retired=True)
   return venv_py
 

@@ -10,8 +10,17 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from typing import Mapping
+import urllib.request
 
 BOOTSTRAP_LOG_REL = os.path.join("data", "last_bootstrap.log")
+OFFICIAL_PYPI_INDEX = "https://pypi.org/simple"
+CN_MIRROR_INDEXES: tuple[tuple[str, str], ...] = (
+  ("清华大学镜像", "https://pypi.tuna.tsinghua.edu.cn/simple"),
+  ("阿里云镜像", "https://mirrors.aliyun.com/pypi/simple/"),
+)
+_ACTIVE_PROXY_ENV_KEYS: tuple[str, ...] = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy",
+  "all_proxy")
 
 
 def reset_log_file(log_file: str) -> None:
@@ -105,6 +114,49 @@ def show_error_box(message: str) -> None:
     except Exception:
       pass
   print(message, file=sys.stderr)
+
+
+def has_active_proxy_env(env: Mapping[str, str] | None) -> bool:
+  if not env:
+    return False
+  return any(str(env.get(k) or "").strip() for k in _ACTIVE_PROXY_ENV_KEYS)
+
+
+def build_fallback_proxy_env() -> dict[str, str]:
+  """当无法导入 core.proxy_env 时，仅用标准库探测环境变量与 Windows 注册表系统代理。"""
+  env: dict[str, str] = dict(os.environ)
+  try:
+    proxies = {str(k).lower(): str(v).strip() for k, v in (urllib.request.getproxies() or {}).items() if str(v).strip()}
+  except Exception:
+    proxies = {}
+  if not any(k in proxies for k in ("http", "https", "all", "socks")) and hasattr(urllib.request, "getproxies_registry"):
+    try:
+      reg = {str(k).lower(): str(v).strip() for k, v in (urllib.request.getproxies_registry() or {}).items() if str(v).strip()}
+      proxies = {**reg, **proxies}
+    except Exception:
+      pass
+  http_p = proxies.get("http") or proxies.get("all") or ""
+  https_p = proxies.get("https") or http_p
+  if http_p and "://" not in http_p:
+    http_p = f"http://{http_p}"
+  if https_p and "://" not in https_p:
+    https_p = f"http://{https_p}"
+  if http_p:
+    env["HTTP_PROXY"] = http_p
+    env["http_proxy"] = http_p
+  if https_p:
+    env["HTTPS_PROXY"] = https_p
+    env["https_proxy"] = https_p
+  return env
+
+
+def resolve_pip_index_candidates(env: Mapping[str, str] | None) -> list[tuple[str, str | None]]:
+  """返回 (源说明, index_url) 有序候选列表：有代理走代理官方源，无代理依次走清华→阿里→官方源。"""
+  if env is None:
+    return [("默认源", None), ("官方 PyPI", OFFICIAL_PYPI_INDEX)]
+  if has_active_proxy_env(env):
+    return [("官方 PyPI（代理）", OFFICIAL_PYPI_INDEX), *CN_MIRROR_INDEXES]
+  return [*CN_MIRROR_INDEXES, ("官方 PyPI", OFFICIAL_PYPI_INDEX)]
 
 
 def resolve_console_python(executable: str | None = None) -> str | None:

@@ -253,7 +253,8 @@ def _run_update_pipeline(
     old_head = _run_cmd([git_bin, "rev-parse", "HEAD"], cwd=root, log_cb=emit_log, hide_window=hide_windows)
     _run_cmd([git_bin, "fetch", "--no-tags", "--progress", "origin", branch], cwd=root, log_cb=emit_log,
       env=git_proxy_env, hide_window=hide_windows)
-    _run_cmd([git_bin, "reset", "--hard", f"origin/{branch}"], cwd=root, log_cb=emit_log, hide_window=hide_windows)
+    _run_cmd([git_bin, "reset", "--hard", f"origin/{branch}"], cwd=root, log_cb=emit_log,
+      env=git_proxy_env, hide_window=hide_windows)
     new_head = _run_cmd([git_bin, "rev-parse", "HEAD"], cwd=root, log_cb=emit_log, hide_window=hide_windows)
     try:
       update_version = _run_cmd([git_bin, "rev-parse", "--short", "HEAD"], cwd=root, log_cb=emit_log,
