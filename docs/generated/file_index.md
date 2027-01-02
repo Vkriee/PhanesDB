@@ -611,7 +611,7 @@ Files: **801** | Warn: **84** 🟡 · **7** 🔴 | Missing role: **0**
 | `tools/bootstrap.py` | 642 🟡 | PhanesDB 一键环境初始化与虚拟环境引导器 |
 | `tools/bootstrap_helpers.py` | 172 | PhanesDB 启动构建辅助工具 |
 | `tools/build_release.py` | 491 | PhanesDB 正式版双包打包工具 |
-| `tools/build_release_verify.py` | 273 | PhanesDB 双包发布自检校验模块 |
+| `tools/build_release_verify.py` | 285 | PhanesDB 双包发布自检校验模块 |
 | `tools/code_map_indexers.py` | 323 | 机器索引扩展生成器：全仓文件行号职责表与契约章节目录 |
 | `tools/color_audit.py` | 194 | PhanesDB 全局写死颜色静态审计与 CIELAB 聚类脚本 |
 | `tools/color_audit_parsers.py` | 401 | PhanesDB 颜色审计底层解析与多语言扫描器 |
@@ -703,7 +703,7 @@ Files: **801** | Warn: **84** 🟡 · **7** 🔴 | Missing role: **0**
 | `tests/test_bilibili_endpoints_and_codecs.py` | 827 | Bilibili API 客户端、Web 端点与弹幕/字幕/评论编解码单元测试 |
 | `tests/test_bilibili_local_favorites.py` | 354 | Tests for Bilibili local favorites (auto-unfavorite after download) |
 | `tests/test_bootstrap_window.py` | 361 | 离线单元测试：覆盖启动环境构建进度窗口流水线、日志隔离、取消/重试与 CLI 兜底 |
-| `tests/test_build_release.py` | 282 | 离线单元测试：覆盖正式版双包打包器、零 Git 自检、代理镜像源切换与更新对齐代理透传 |
+| `tests/test_build_release.py` | 301 | 离线单元测试：覆盖正式版双包打包器、零 Git 自检、代理镜像源切换与更新对齐代理透传 |
 | `tests/test_cdp_hub.py` | 393 | Core CDP Hub 离线多路复用与故障注入回归测试 |
 | `tests/test_chrome_profiles.py` | 344 | Chrome 多账号 / 多 Profile 被动枚举与 CDP 定向窗口定位离线单元测试 |
 | `tests/test_config_pages_and_cleanup.py` | 292 | 验证插件双栏子页面 Schema、脱敏字段提取与迁移 020 清理逻辑 |
@@ -771,7 +771,7 @@ Files: **801** | Warn: **84** 🟡 · **7** 🔴 | Missing role: **0**
 | `tests/test_probe_and_cross_source.py` | 189 | 离线单元测试 |
 | `tests/test_realtime_library_sync.py` | 380 | 实时入库广播、手动停止防丢事件、抖音收藏夹目录复用与媒体缓存失效测试 |
 | `tests/test_recycle_bin_and_douyin_cascade.py` | 335 | 阶段一离线回归与故障注入测试：回收站全链路、抖音多收藏夹联动、30 天自动清理与迁移 027 |
-| `tests/test_release_updater.py` | 429 | 离线单元测试：覆盖正式版更新元信息、GitHub 检查器、ETag 缓存与原子更新回滚保护 |
+| `tests/test_release_updater.py` | 431 | 离线单元测试：覆盖正式版更新元信息、GitHub 检查器、ETag 缓存与原子更新回滚保护 |
 | `tests/test_remote_favorite_sync.py` | 478 | 阶段三：远程收藏夹状态自动同步本地迁移、回收站/黑名单协同与故障注入离线测试 |
 | `tests/test_search_dock_model_pref.py` | 61 | 搜索框模型快切隐藏偏好单测 |
 | `tests/test_search_expr.py` | 420 | @role: 搜索表达式词法/AST解析、精确标签匹配、布尔组合、时间范围、多库剪枝与严格零降级单测 |

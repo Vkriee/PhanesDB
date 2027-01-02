@@ -152,6 +152,17 @@ def _verify_host_timestamps(unpacked: Path) -> None:
       raise RuntimeError("发布包桌面外壳时间戳校验失败：首次启动会误触发重编。")
 
 
+def _is_portable_tcl_library(tcl_lib: str, tkinter_file: str, expected_venv: str) -> bool:
+  """兼容 Tcl 8.6 磁盘目录与 Tcl 9.0 内嵌 `//zipfs:/` 库路径的便携性校验。"""
+  norm_tk = os.path.normcase(os.path.realpath(tkinter_file)) if tkinter_file else ""
+  if not norm_tk.startswith(expected_venv):
+    return False
+  clean_tcl = str(tcl_lib or "").replace("\\", "/")
+  if clean_tcl.lower().startswith("//zipfs:/"):
+    return True
+  return os.path.normcase(os.path.realpath(tcl_lib)).startswith(expected_venv)
+
+
 def _verify_portable_python(unpacked: Path, tmp_dir: Path) -> str:
   sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
   isolated_env = {
@@ -163,11 +174,12 @@ def _verify_portable_python(unpacked: Path, tmp_dir: Path) -> str:
   }
   py_exe = unpacked / ".venv" / "Scripts" / "python.exe"
   probe_code = (
-    "import asyncio, ctypes, importlib.util, json, os, sqlite3, ssl, sys, tkinter, urllib.request; "
+    "import _tkinter, asyncio, ctypes, importlib.util, json, os, sqlite3, ssl, sys, tkinter, urllib.request; "
     "tcl_lib = tkinter.Tcl().eval('info library'); "
     f"mods = {list(_UNINSTALLED_CHECK_MODULES)!r}; "
     "present = [m for m in mods if importlib.util.find_spec(m) is not None]; "
-    "print(json.dumps({'prefix': sys.prefix, 'base_prefix': sys.base_prefix, 'tcl_lib': tcl_lib, 'present': present}))"
+    "print(json.dumps({'prefix': sys.prefix, 'base_prefix': sys.base_prefix, 'tcl_lib': tcl_lib, "
+    "'tkinter_file': getattr(_tkinter, '__file__', ''), 'present': present}))"
   )
   proc = subprocess.run(
     [str(py_exe), "-c", probe_code],
@@ -188,8 +200,8 @@ def _verify_portable_python(unpacked: Path, tmp_dir: Path) -> str:
     raise RuntimeError(f"便携 Python sys.prefix 异常: {probe['prefix']}")
   if os.path.normcase(os.path.realpath(probe["base_prefix"])) != expected_venv:
     raise RuntimeError(f"便携 Python sys.base_prefix 异常: {probe['base_prefix']}")
-  if not os.path.normcase(os.path.realpath(probe["tcl_lib"])).startswith(expected_venv):
-    raise RuntimeError(f"Tcl 运行库未指向便携目录: {probe['tcl_lib']}")
+  if not _is_portable_tcl_library(probe["tcl_lib"], probe.get("tkinter_file", ""), expected_venv):
+    raise RuntimeError(f"Tcl 运行库未指向便携目录: {probe['tcl_lib']} (_tkinter={probe.get('tkinter_file', '')})")
   if probe["present"]:
     raise RuntimeError(f"便携 Python 不应预装第三方依赖: {probe['present']}")
 

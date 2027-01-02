@@ -17,7 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
   sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.release_meta import parse_sha256sums  # noqa: E402
-from tools import apply_update, bootstrap, bootstrap_helpers, build_release  # noqa: E402
+from tools import apply_update, bootstrap, bootstrap_helpers, build_release, build_release_verify  # noqa: E402
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -120,6 +120,25 @@ class TestBuildReleaseHelpers(unittest.TestCase):
       _write_text(repo / "app_host.py", "changed\n")
       with self.assertRaisesRegex(RuntimeError, "未提交改动"):
         build_release.check_source_repo(repo, "git", version="v1.2.2", repo="example/public-app")
+
+  def test_is_portable_tcl_library_handles_tcl8_and_tcl9_zipfs(self) -> None:
+    with tempfile.TemporaryDirectory() as td:
+      venv = Path(td) / ".venv"
+      tk_inside = venv / "DLLs" / "_tkinter.pyd"
+      tk_inside.parent.mkdir(parents=True, exist_ok=True)
+      tk_inside.write_bytes(b"")
+      tcl_inside = venv / "tcl" / "tcl8.6"
+      tcl_inside.mkdir(parents=True, exist_ok=True)
+      outside_dir = Path(td) / "sys_python"
+      tk_outside = outside_dir / "DLLs" / "_tkinter.pyd"
+      tk_outside.parent.mkdir(parents=True, exist_ok=True)
+      tk_outside.write_bytes(b"")
+      expected = os.path.normcase(os.path.realpath(str(venv)))
+
+      self.assertTrue(build_release_verify._is_portable_tcl_library(str(tcl_inside), str(tk_inside), expected))
+      self.assertTrue(build_release_verify._is_portable_tcl_library("//zipfs:/lib/tcl/tcl_library", str(tk_inside), expected))
+      self.assertFalse(build_release_verify._is_portable_tcl_library(str(outside_dir), str(tk_inside), expected))
+      self.assertFalse(build_release_verify._is_portable_tcl_library("//zipfs:/lib/tcl/tcl_library", str(tk_outside), expected))
 
 
 class TestBootstrapMirrorsAndApplyUpdateProxy(unittest.TestCase):
