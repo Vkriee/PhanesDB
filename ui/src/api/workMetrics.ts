@@ -13,6 +13,7 @@ export interface RefreshWorkMetricsResult {
     reply_count?: number
     retweet_count?: number
   }
+  stats_extra?: Record<string, number>
   metrics_synced_at?: number
 }
 

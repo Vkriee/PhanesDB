@@ -1,5 +1,5 @@
-# @role: 离线单测与故障注入：视频全库打标、失败原因持久化、迁移 040 与失败作品 API
-"""本地 AI 打标视频覆盖与失败作品明细离线验收测试。"""
+# @role: 离线单测与故障注入：视频全库标注、失败原因持久化、迁移 040 与失败作品 API
+"""本地 AI 标注视频覆盖与失败作品明细离线验收测试。"""
 
 from __future__ import annotations
 
@@ -54,8 +54,6 @@ def _make_v14_db(db_path: str) -> None:
                 wd_model TEXT NOT NULL DEFAULT '',
                 wd_precision TEXT NOT NULL DEFAULT '',
                 wd14_rating_json TEXT NOT NULL DEFAULT '{}',
-                face_done INTEGER NOT NULL DEFAULT 0,
-                face_model TEXT NOT NULL DEFAULT '',
                 rating_level TEXT NOT NULL DEFAULT '',
                 rating_scores_json TEXT NOT NULL DEFAULT '{}',
                 updated_at INTEGER NOT NULL DEFAULT 0
@@ -213,16 +211,11 @@ class TestAiFailedWorksStorageAndMigration(unittest.TestCase):
         self.assertEqual(dy_item["cover_height"], 1920)
         self.assertIn("视频解码失败", dy_item["error_message"])
 
-        # 仅更新 face_done 不应误清 wd_error
-        upsert_media_ai_batch(db_dy,
-          [{"media_id": dy_mids[0], "work_id": w_dy, "face_done": 1, "face_model": "buffalo_l", "faces": []}])
-        self.assertEqual(count_failed_ai_works_sync(hub), 2)
-
         # WD14 重试成功后自动清除 wd_error
         upsert_media_ai_batch(db_dy,
           [{"media_id": dy_mids[0], "work_id": w_dy, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp32", "wd14_rating": {"general": 0.9}, "media_tags": [{"tag_name": "solo", "score": 0.9}], "tag_source": "wd14"}])
         self.assertEqual(count_failed_ai_works_sync(hub), 1)
-        # 已打标成功的媒体调用 record_media_ai_errors_batch 不应覆盖 wd_done=1
+        # 已标注成功的媒体调用 record_media_ai_errors_batch 不应覆盖 wd_done=1
         record_media_ai_errors_batch(db_dy, [{"media_id": dy_mids[0], "work_id": w_dy, "error": "timeout_skipped"}],
           now_ts=300)
         row_check = db_dy._get_conn().execute("SELECT wd_done, wd_error FROM media_ai_state WHERE media_id = ?",
@@ -434,32 +427,6 @@ class TestVideoLibraryTaggingAndPipelineFailures(unittest.IsolatedAsyncioTestCas
       ai_settings={"active_wd_model": "wd-eva02-large-v3", "pacing_mode": "max", "allow_live_pacing_switch": True})
     self.assertEqual(w_img.batch_sizes, [10])
 
-  def test_worker_face_extracts_video_keyframe(self) -> None:
-    from PIL import Image
-    from core.tagger.worker_proc import InferenceWorkerServer
-
-    vid_path = os.path.join(self.root, "sample.mp4")
-    with open(vid_path, "wb") as fp:
-      fp.write(b"\x00" * 64)
-
-    fake_frame = Image.new("RGB", (64, 64), (10, 20, 30))
-
-    class _FakeFaceEngine:
-      def detect_faces(self, rgb, **kwargs):
-        self.got_size = rgb.size
-        return []
-
-    worker = InferenceWorkerServer()
-    fake_engine = _FakeFaceEngine()
-    fake_profile = SimpleNamespace(model_id="buffalo_l")
-    with (patch.object(worker, "_load_engine", return_value=(fake_profile, fake_engine)),
-      patch("core.tagger.engines.preprocess.extract_video_keyframes", return_value=([fake_frame], False)) as mock_extract):
-      resp = worker._cmd_run_batch_face({"model_id": "buffalo_l", "items": [{"media_id": 7, "path": vid_path}]})
-    mock_extract.assert_called_once()
-    self.assertEqual(len(resp["results"]), 1)
-    self.assertTrue(resp["results"][0]["ok"])
-    self.assertEqual(fake_engine.got_size, (64, 64))
-
   async def test_route_library_failed_pagination_and_503(self) -> None:
     from core.db.ai_tag_failures import record_media_ai_errors_batch
     from core.routes.ai_tagger_library import handle_ai_tagger_library_routes
@@ -668,7 +635,7 @@ class TestVideoLibraryTaggingAndPipelineFailures(unittest.IsolatedAsyncioTestCas
     w3, m3 = _seed_work(self.db_dy, source="douyin", creator_id=cid, work_external_id="ord_3", cover_type="image", media_specs=[("ord_3/0.jpg", "image")])
     w4, m4 = _seed_work(self.db_dy, source="douyin", creator_id=cid, work_external_id="ord_4", cover_type="image", media_specs=[("ord_4/0.jpg", "image")])
 
-    # w4 已打标完成；w1 失败待重试；w2, w3 健康待打标
+    # w4 已标注完成；w1 失败待重试；w2, w3 健康待标注
     upsert_media_ai_batch(self.db_dy,
       [{"media_id": m4[0], "work_id": w4, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp32", "wd14_rating": {"general": 0.9}, "media_tags": [], "tag_source": "wd14"}])
     record_media_ai_errors_batch(self.db_dy, [{"media_id": m1[0], "work_id": w1, "error": "boom"}])

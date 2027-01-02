@@ -73,7 +73,7 @@ class TestCreatorLatestTimestamps(unittest.TestCase):
   def test_normalize_gallery_sort_by(self) -> None:
     from core.db.helpers import GALLERY_SORT_VALUES, normalize_gallery_sort_by
 
-    self.assertEqual(CURRENT_SCHEMA_VERSION, 16)
+    self.assertGreaterEqual(CURRENT_SCHEMA_VERSION, 16)
     self.assertEqual(GALLERY_SORT_VALUES, ("published_desc", "crawled_desc", "works_desc", "name_asc"))
     for val in GALLERY_SORT_VALUES:
       self.assertEqual(normalize_gallery_sort_by(val), val)
@@ -93,7 +93,8 @@ class TestCreatorLatestTimestamps(unittest.TestCase):
       try:
         conn = reopened._get_conn()
         ver = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        self.assertEqual(ver, 16)
+        self.assertEqual(ver, CURRENT_SCHEMA_VERSION)
+        self.assertGreaterEqual(ver, 16)
         row = conn.execute("SELECT latest_published_at, latest_crawled_at FROM creators WHERE id = ?",
           (cid,)).fetchone()
         self.assertIsNotNone(row)

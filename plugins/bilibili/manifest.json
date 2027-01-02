@@ -1,0 +1,89 @@
+{
+  "id": "bilibili",
+  "source": "bilibili",
+  "name": "Bilibili",
+  "short_name": "Bilibili",
+  "badge": "BL",
+  "badge_tone": "info",
+  "version": "1.0.0",
+  "description": "支持 Bilibili 个人收藏夹与指定 UP 主视频下载，同步封面、多 P 分集、弹幕、字幕与热评",
+  "sort_order": 6,
+  "work_noun": "视频",
+  "entry": "plugin_runner.py",
+  "config_file": "config.json",
+  "schema_file": "config_schema.json",
+  "db_file": "data/library.db",
+  "library_path_key": "paths.library_path",
+  "default_library_dir": "PhanesDBDB/bilibili",
+  "scan_mode": "standard",
+  "favorites_subdir_name": "收藏夹",
+  "match_favorites_by_folder": true,
+  "unfavorite_cascades_favorite_folders": false,
+  "supports_single_creator_crawl": true,
+  "supports_browser_probe": false,
+  "supports_cookie_sync": true,
+  "supports_collects_sync": true,
+  "supports_online_unfavorite": true,
+  "supports_move_favorite": true,
+  "supports_work_metrics_refresh": true,
+  "supports_video_sidecars": true,
+  "supports_long_video_ui": true,
+  "cookie_domains": [
+    "bilibili.com",
+    "www.bilibili.com",
+    "api.bilibili.com"
+  ],
+  "work_url_templates": {
+    "default": "https://www.bilibili.com/video/{work_id}"
+  },
+  "urls": {
+    "creator_url": "https://space.bilibili.com/{handle}",
+    "favorites_url": "https://space.bilibili.com/{external_id}/favlist",
+    "work_url": "https://www.bilibili.com/video/{work_id}",
+    "author_url": "https://space.bilibili.com/{author}",
+    "author_id_field": "external_id",
+    "author_prefix": "UP主: "
+  },
+  "metrics_ui": {
+    "view_label": "播放",
+    "retweet_label": "转发",
+    "reply_label": "评论",
+    "bookmark_label": "收藏",
+    "extra_metrics": [
+      {
+        "key": "danmaku_count",
+        "label": "弹幕"
+      },
+      {
+        "key": "coin_count",
+        "label": "投币"
+      }
+    ]
+  },
+  "online_unfav_ui": {
+    "title": "取消 Bilibili 在线收藏",
+    "button_tip": "取消 Bilibili 在线收藏",
+    "batch_item_label": "B站视频",
+    "default_actions": [
+      "favorite"
+    ],
+    "options": []
+  },
+  "target_ui": {
+    "id_prefix": "UID:",
+    "preview_limit": 10,
+    "thumb_height": 120
+  },
+  "modes": [
+    {
+      "id": "update",
+      "title": "增量模式",
+      "description": "按收藏夹与目标 UP 主依次检查新投稿，连续命中已下载视频时自动停止翻页并同步互动与伴随数据。"
+    },
+    {
+      "id": "traverse",
+      "title": "遍历模式",
+      "description": "完整扫描已启用的收藏夹与目标 UP 主投稿列表，自动跳过已入库视频，适合首次归档或查漏补缺。"
+    }
+  ]
+}

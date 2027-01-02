@@ -1,12 +1,8 @@
-# PhanesDB 核心与本地 AI 推理统一运行依赖（首次启动或一键更新时自动安装至项目 .venv 虚拟环境）
+# PhanesDB 核心运行依赖（首次启动或一键更新时自动安装至项目 .venv 虚拟环境）
+# 本地 AI 自动标注推理依赖（numpy、onnxruntime / onnxruntime-directml / onnxruntime-gpu）已迁至「设置 → 本地 AI 标注」按需探测并下载安装。
 websockets>=14.0
 Pillow>=10.0
 httpx[http2,socks]>=0.27
 curl-cffi>=0.11.2
 pycryptodome>=3.20
 jmcomic>=2.7.16
-numpy>=2.0
-# 本地 AI 自动打标与人脸检测依赖（零 PyTorch；默认 Windows DirectML 通用 GPU 加速）
-# 运行时推理仅需上方显式声明的 numpy；行尾 `# no-deps` 供 tools/bootstrap.py 以 --no-deps 安装，跳过 sympy/mpmath/protobuf/packaging/flatbuffers（约 78 MB 离线工具依赖），同时保持 pip install -r 语法兼容。
-# 如需改用 NVIDIA CUDA 12 或纯 CPU，请在 .venv 中卸载 onnxruntime-directml 后改装 onnxruntime-gpu>=1.19.0 或 onnxruntime>=1.19.0
-onnxruntime-directml>=1.19.0  # no-deps

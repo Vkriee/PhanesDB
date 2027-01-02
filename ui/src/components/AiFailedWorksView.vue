@@ -1,4 +1,4 @@
-<!-- @role: Classic 经典工作台 AI 打标失败作品虚拟文件夹视图 -->
+<!-- @role: Classic 经典工作台 AI 标注失败作品虚拟文件夹视图 -->
 <script setup lang="ts">
 import { toRef } from 'vue'
 import { formatNumber } from '../api'
@@ -41,7 +41,7 @@ const {
 function onOpenWork(index: number) {
   const list = filteredWorkItems.value
   if (index < 0 || index >= list.length) return
-  emit('openWorkInList', { listTitle: '打标失败作品', items: list, index })
+  emit('openWorkInList', { listTitle: '标注失败作品', items: list, index })
 }
 
 function itemDisplayTitle(item: WorkItem): string {
@@ -56,12 +56,12 @@ function onNeedMore(targetIndex: number) {
 </script>
 
 <template>
-  <section class="afv-root" aria-label="打标失败作品">
+  <section class="afv-root" aria-label="标注失败作品">
     <header class="afv-bar">
       <div class="afv-left">
         <button type="button" class="afv-icon-btn" data-tip="返回" aria-label="返回" @click="emit('goBack')"
           v-html="ICONS.arrowLeft"></button>
-        <h2 class="afv-title">打标失败作品</h2>
+        <h2 class="afv-title">标注失败作品</h2>
         <span class="afv-count">{{ formatNumber(total) }} 个作品</span>
 
         <div v-if="availableSources.length > 1" class="afv-filters" role="tablist" aria-label="按来源筛选">
@@ -84,7 +84,7 @@ function onNeedMore(targetIndex: number) {
     </header>
 
     <div class="afv-body">
-      <div v-if="loading && filteredWorkItems.length === 0" class="afv-state">正在加载打标失败作品...</div>
+      <div v-if="loading && filteredWorkItems.length === 0" class="afv-state">正在加载标注失败作品...</div>
       <div v-else-if="loadError && filteredWorkItems.length === 0" class="afv-state is-error">
         <span>加载失败：{{ loadError }}</span>
         <button type="button" class="afv-retry-btn" @click="reload">重试</button>
@@ -92,7 +92,7 @@ function onNeedMore(targetIndex: number) {
       <JustifiedGrid v-else :items="filteredWorkItems" :timeline="EMPTY_TIMELINE" :target-row-height="targetRowHeight"
         :enable-tooltips="enableTooltips" :select-mode="false" :selected-ids="EMPTY_IDS"
         :initial-scroll-top="initialScrollTop" :total-count="total" :loading-more="loadingMore" :paused="paused"
-        empty-text="当前没有打标失败的作品" @open-work="onOpenWork" @reach-bottom="loadMore" @need-more-for-index="onNeedMore"
+        empty-text="当前没有标注失败的作品" @open-work="onOpenWork" @reach-bottom="loadMore" @need-more-for-index="onNeedMore"
         @scroll-position-change="(top) => emit('scrollPositionChange', top, 'ai_failed')">
         <template #cell-fallback="{ item }">
           <div class="afv-fallback">

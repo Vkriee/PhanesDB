@@ -14,7 +14,7 @@ from .fts_batch import resolve_fts_ai_thresholds, sync_works_fts_in_conn
 if TYPE_CHECKING:
   from .database import MediaDatabase
 
-_VALID_FAMILIES: frozenset[str] = frozenset({"wd", "face"})
+_VALID_FAMILIES: frozenset[str] = frozenset({"wd"})
 _VALID_PRECISIONS: frozenset[str | None] = frozenset({None, "fp32", "fp16"})
 _MAX_WORK_TAGS_STORED = 60
 
@@ -78,13 +78,12 @@ def _reaggregate_remaining_wd_work(conn: sqlite3.Connection, wid: int, tdict: An
   rem_wd_count = len(rem_states)
   new_rating = _pick_work_rating([str(r["rating_level"] or "") for r in rem_states])
 
-  ex = conn.execute("SELECT rating_level, rating_locked, face_count FROM work_ai_summary WHERE work_id = ?",
+  ex = conn.execute("SELECT rating_level, rating_locked FROM work_ai_summary WHERE work_id = ?",
     (wid,)).fetchone()
   if ex is None:
-    face_cnt = int(conn.execute("SELECT COUNT(*) FROM media_faces WHERE work_id = ?", (wid,)).fetchone()[0] or 0)
     conn.execute(
-      "INSERT INTO work_ai_summary " "(work_id, rating_level, rating_locked, face_count, tagged_media_count, updated_at) " "VALUES (?, ?, 0, ?, ?, ?)",
-      (wid, new_rating, face_cnt, rem_wd_count, ts))
+      "INSERT INTO work_ai_summary " "(work_id, rating_level, rating_locked, tagged_media_count, updated_at) " "VALUES (?, ?, 0, ?, ?)",
+      (wid, new_rating, rem_wd_count, ts))
   elif int(ex["rating_locked"] or 0) == 1:
     conn.execute("UPDATE work_ai_summary SET tagged_media_count = ?, updated_at = ? WHERE work_id = ?",
       (rem_wd_count, ts, wid))
@@ -101,55 +100,12 @@ def _clear_empty_wd_works_batch(conn: sqlite3.Connection, empty_wids: list[int],
     (empty_json,))
   dirty_wids = sorted({int(r[0]) for r in cur.fetchall()})
   conn.execute(
-    "DELETE FROM work_ai_summary " "WHERE work_id IN (SELECT value FROM json_each(?)) " "AND COALESCE(rating_locked, 0) = 0 AND COALESCE(face_count, 0) <= 0",
+    "DELETE FROM work_ai_summary " "WHERE work_id IN (SELECT value FROM json_each(?)) " "AND COALESCE(rating_locked, 0) = 0",
     (empty_json,))
-  conn.execute(
-    "UPDATE work_ai_summary SET tagged_media_count = 0, rating_level = '', updated_at = ? " "WHERE work_id IN (SELECT value FROM json_each(?)) " "AND COALESCE(rating_locked, 0) = 0 AND COALESCE(face_count, 0) > 0",
-    (ts, empty_json))
   conn.execute(
     "UPDATE work_ai_summary SET tagged_media_count = 0, updated_at = ? " "WHERE work_id IN (SELECT value FROM json_each(?)) " "AND COALESCE(rating_locked, 0) = 1",
     (ts, empty_json))
   return dirty_wids
-
-def _refresh_face_summaries_batch(conn: sqlite3.Connection, wids_json: str, ts: int) -> None:
-  """集合化刷新受影响作品的 work_ai_summary（保护 rating_locked=1 与 WD 数据）。"""
-  summary_rows = conn.execute(
-    "SELECT work_id, rating_locked FROM work_ai_summary " "WHERE work_id IN (SELECT value FROM json_each(?))",
-    (wids_json,)).fetchall()
-  if not summary_rows:
-    return
-  face_counts = {
-    int(r[0]): int(r[1] or 0)
-    for r in conn.execute(
-      "SELECT work_id, COUNT(*) FROM media_faces " "WHERE work_id IN (SELECT value FROM json_each(?)) GROUP BY work_id",
-      (wids_json,)).fetchall()
-  }
-  tagged_counts = {
-    int(r[0]): int(r[1] or 0)
-    for r in conn.execute(
-      "SELECT work_id, COUNT(*) FROM media_ai_state " "WHERE work_id IN (SELECT value FROM json_each(?)) AND (wd_done = 1 OR face_done = 1) " "GROUP BY work_id",
-      (wids_json,)).fetchall()
-  }
-
-  delete_wids: list[int] = []
-  update_rows: list[tuple[int, int, int, int]] = []
-  for sr in summary_rows:
-    wid = int(sr["work_id"])
-    locked = int(sr["rating_locked"] or 0) == 1
-    new_face_cnt = face_counts.get(wid, 0)
-    rem_tagged = tagged_counts.get(wid, 0)
-    if rem_tagged == 0 and new_face_cnt == 0 and not locked:
-      delete_wids.append(wid)
-    else:
-      update_rows.append((new_face_cnt, rem_tagged, ts, wid))
-
-  if delete_wids:
-    conn.execute("DELETE FROM work_ai_summary WHERE work_id IN (SELECT value FROM json_each(?))",
-      (json.dumps(delete_wids),))
-  if update_rows:
-    conn.executemany(
-      "UPDATE work_ai_summary SET face_count = ?, tagged_media_count = ?, updated_at = ? " "WHERE work_id = ?",
-      update_rows)
 
 def _purge_wd_by_model(db: MediaDatabase, model_id: str, precision: str | None, batch_works: int,
   ts: int) -> dict[str, int]:
@@ -165,7 +121,7 @@ def _purge_wd_by_model(db: MediaDatabase, model_id: str, precision: str | None, 
       f"SELECT work_id, media_id FROM media_ai_state WHERE {where_sql} ORDER BY work_id ASC, media_id ASC",
       params).fetchall()
   if not rows:
-    return {"deleted_media": 0, "affected_works": 0, "deleted_faces": 0}
+    return {"deleted_media": 0, "affected_works": 0}
 
   by_work: dict[int, list[int]] = {}
   for r in rows:
@@ -187,12 +143,7 @@ def _purge_wd_by_model(db: MediaDatabase, model_id: str, precision: str | None, 
       conn.execute("BEGIN IMMEDIATE;")
       try:
         conn.execute("DELETE FROM ai_media_tags WHERE media_id IN (SELECT value FROM json_each(?))", (mids_json,))
-        conn.execute(
-          "DELETE FROM media_ai_state " "WHERE media_id IN (SELECT value FROM json_each(?)) AND COALESCE(face_done, 0) = 0",
-          (mids_json,))
-        conn.execute(
-          "UPDATE media_ai_state " "SET wd_done = 0, wd_model = '', wd_precision = '', wd14_rating_json = '{}', " "rating_level = '', rating_scores_json = '{}', wd_error = '', wd_error_at = 0, updated_at = ? " "WHERE media_id IN (SELECT value FROM json_each(?)) AND COALESCE(face_done, 0) != 0",
-          (ts, mids_json))
+        conn.execute("DELETE FROM media_ai_state WHERE media_id IN (SELECT value FROM json_each(?))", (mids_json,))
         rem_rows = conn.execute(
           "SELECT DISTINCT work_id FROM media_ai_state " "WHERE work_id IN (SELECT value FROM json_each(?)) AND wd_done = 1",
           (wids_json,)).fetchall()
@@ -214,78 +165,16 @@ def _purge_wd_by_model(db: MediaDatabase, model_id: str, precision: str | None, 
         raise
     deleted_media += len(chunk_mids)
 
-  return {"deleted_media": deleted_media, "affected_works": len(work_ids), "deleted_faces": 0}
-
-def _purge_face_by_model(db: MediaDatabase, model_id: str, batch_works: int, ts: int) -> dict[str, int]:
-  with db._write_lock:
-    conn = db._get_conn()
-    st_rows = conn.execute("SELECT work_id, media_id FROM media_ai_state WHERE face_done = 1 AND face_model = ?",
-      (model_id,)).fetchall()
-    fc_rows = conn.execute("SELECT DISTINCT work_id, media_id FROM media_faces WHERE model_name = ?",
-      (model_id,)).fetchall()
-
-  state_mids_by_work: dict[int, set[int]] = {}
-  affected_mids_by_work: dict[int, set[int]] = {}
-  for r in st_rows:
-    wid, mid = int(r["work_id"]), int(r["media_id"])
-    state_mids_by_work.setdefault(wid, set()).add(mid)
-    affected_mids_by_work.setdefault(wid, set()).add(mid)
-  for r in fc_rows:
-    wid, mid = int(r["work_id"]), int(r["media_id"])
-    affected_mids_by_work.setdefault(wid, set()).add(mid)
-
-  work_ids = sorted(affected_mids_by_work.keys())
-  if not work_ids:
-    return {"deleted_media": 0, "affected_works": 0, "deleted_faces": 0}
-
-  deleted_faces = 0
-  deleted_media = 0
-
-  for i in range(0, len(work_ids), batch_works):
-    chunk_wids = work_ids[i : i + batch_works]
-    wids_json = json.dumps(chunk_wids)
-    state_mids = sorted({mid for wid in chunk_wids for mid in state_mids_by_work.get(wid, ())})
-    affected_mids = sorted({mid for wid in chunk_wids for mid in affected_mids_by_work[wid]})
-    with db._write_lock:
-      conn = db._get_conn()
-      conn.execute("BEGIN IMMEDIATE;")
-      try:
-        if state_mids:
-          sm_json = json.dumps(state_mids)
-          cur = conn.execute(
-            "DELETE FROM media_faces WHERE " "(work_id IN (SELECT value FROM json_each(?)) AND model_name = ?) " "OR (media_id IN (SELECT value FROM json_each(?)) AND model_name = '')",
-            (wids_json, model_id, sm_json))
-          batch_deleted_faces = max(0, int(cur.rowcount or 0))
-          conn.execute(
-            "DELETE FROM media_ai_state " "WHERE media_id IN (SELECT value FROM json_each(?)) AND COALESCE(wd_done, 0) = 0",
-            (sm_json,))
-          conn.execute(
-            "UPDATE media_ai_state SET face_done = 0, face_model = '', updated_at = ? " "WHERE media_id IN (SELECT value FROM json_each(?)) AND COALESCE(wd_done, 0) != 0",
-            (ts, sm_json))
-        else:
-          cur = conn.execute(
-            "DELETE FROM media_faces WHERE work_id IN (SELECT value FROM json_each(?)) AND model_name = ?",
-            (wids_json, model_id))
-          batch_deleted_faces = max(0, int(cur.rowcount or 0))
-
-        _refresh_face_summaries_batch(conn, wids_json, ts)
-        conn.commit()
-      except Exception:
-        conn.rollback()
-        raise
-    deleted_faces += batch_deleted_faces
-    deleted_media += len(affected_mids)
-
-  return {"deleted_media": deleted_media, "affected_works": len(work_ids), "deleted_faces": deleted_faces}
+  return {"deleted_media": deleted_media, "affected_works": len(work_ids)}
 
 def purge_ai_tags_by_model(db: MediaDatabase, *, family: str, model_id: str, precision: str | None = None,
   batch_works: int = 800) -> dict[str, int]:
-  """按模型家族/模型 ID/精度安全删除分库 AI 打标结果（微批事务 + 保留另一模型与锁定分级）。"""
+  """按模型家族/模型 ID/精度安全删除分库 AI 标注结果（微批事务 + 保护锁定分级）。"""
   fam = str(family or "").strip().lower()
   mid = str(model_id or "").strip() if isinstance(model_id, str) else ""
   prec = None if precision is None else str(precision).strip().lower()
   if fam not in _VALID_FAMILIES:
-    raise ValueError(f"无效的 family: {family!r}，允许值: wd, face")
+    raise ValueError(f"无效的 family: {family!r}，允许值: wd")
   if not mid:
     raise ValueError("model_id 不能为空")
   if prec not in _VALID_PRECISIONS:
@@ -293,6 +182,4 @@ def purge_ai_tags_by_model(db: MediaDatabase, *, family: str, model_id: str, pre
 
   step = max(1, int(batch_works or 800))
   ts = _now_ts()
-  if fam == "wd":
-    return _purge_wd_by_model(db, mid, prec, step, ts)
-  return _purge_face_by_model(db, mid, step, ts)
+  return _purge_wd_by_model(db, mid, prec, step, ts)

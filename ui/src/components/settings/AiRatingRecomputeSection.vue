@@ -106,14 +106,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="recompute-card" data-tip="按当前分级规则与标签阈值重算已打标作品分级，不占用显卡，人工锁定分级不受影响">
+  <div class="recompute-card" data-tip="按当前分级规则与标签阈值重算已标注作品分级，不占用显卡，人工锁定分级不受影响">
     <div class="s-row-top">
       <div class="s-left">
         <div class="s-ico" v-html="ICONS.syncUpdate"></div>
         <div class="s-info">
           <div class="s-name">重算历史分级</div>
           <div class="s-hint info-detail-only">
-            按当前分级规则与标签阈值重算已打标作品分级，不占用显卡，人工锁定分级不受影响
+            按当前分级规则与标签阈值重算已标注作品分级，不占用显卡，人工锁定分级不受影响
           </div>
         </div>
       </div>

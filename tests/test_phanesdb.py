@@ -278,12 +278,12 @@ class PhanesDBTestSuite(unittest.TestCase):
             self.assertEqual(r_ico.status_code, 200)
             self.assertGreater(len(r_ico.content), 100)
 
-            # 2. Bootstrap 包含真实可用插件 twitter / pixiv / ehentai / hunter / douyin / jmcomic
+            # 2. Bootstrap 包含真实可用插件 twitter / pixiv / ehentai / hunter / douyin / jmcomic / bilibili
             r_boot = await client.get("/api/bootstrap")
             self.assertEqual(r_boot.status_code, 200)
             bdata = r_boot.json()
             plugin_ids = [p["id"] for p in bdata["plugins"]]
-            self.assertEqual(plugin_ids, ["twitter", "pixiv", "ehentai", "hunter", "douyin", "jmcomic"])
+            self.assertEqual(plugin_ids, ["twitter", "pixiv", "ehentai", "hunter", "douyin", "jmcomic", "bilibili"])
             tw_modes = [m["id"] for m in bdata["plugins"][0]["manifest"]["modes"]]
             self.assertEqual(tw_modes[:2], ["update", "traverse"])
 

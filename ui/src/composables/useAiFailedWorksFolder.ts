@@ -1,4 +1,4 @@
-// @role: AI 打标失败作品虚拟文件夹加载、分页、来源筛选与收藏同步 Composable
+// @role: AI 标注失败作品虚拟文件夹加载、分页、来源筛选与收藏同步 Composable
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { getAiLibraryFailedWorks } from '../api/aiLibraryTag'
 import type { AiFailedWorkItem, FavoriteSyncEvent, WorkItem } from '../types'

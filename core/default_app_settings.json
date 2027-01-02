@@ -52,6 +52,24 @@
       "home_favorites_opacity": 0.88,
       "home_favorites_edges": [],
       "home_favorites_edge_span": 0.42
+    },
+    "long_video": {
+      "volume": 0.85,
+      "muted": false,
+      "playback_rate": 1.0,
+      "loop": false,
+      "danmaku_enabled": true,
+      "danmaku_opacity": 0.85,
+      "danmaku_font_size": 22,
+      "danmaku_area": 0.5,
+      "danmaku_speed": 1.0,
+      "danmaku_block_top": false,
+      "danmaku_block_bottom": false,
+      "danmaku_block_scroll": false,
+      "danmaku_block_color": false,
+      "subtitle_enabled": true,
+      "subtitle_preferred_lan": "zh-CN",
+      "edge_nav_enabled": false
     }
   },
   "plugins_global": {
@@ -103,8 +121,8 @@
     "ai_venv_path": ".venv",
     "models_dir": "data/ai_models",
     "pacing_mode": "balanced",
+    "hardware_backend": "auto",
     "active_wd_model": "wd-eva02-large-v3",
-    "active_face_model": "buffalo_l",
     "tag_thresholds": {
       "general": 0.45,
       "character": 0.85

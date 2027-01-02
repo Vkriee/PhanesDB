@@ -101,11 +101,31 @@ function openPluginsDir() {
             <div class="s-name">
               版本更新
               <span v-if="updateStatus?.has_update" class="upd-badge">
-                有 {{ updateStatus.behind_count }} 项新更新
+                <template v-if="updateStatus.update_mode === 'release'">
+                  {{ updateStatus.requires_full_package ? '需下载完整包' : `新版本 ${updateStatus.remote_tag || updateStatus.remote_version || ''}`.trim() }}
+                </template>
+                <template v-else>
+                  有 {{ updateStatus.behind_count }} 项新更新
+                </template>
               </span>
             </div>
             <div class="s-hint">
-              <template v-if="updateStatus && updateStatus.is_git_repo">
+              <template v-if="updateStatus && updateStatus.update_mode === 'release'">
+                当前版本: {{ updateStatus.local_tag || (updateStatus.local_version ? `v${updateStatus.local_version}` : '正式版') }}
+                <template v-if="updateStatus.has_update && updateStatus.requires_full_package">
+                  · 本次升级需重新下载完整安装包
+                </template>
+                <template v-else-if="updateStatus.has_update && updateStatus.latest_subject">
+                  · 最新更新: {{ updateStatus.latest_subject }}
+                </template>
+                <template v-else-if="updateStatus.error">
+                  · {{ updateStatus.error }}
+                </template>
+                <template v-else-if="updateStatus.checked_at">
+                  · 当前已是最新版本
+                </template>
+              </template>
+              <template v-else-if="updateStatus && updateStatus.is_git_repo">
                 当前分支: {{ updateStatus.branch || 'main' }}
                 <template v-if="updateStatus.local_commit">
                   · 本地版本 {{ updateStatus.local_commit }}
@@ -121,7 +141,7 @@ function openPluginsDir() {
                 </template>
               </template>
               <template v-else>
-                当前文件夹未检测到更新源（缺少 Git 环境或未关联仓库）
+                当前文件夹未检测到可用更新源
               </template>
             </div>
           </div>
@@ -130,10 +150,10 @@ function openPluginsDir() {
           <button class="act-btn" :disabled="checkingUpdate || applyingUpdate" @click="emit('checkUpdate')">
             {{ checkingUpdate ? '检查中...' : '检查更新' }}
           </button>
-          <button v-if="updateStatus?.is_git_repo" class="act-btn"
-            :class="{ 'act-btn-primary': updateStatus.has_update }" :disabled="applyingUpdate || checkingUpdate"
-            @click="emit('applyUpdate')">
-            {{ applyingUpdate ? '正在启动更新...' : '一键更新' }}
+          <button v-if="updateStatus && (updateStatus.can_update || updateStatus.is_git_repo || (updateStatus.update_mode === 'release' && updateStatus.requires_full_package))"
+            class="act-btn" :class="{ 'act-btn-primary': updateStatus.has_update }"
+            :disabled="applyingUpdate || checkingUpdate" @click="emit('applyUpdate')">
+            {{ updateStatus.update_mode === 'release' && updateStatus.requires_full_package ? '下载完整包' : (applyingUpdate ? '正在启动更新...' : '一键更新') }}
           </button>
         </div>
       </div>

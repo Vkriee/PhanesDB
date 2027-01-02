@@ -23,6 +23,8 @@ from urllib.parse import urlparse
 import urllib.request
 
 from .proxy_env import build_subprocess_proxy_env
+from .release_meta import is_release_install
+from .release_updater import check_release_update_sync, get_local_release_status
 
 _AUTO_GENERATED_TRACKED_FILES = {"ui/package-lock.json", "host/PhanesHubHost.exe"}
 
@@ -280,11 +282,16 @@ def launch_apply_update_helper(project_root: str, *, wait_pid: int) -> dict[str,
     由该脚本等待当前程序退出、强制同步远端代码 + 前端构建 + 数据迁移并自动重启（不触碰个人数据与配置）。
     """
   root = os.path.abspath(project_root)
-  info = get_local_repo_info(root, check_dirty=False)
-  if not info["is_git_repo"]:
-    return {"ok": False, "error": "当前目录不是 Git 仓库，无法执行一键更新。"}
-  if not info["git_available"]:
-    return {"ok": False, "error": "未找到 Git 可执行文件，请先安装 Git for Windows。"}
+  release_mode = is_release_install(root)
+  if not release_mode:
+    info = get_local_repo_info(root, check_dirty=False)
+    if not info["is_git_repo"]:
+      return {"ok": False, "error": "当前目录不是 Git 仓库，也未检测到正式版发布清单，无法执行一键更新。"}
+    if not info["git_available"]:
+      return {"ok": False, "error": "未找到 Git 可执行文件，请先安装 Git for Windows。"}
+    branch = info["branch"] or "main"
+  else:
+    branch = "release"
 
   script_path = os.path.join(root, "tools", "apply_update.py")
   if not os.path.isfile(script_path):
@@ -306,7 +313,7 @@ def launch_apply_update_helper(project_root: str, *, wait_pid: int) -> dict[str,
     if os.path.isfile(cand):
       py_exe = cand
 
-  cmd = [py_exe, script_path, "--root", root, "--wait-pid", str(int(wait_pid)), "--branch", info["branch"] or "main"]
+  cmd = [py_exe, script_path, "--root", root, "--wait-pid", str(int(wait_pid)), "--branch", branch]
   if not use_gui:
     cmd.append("--cli")
   creationflags = 0
@@ -317,7 +324,7 @@ def launch_apply_update_helper(project_root: str, *, wait_pid: int) -> dict[str,
       creationflags = (getattr(subprocess, "CREATE_NEW_CONSOLE", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
   subprocess.Popen(cmd, cwd=root, creationflags=creationflags, close_fds=True)
-  return {"ok": True, "branch": info["branch"] or "main"}
+  return {"ok": True, "branch": branch, "update_mode": "release" if release_mode else "git"}
 
 class AppUpdater:
   """线程/协程安全的应用更新状态管理器。"""
@@ -328,14 +335,23 @@ class AppUpdater:
     self._checking = False
     self._bg_fetching = False
     self._repo_info_loading = False
-    is_git_repo = os.path.exists(os.path.join(self.project_root, ".git"))
-    self._repo_info_loaded = not is_git_repo
-    self._status: dict[str, Any] = {"is_git_repo": is_git_repo, "git_available": is_git_repo, "branch": "",
-      "local_full_commit": "", "local_commit": "", "local_subject": "", "dirty": False, "dirty_files": [],
-      "has_update": False, "behind_count": 0, "remote_commit": "", "latest_subject": "", "commits": [], "checked_at": 0,
-      "checking": False, "error": ""}
-    if is_git_repo:
-      self._spawn_repo_info_loader()
+    self._release_etag_cache: dict[str, Any] = {}
+    release_status = get_local_release_status(self.project_root)
+    if release_status is not None:
+      self._update_mode = "release"
+      self._repo_info_loaded = True
+      self._status: dict[str, Any] = {**release_status, "checking": False}
+    else:
+      is_git_repo = os.path.exists(os.path.join(self.project_root, ".git"))
+      self._update_mode = "git" if is_git_repo else "none"
+      self._repo_info_loaded = not is_git_repo
+      self._status = {"update_mode": self._update_mode, "can_update": is_git_repo,
+        "is_git_repo": is_git_repo, "git_available": is_git_repo, "branch": "",
+        "local_full_commit": "", "local_commit": "", "local_subject": "", "dirty": False, "dirty_files": [],
+        "has_update": False, "behind_count": 0, "remote_commit": "", "latest_subject": "", "commits": [],
+        "checked_at": 0, "checking": False, "error": ""}
+      if is_git_repo:
+        self._spawn_repo_info_loader()
 
   def _spawn_repo_info_loader(self) -> None:
     with self._lock:
@@ -395,9 +411,27 @@ class AppUpdater:
         return self.get_status()
       self._checking = True
     try:
+      if is_release_install(self.project_root):
+        res = await asyncio.to_thread(
+          check_release_update_sync,
+          self.project_root,
+          timeout=timeout,
+          etag_cache=self._release_etag_cache,
+        )
+        with self._lock:
+          self._update_mode = "release"
+          self._status = res
+          self._repo_info_loaded = True
+          snapshot = {**self._status, "checking": False}
+        return snapshot
+
       res = await asyncio.to_thread(check_for_updates_sync, self.project_root, timeout=timeout)
       needs_bg_fetch = bool(res.pop("_needs_bg_fetch", False))
+      mode = "git" if res.get("is_git_repo") else "none"
+      res.setdefault("update_mode", mode)
+      res.setdefault("can_update", bool(res.get("is_git_repo")))
       with self._lock:
+        self._update_mode = mode
         self._status = res
         self._repo_info_loaded = True
         snapshot = {**self._status, "checking": False}

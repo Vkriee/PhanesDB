@@ -1,4 +1,4 @@
-"""文件夹打标流水线、多页聚合、取消断点续跑、阈值异步 FTS 刷新与任务调度器验收测试。"""
+"""文件夹标注流水线、多页聚合、取消断点续跑、阈值异步 FTS 刷新与任务调度器验收测试。"""
 
 from __future__ import annotations
 
@@ -67,7 +67,6 @@ class _MockWorkerClient:
     self.rating_by_media = dict(rating_by_media or {})
     self.tagger_calls: list[list[int]] = []
     self.tagger_kwargs: list[dict[str, Any]] = []
-    self.face_calls: list[list[int]] = []
     self.ui_busy_calls = 0
 
   def notify_ui_busy_nowait(self, duration_s: float | None = None) -> None:
@@ -89,15 +88,6 @@ class _MockWorkerClient:
       results.append({"media_id": mid, "ok": True, "slice_count": 1, "tags": tags, "rating_probs": rprobs})
     if self.on_after_tagger_batch is not None:
       self.on_after_tagger_batch(len(self.tagger_calls), mids)
-    return {"model_id": model_id, "results": results, "pacing_ms": 0.0}
-
-  async def run_batch_face(self, *, model_id: str, items: list[dict[str, Any]], **kwargs) -> dict[str, Any]:
-    mids = [int(it["media_id"]) for it in items]
-    self.face_calls.append(mids)
-    results = []
-    for mid in mids:
-      results.append({"media_id": mid, "ok": True,
-        "faces": [{"face_index": 0, "bbox": [1.0, 2.0, 30.0, 40.0], "score": 0.96}]})
     return {"model_id": model_id, "results": results, "pacing_ms": 0.0}
 
 class TestFolderTaggingPipelineAndManager(unittest.TestCase):
@@ -122,12 +112,12 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
     with self.assertRaises(ValueError):
       TaggingJobOptions(source="demo", creator_id=1, gallery_sampling="invalid")
 
-  def test_pipeline_top60_rating_lock_face_and_trash_guard(self) -> None:
+  def test_pipeline_top60_rating_lock_and_trash_guard(self) -> None:
     cid, wids, mmap = _seed_folder_works(self.db, self.lib_root, work_specs=[("w1", 2), ("w2", 1), ("w3", 1)])
     # 锁定 w2 分级，验证不被 AI 覆盖
     self.db.set_work_rating_locked(wids[1], "all_ages", locked=True)
 
-    # w3 在批打标落库前被移入回收站，验证二次校验拦截
+    # w3 在批标注落库前被移入回收站，验证二次校验拦截
     def _trash_w3_after_tagger(_call_no: int, _mids: list[int]) -> None:
       with self.db._write_lock:
         conn = self.db._get_conn()
@@ -141,14 +131,14 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
         mmap[wids[0]][1]: {"general": 0.01, "sensitive": 0.02, "questionable": 0.05, "explicit": 0.92},
         mmap[wids[1]][0]: {"general": 0.01, "sensitive": 0.02, "questionable": 0.05, "explicit": 0.92}},
     )
-    opts = TaggingJobOptions(source="demo", creator_id=cid, enable_face_extract=True, gallery_sampling="all_images",
+    opts = TaggingJobOptions(source="demo", creator_id=cid, gallery_sampling="all_images",
       batch_size=8)
     res = asyncio.run(
       run_folder_tagging_pipeline(
         db=self.db,
         worker_client=worker,  # type: ignore[arg-type]
         options=opts,
-        ai_settings={"active_wd_model": "wd-eva02-large-v3", "active_face_model": "buffalo_l"},
+        ai_settings={"active_wd_model": "wd-eva02-large-v3"},
       )
     )
     self.assertFalse(res.cancelled)
@@ -163,10 +153,10 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
     self.assertGreaterEqual(float(w1_tags[0]["score"]), float(w1_tags[-1]["score"]))
 
     # 2. w1 取最严 r18；w2 受 rating_locked 保护保持 all_ages
-    s1 = conn.execute("SELECT rating_level, face_count FROM work_ai_summary WHERE work_id = ?", (wids[0],)).fetchone()
+    s1 = conn.execute("SELECT rating_level, tagged_media_count FROM work_ai_summary WHERE work_id = ?", (wids[0],)).fetchone()
     s2 = conn.execute("SELECT rating_level, rating_locked FROM work_ai_summary WHERE work_id = ?", (wids[1],)).fetchone()
     self.assertEqual(s1["rating_level"], "r18")
-    self.assertEqual(int(s1["face_count"]), 2)
+    self.assertEqual(int(s1["tagged_media_count"]), 2)
     self.assertEqual(s2["rating_level"], "all_ages")
     self.assertEqual(int(s2["rating_locked"]), 1)
 
@@ -812,8 +802,8 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
 
     asyncio.run(_run_rpc_error_in_overlap())
 
-  def test_wd_precision_persistence_face_preserve_and_coverage_stats(self) -> None:
-    """M2: pipeline 透传 fp16/fp32，纯人脸更新保留 wd_precision，覆盖率按 (model, precision) 精确分组。"""
+  def test_wd_precision_persistence_and_coverage_stats(self) -> None:
+    """M2: pipeline 透传 fp16/fp32，覆盖率按 (model, precision) 精确分组。"""
     from core.db.ai_tag_ops import get_model_coverage_stats
 
     cid, wids, mmap = _seed_folder_works(self.db, self.lib_root,
@@ -857,23 +847,7 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
     self.assertEqual(precs[m3], "fp32")
     self.assertEqual(precs[m_trash], "fp32")
 
-    # 2. 纯人脸更新（pipeline 与直调 upsert_media_ai_batch）均不得覆盖原 wd_precision='fp16'
-    asyncio.run(
-      run_folder_tagging_pipeline(
-        db=self.db,
-        worker_client=_MockWorkerClient(),  # type: ignore[arg-type]
-        options=TaggingJobOptions(source="demo", creator_id=cid, work_ids=[wids[0]], enable_wd14=False,
-          enable_rating=False, enable_face_extract=True),
-        ai_settings={"active_wd_model": "wd-eva02-large-v3", "active_face_model": "buffalo_l"},
-      )
-    )
-    upsert_media_ai_batch(self.db,
-      [{"media_id": m1a, "work_id": wids[0], "face_done": 1, "face_model": "buffalo_l", "wd_precision": "fp32"}])
-    m1a_row = conn.execute("SELECT wd_precision, face_done FROM media_ai_state WHERE media_id = ?", (m1a,)).fetchone()
-    self.assertEqual(m1a_row["wd_precision"], "fp16")
-    self.assertEqual(int(m1a_row["face_done"]), 1)
-
-    # 3. w3 改用另一模型 wd-swinv2-tagger-v3 + fp32，w_trash 移入回收站后核对覆盖率统计
+    # 2. w3 改用另一模型 wd-swinv2-tagger-v3 + fp32，w_trash 移入回收站后核对覆盖率统计
     upsert_media_ai_batch(self.db,
       [{"media_id": m3, "work_id": wids[2], "wd_done": 1, "wd_model": "wd-swinv2-tagger-v3", "wd_precision": ""}])
     with self.db._write_lock:
@@ -884,10 +858,9 @@ class TestFolderTaggingPipelineAndManager(unittest.TestCase):
     self.assertEqual(stats["total_works"], 3)
     self.assertEqual(stats["total_media"], 4)
     self.assertEqual(stats["tagged_works"], 3)
-    self.assertEqual(stats["faced_works"], 1)
     self.assertEqual(stats["wd_models"],
       {"wd-eva02-large-v3": {"works": 2, "media": 3}, "wd-swinv2-tagger-v3": {"works": 1, "media": 1}})
-    self.assertEqual(stats["face_models"], {"buffalo_l": {"works": 1, "media": 2}})
+    self.assertNotIn("face_models", stats)
     self.assertEqual(stats["wd_model_precisions"],
       [{"model_id": "wd-eva02-large-v3", "precision": "fp16", "works": 1, "media": 1}, {"model_id": "wd-eva02-large-v3", "precision": "fp32", "works": 2, "media": 2}, {"model_id": "wd-swinv2-tagger-v3", "precision": "fp32", "works": 1, "media": 1}])
 

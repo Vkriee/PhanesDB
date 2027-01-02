@@ -145,11 +145,6 @@ def _classify_term(raw: str, *, fully_quoted: bool) -> dict[str, Any]:
         raise _ParseError(f"invalid_rating:{tail_clean}")
       return {"op": "atom", "kind": "rating", "value": tail_low}
 
-    if head_low == "has":
-      if tail_low in ("face", "faces"):
-        return {"op": "atom", "kind": "has_face", "value": True}
-      raise _ParseError(f"invalid_has_filter:{tail_clean}")
-
     if head_low in ("date", "after", "before"):
       return _parse_date_atom(head_low, tail_clean)
 
@@ -327,7 +322,7 @@ class _Parser:
 
 def _collect_summary(node: dict[str, Any] | None, *, negated: bool = False, in_or: bool = False,
   out: dict[str, Any]) -> None:
-  """提取向后兼容摘要字段（tags/authors/media_type/is_fav/rating_level/has_faces/sources/date_filters/or_groups）。"""
+  """提取向后兼容摘要字段（tags/authors/media_type/is_fav/rating_level/sources/date_filters/or_groups）。"""
   if not node:
     return
   op = node.get("op")
@@ -365,8 +360,6 @@ def _collect_summary(node: dict[str, Any] | None, *, negated: bool = False, in_o
       out["is_fav"] = True
     elif kind == "rating":
       out["rating_level"] = node["value"]
-    elif kind == "has_face":
-      out["has_faces"] = True
 
 def _extract_legacy_or_groups(node: dict[str, Any] | None) -> list[list[str]]:
   """
@@ -401,7 +394,7 @@ def parse_search_query(raw_query: str) -> dict[str, Any]:
     """
   text = (raw_query or "").strip()
   base: dict[str, Any] = {"raw": text, "tags": [], "authors": [], "sources": [], "date_filters": [], "media_type": None,
-    "is_fav": False, "rating_level": None, "has_faces": False, "has_negation": False, "or_groups": [], "ast": None,
+    "is_fav": False, "rating_level": None, "has_negation": False, "or_groups": [], "ast": None,
     "errors": []}
   if not text:
     return base

@@ -1,4 +1,4 @@
-# @role: 全库一键打标、自动入库完整性校验与路由契约单元测试
+# @role: 全库一键标注、自动入库完整性校验与路由契约单元测试
 """测试 `AiLibraryTaggingManager`、`AutoIngestTagger` 与 `/api/ai-tag/library*` 路由。"""
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
     self.hub.close_all()
     self.tmp.cleanup()
 
-  # ---------------- 故障注入 1：下载未完成严禁触发打标 ----------------
+  # ---------------- 故障注入 1：下载未完成严禁触发标注 ----------------
   async def test_auto_tagger_waits_for_complete_download(self) -> None:
     cid = _insert_creator(self.db_gallery, "src_gallery", "artist1")
     specs = [("artist1/g1/001.jpg", "image"), ("artist1/g1/002.jpg", "image"), ("artist1/g1/003.jpg", "image")]
@@ -296,7 +296,7 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
 
     stats = compute_library_stats_sync(self.hub, {"active_wd_model": active_model})
     # 非图集目标 5 张 (w1: 2图+1视频 + w2: 2图, 回收站排除) + 图集抽样 6 张 = 11 张
-    # 已打标：w1_mids[0] + g_mids[0] = 2 张（old-wd-model 不计入）
+    # 已标注：w1_mids[0] + g_mids[0] = 2 张（old-wd-model 不计入）
     self.assertEqual(stats["total_images"], 11)
     self.assertEqual(stats["tagged_images"], 2)
     self.assertEqual(stats["pending_images"], 9)
@@ -340,7 +340,7 @@ class TestAiLibraryAndAutoTag(unittest.IsolatedAsyncioTestCase):
       settings_provider=lambda: {"ai_tagging": {"active_wd_model": active_model}}, broadcast_cb=ws_events.append,
       pipeline_runner=_fake_lib_runner, chunk_size=1, ws_throttle_s=0.25)
 
-    # 第一轮：打标 w1 后取消
+    # 第一轮：标注 w1 后取消
     snap1 = mgr.start_library_job()
     self.assertIn(snap1["status"], ("queued", "running"))
     # 并发重复触发必须抛 409

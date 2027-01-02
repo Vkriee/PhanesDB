@@ -98,7 +98,8 @@ class PhanesDBCoreServer(_LifecycleMixin, _PrewarmAndScanMixin, _HttpProtocolMix
     self.ai_threshold_refresher = ThresholdFtsRefresher()
     self.ai_worker_client = TaggerWorkerClient(ai_venv_path=str(ai_cfg.get("ai_venv_path") or ".venv"),
       project_root=PROJECT_ROOT, pacing_mode=str(ai_cfg.get("pacing_mode") or "balanced"),
-      fp16_enabled=bool(ai_cfg.get("fp16_enabled", False)))
+      fp16_enabled=bool(ai_cfg.get("fp16_enabled", False)),
+      hardware_backend=str(ai_cfg.get("hardware_backend") or "auto"))
     self.ai_job_manager = AiTaggingJobManager(db_provider=self.db.get_db, worker_client=self.ai_worker_client,
       broadcast_cb=self.broadcast_sync, settings_provider=load_app_settings,
       on_library_changed=self.schedule_bootstrap_snapshot_refresh)

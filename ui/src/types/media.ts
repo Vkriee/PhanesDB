@@ -69,7 +69,7 @@ export interface WorkItem {
   series_is_locked?: number | boolean
   /** 本地 AI 分级元数据 */
   rating_level?: WorkRatingLevel | ''
-  /** 本地 AI 打标失败元信息（仅失败作品虚拟文件夹注入） */
+  /** 本地 AI 标注失败元信息（仅失败作品虚拟文件夹注入） */
   ai_error_message?: string
   ai_failed_media_count?: number
   ai_failed_at?: number

@@ -11,7 +11,7 @@ import threading
 import time
 from typing import Any, Callable, TextIO
 
-_COLD_LOAD_CMDS: frozenset[str] = frozenset({"run_batch_tagger", "load_profile", "run_batch_face"})
+_COLD_LOAD_CMDS: frozenset[str] = frozenset({"run_batch_tagger", "load_profile"})
 DEFAULT_BACKOFF_SCHEDULE_S: tuple[float, ...] = (0.3, 0.8)
 
 @dataclass(frozen=True)

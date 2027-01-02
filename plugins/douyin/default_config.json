@@ -29,6 +29,7 @@
     "crawl_favorites": true,
     "traverse_skip_favorites": false,
     "crawl_uncategorized_favorites": true,
+    "enable_local_favorites": false,
     "disabled_collects_ids": [],
     "known_collects": [],
     "video_quality": "orig",

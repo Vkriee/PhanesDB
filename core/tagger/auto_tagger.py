@@ -1,5 +1,5 @@
-# @role: 新入库作品下载完成校验与防抖自动 AI 打标调度器
-"""新入库作品自动 AI 打标调度器（硬约束：必须等单个作品全部媒体落盘完成后再打标）。
+# @role: 新入库作品下载完成校验与防抖自动 AI 标注调度器
+"""新入库作品自动 AI 标注调度器（硬约束：必须等单个作品全部媒体落盘完成后再标注）。
 
 职责与不变量：
 1. 关闭态零开销：`ai_tagging.auto_tag_on_ingest` 为 `False` 时，`notify_work_event` 立即 O(1) 返回。
@@ -10,7 +10,7 @@
    - `media_files` 为空或数量 `< works.media_count` -> 暂缓重试；
    - 任一媒体文件缺失、字节为 0、或存在 `.part`/`.tmp` 临时文件 -> 暂缓重试。
 4. 有界防泄漏队列：上限 `max_pending`、最大重试 `max_retries`、存活上限 `ttl_sec`。
-5. 全库任务忙碌时自动退避，绝不与全库一键打标抢 GPU。
+5. 全库任务忙碌时自动退避，绝不与全库一键标注抢 GPU。
 """
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ def is_work_download_complete(db: Any, work_id: int) -> tuple[bool, str]:
   return True, "ready"
 
 class AutoIngestTagger:
-  """监听新入库与落盘事件，在作品全部媒体完成后防抖自动打标。"""
+  """监听新入库与落盘事件，在作品全部媒体完成后防抖自动标注。"""
 
   def __init__(self, *, hub: Any, worker_client: Any, settings_getter: Callable[[], dict[str, Any]] | None = None,
     emit_ws: Callable[[dict[str, Any]], None] | None = None, on_library_changed: Callable[[], None] | None = None,
@@ -367,7 +367,6 @@ class AutoIngestTagger:
       return
 
     ai_cfg = self._get_ai_cfg()
-    enable_face = bool(ai_cfg.get("enable_face_extract", False))
     run_ai_cfg = dict(ai_cfg)
     run_ai_cfg["pacing_mode"] = "balanced"
     run_ai_cfg["allow_live_pacing_switch"] = False
@@ -391,7 +390,7 @@ class AutoIngestTagger:
             except Exception:
               continue
             opts = TaggingJobOptions(source=src, creator_id=None, work_ids=sorted(set(wids)), enable_wd14=True,
-              enable_face_extract=enable_face, gallery_sampling="adaptive", include_video_keyframes=True)
+              gallery_sampling="adaptive", include_video_keyframes=True)
             result: PipelineResult = await self._pipeline_runner(db=db, worker_client=self._worker_client, options=opts,
               ai_settings=run_ai_cfg, cancel_event=cancel_event)
             if result.updated_work_ids:

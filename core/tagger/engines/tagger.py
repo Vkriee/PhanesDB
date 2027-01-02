@@ -95,7 +95,7 @@ def _detect_input_dtype(session: Any) -> np.dtype[Any]:
   return np.dtype(np.float16) if "float16" in raw_type else np.dtype(np.float32)
 
 class OnnxTaggerEngine:
-  """纯 ONNX 多标签打标引擎：所有预处理/阈值/激活规则均由 ModelProfile 驱动。"""
+  """纯 ONNX 多标签标注引擎：所有预处理/阈值/激活规则均由 ModelProfile 驱动。"""
 
   def __init__(self, profile: ModelProfile, *, models_root: str | None = None, session: Any | None = None,
     labels: Sequence[TagLabelSpec] | None = None, provider: str = "CPUExecutionProvider", device_id: int = 0,

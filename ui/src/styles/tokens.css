@@ -170,6 +170,7 @@
 /* 浅色模式：SVG 图标本身统一纯黑（不改组件背景色及次要/弱化文字），保留深底/主色实底/语义状态图标原色 */
 :where(:root[data-theme-mode='light'], .theme-light) svg { color: var(--text-primary); }
 :is(:root[data-theme-mode='light'], .theme-light) :is(.st-win-close:hover, .win-btn.close:hover, .center-pause-indicator,
+  .long-video-controls, .lv-center-pause,
   .strip-pause-badge, .cluster-video-badge, .tf-vid-dot, .tfct-video-badge, .ai-failed-badge, .sts-act-btn, .trash-act-btn, .tfct-act-btn,
   .sts-action-pill, .hero-drag-tip, .select-check, .col-checkbox.checked, .fav-checkbox.checked, .ssd-submit-btn.is-ready,
   .floating-strip-btn.active, .hunt-go-btn, .sho-empty-cta, .ctrl-action-btn.accent, .dock-action-btn.accent, .sap-btn-accent,
@@ -182,7 +183,7 @@
 /* 沉浸模式深色模式：SVG 图标本身统一纯白（不改图标背景色及次要/弱化提示文字），保留实底高对比与语义状态图标原色 */
 :where(:root[data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) svg { color: var(--text-primary); }
 :is(:root[data-ui-layout='spatial']:not([data-theme-mode='light']):not(.theme-light)) :is(.st-win-close:hover, .win-btn.close:hover,
-  .center-pause-indicator, .strip-pause-badge, .cluster-video-badge, .tf-vid-dot, .tfct-video-badge, .ai-failed-badge, .sts-act-btn,
+  .center-pause-indicator, .long-video-controls, .lv-center-pause, .strip-pause-badge, .cluster-video-badge, .tf-vid-dot, .tfct-video-badge, .ai-failed-badge, .sts-act-btn,
   .trash-act-btn, .tfct-act-btn, .sts-action-pill, .hero-drag-tip, .select-check, .col-checkbox.checked, .fav-checkbox.checked,
   .ssd-submit-btn.is-ready, .floating-strip-btn.active, .hunt-go-btn, .sho-empty-cta, .ctrl-action-btn.accent, .dock-action-btn.accent,
   .sap-btn-accent, .tb-pill.accent, .ai-btn-primary, .verify-btn.primary, .thumb-dot, .orb-quick-btn.is-stop, .sap-credit-badge,

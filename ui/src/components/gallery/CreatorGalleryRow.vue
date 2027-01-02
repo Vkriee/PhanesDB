@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, shallowRef } from 'vue'
 import { avatarUrl, formatDuration, formatNumber, formatRelativeSync, formatRelativeUpdate, thumbUrl } from '../../api'
+import { formatMultiPartVideoBadge } from '../../composables/detail/longVideoFormatters'
 import { ICONS } from '../../icons'
 import type { CreatorItem, WorkItem } from '../../types'
 import { formatDouyinSecUid } from '../../utils/targetExtractor'
@@ -167,7 +168,7 @@ function onRowClick() {
           </div>
           <div v-else-if="w.has_video" class="media-badge">
             <span>▶</span>
-            <span>{{ formatDuration(w.cover_duration_ms) }}</span>
+            <span>{{ w.media_count > 1 ? formatMultiPartVideoBadge(w.media_count, w.cover_duration_ms) : formatDuration(w.cover_duration_ms) }}</span>
           </div>
           <div v-else-if="w.media_count > 1" class="media-badge">
             <span>▣</span>

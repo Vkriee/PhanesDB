@@ -1,6 +1,6 @@
 """
 迁移 035：升级各插件独立媒体库至 Schema v13（为 media_ai_state 新增 wd_precision 列、
-回填历史已打标行为 'fp32'，并创建 idx_media_ai_state_wd_model_precision 联合索引）。
+回填历史已标注行为 'fp32'，并创建 idx_media_ai_state_wd_model_precision 联合索引）。
 
 特性：
 1. 修改数据库前严格调用 create_migration_backup() 备份待迁移数据库（排除 hunter_sessions.db）；

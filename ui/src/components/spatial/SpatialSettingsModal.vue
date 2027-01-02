@@ -11,6 +11,7 @@ import type {
   AppSettings,
   CacheStats,
   CdpHubStatus,
+  LongVideoPreferences,
   PluginItem,
   SummaryCounts,
   UpdateStatus,
@@ -23,6 +24,7 @@ import AppearanceSettingsCard from '../settings/AppearanceSettingsCard.vue'
 import StorageAndUpdateCard from '../settings/StorageAndUpdateCard.vue'
 import SettingsAboutPane from './SettingsAboutPane.vue'
 import SettingsClusterLayoutCard from './SettingsClusterLayoutCard.vue'
+import SettingsDetailPane from './SettingsDetailPane.vue'
 import SettingsGeneralPane from './SettingsGeneralPane.vue'
 import SettingsMindMapCard from './SettingsMindMapCard.vue'
 import SettingsNlSearchPane from './SettingsNlSearchPane.vue'
@@ -51,6 +53,7 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'updatePref', key: keyof AppSettings['preferences'], value: any): void
   (e: 'updateWallpaper', patch: Partial<WallpaperPreferences>): void
+  (e: 'updateLongVideoPref', patch: Partial<LongVideoPreferences>): void
   (e: 'updatePluginsGlobal', patch: Record<string, any>): Promise<void> | void
   (e: 'update:cdpHubStatus', status: CdpHubStatus): void
   (e: 'reorderPlugins', order: string[]): void
@@ -250,6 +253,10 @@ watch(
             <SettingsWallpaperPane v-else-if="activeSection === 'wallpaper'" key="wallpaper"
               :wallpaper="resolvedWallpaper" :is-light-theme="themeApi.computedTheme.value.effectiveMode === 'light'"
               @update-wallpaper="(patch) => emit('updateWallpaper', patch)" @notify="(msg) => emit('notify', msg)" />
+
+            <SettingsDetailPane v-else-if="activeSection === 'detail'" key="detail"
+              :long-video-prefs="settings.preferences.long_video"
+              @update-long-video-pref="(patch) => emit('updateLongVideoPref', patch)" />
 
             <CatsGlobalConfigView v-else-if="activeSection === 'models'" key="models" embedded :plugins="plugins"
               :plugins-global="settings.plugins_global" :allowed-page-ids="MODELS_PAGE_IDS" active-page-id="llm"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { formatDuration, thumbUrl } from '../api'
+import { formatMultiPartVideoBadge } from '../composables/detail/longVideoFormatters'
 import { subscribeLibraryDelta } from '../composables/libraryDeltaBus'
 import { useGridDragSelect } from '../composables/useGridDragSelect'
 import { useJustifiedLayout, type LayoutCell } from '../composables/useJustifiedLayout'
@@ -447,7 +448,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-else-if="cell.item.has_video" class="media-badge">
               <span>▶</span>
-              <span>{{ formatDuration(cell.item.cover_duration_ms) }}</span>
+              <span>{{ !pageMode && cell.item.media_count > 1 ? formatMultiPartVideoBadge(cell.item.media_count, cell.item.cover_duration_ms) : formatDuration(cell.item.cover_duration_ms) }}</span>
             </div>
             <div v-else-if="!pageMode && cell.item.media_count > 1" class="media-badge">
               <span>▣</span>

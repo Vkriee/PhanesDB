@@ -34,6 +34,8 @@ class SourceCapabilities:
   id_timestamp_codec: str | None = None
   work_url_templates: dict[str, Any] = field(default_factory=dict)
   supports_sidecar_audio: bool = False
+  supports_video_sidecars: bool = False
+  supports_long_video_ui: bool = False
   work_moves_across_creators: bool = False
   match_favorites_by_folder: bool = False
   favorites_subdir_name: str = ""
@@ -91,6 +93,8 @@ class SourceCapabilities:
       skip_eager_dimension_probe=bool(manifest.get("skip_eager_dimension_probe", False)),
       work_as_folder=bool(manifest.get("work_as_folder", False)), id_timestamp_codec=id_codec,
       work_url_templates=clean_tpls, supports_sidecar_audio=bool(manifest.get("supports_sidecar_audio", False)),
+      supports_video_sidecars=bool(manifest.get("supports_video_sidecars", False)),
+      supports_long_video_ui=bool(manifest.get("supports_long_video_ui", False)),
       work_moves_across_creators=bool(manifest.get("work_moves_across_creators", False)),
       match_favorites_by_folder=bool(manifest.get("match_favorites_by_folder", False)),
       favorites_subdir_name=favorites_subdir_name,

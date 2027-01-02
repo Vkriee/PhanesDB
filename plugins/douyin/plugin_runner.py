@@ -33,13 +33,13 @@ try:
   from . import config
   from .api_client import (DouyinApiClient, DouyinAuthError, DouyinVerificationRequiredError, inspect_douyin_cookies)
   from .library_index import Library
-  from .spider import CreatorSpider, FavoritesSpider, set_event_emitter
+  from .spider import CreatorSpider, FavoritesSpider, flush_local_favorite_unfavorites, set_event_emitter
 except ImportError:
   from chrome import chrome
   import config
   from api_client import (DouyinApiClient, DouyinAuthError, DouyinVerificationRequiredError, inspect_douyin_cookies)
   from library_index import Library
-  from spider import CreatorSpider, FavoritesSpider, set_event_emitter
+  from spider import CreatorSpider, FavoritesSpider, flush_local_favorite_unfavorites, set_event_emitter
 
 _active_api_client: DouyinApiClient | None = None
 _chrome_launched: bool = False
@@ -170,6 +170,26 @@ async def _run_round(args: argparse.Namespace, effective_mode: str, round_num: i
   try:
     max_conc = 1 if api_client is not None else max(1, int(getattr(config, "chrome_max_tabs", 2)))
     await engine.run(spiders, max_concurrent_spiders=max_conc)
+    if (
+      bool(getattr(config, "enable_local_favorites", False))
+      and (stop_event is None or not stop_event.is_set())
+    ):
+      local_candidates: dict[str, int] = {}
+      fav_uid = config.auth_uid
+      for sp in spiders:
+        if isinstance(sp, FavoritesSpider):
+          local_candidates.update(getattr(sp, "_local_fav_uncollect_candidates", {}) or {})
+          if getattr(sp, "self_uid", ""):
+            fav_uid = str(sp.self_uid)
+      if local_candidates:
+        uncollect_fn = (
+          (lambda aid, *, aweme_type=0, uid="": api_client.uncollect_aweme(aid, aweme_type=aweme_type, uid=uid, pause_on_verify=False))
+          if api_client is not None
+          else (lambda aid, *, aweme_type=0, uid="": chrome.uncollect_via_active_cdp(aid, aweme_type=aweme_type, uid=uid))
+        )
+        await flush_local_favorite_unfavorites(
+          local_candidates, uid=fav_uid, uncollect_fn=uncollect_fn, stop_event=stop_event,
+        )
   except DouyinAuthError as ex:
     msg = str(ex) or "抖音登录态已失效，请重新同步或粘贴 Cookie"
     emit_event("auth_error", {"kind": "cookie", "reason": "login_expired", "message": msg})

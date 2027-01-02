@@ -2,6 +2,16 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Comput
 import { api } from '../api.ts'
 import type { DetailContext, MediaFileItem, WorkDetail, WorkItem } from '../types'
 
+export interface LongVideoShortcutActions {
+  togglePlay?: () => void
+  seekBy?: (deltaSec: number) => void
+  adjustVolume?: (delta: number) => void
+  toggleMute?: () => void
+  toggleFullscreen?: () => void
+  toggleDanmaku?: () => void
+  toggleSubtitle?: () => void
+}
+
 interface UseDetailNavigationDeps {
   context: ComputedRef<DetailContext>
   detail: Ref<WorkDetail | null>
@@ -25,6 +35,9 @@ interface UseDetailNavigationDeps {
   hasPrevChapter?: ComputedRef<boolean>
   hasNextChapter?: ComputedRef<boolean>
   shortcutsPaused?: Ref<boolean> | ComputedRef<boolean>
+  /** 长视频模式：快捷键切换为定位/音量/弹幕/字幕/全屏路由，Shift+←/→ 与 PgUp/PgDn 切作品 */
+  isLongVideoMode?: Ref<boolean> | ComputedRef<boolean>
+  longVideoActions?: LongVideoShortcutActions
 }
 
 /** 根据期望的 media_index 在作品媒体列表中查找目标分页下标，未命中时安全钳位到 [0, list.length - 1] */
@@ -215,12 +228,84 @@ export function useDetailNavigation(deps: UseDetailNavigationDeps) {
     return true
   }
 
+  function stepWork(dir: -1 | 1) {
+    deps.onNotifyManualPageChange()
+    const targetIdx = deps.context.value.currentIndex + dir
+    if (targetIdx < 0 || targetIdx >= deps.context.value.items.length) return
+    const target = resolveWorkStepTarget(deps.context.value.items[targetIdx], dir < 0 ? 'prev' : 'next')
+    pendingLandOnLastMedia = target.landOnLastMedia
+    deps.onEmitChangeIndex(targetIdx, target.mediaIndex)
+  }
+
+  function handleLongVideoKey(ev: KeyboardEvent): boolean {
+    const acts = deps.longVideoActions
+    if (!acts) return false
+    const hasMod = ev.ctrlKey || ev.altKey || ev.metaKey
+    if (hasMod) return false
+    switch (ev.key) {
+      case 'ArrowLeft':
+        ev.preventDefault()
+        if (ev.shiftKey) stepWork(-1)
+        else acts.seekBy?.(-5)
+        return true
+      case 'ArrowRight':
+        ev.preventDefault()
+        if (ev.shiftKey) stepWork(1)
+        else acts.seekBy?.(5)
+        return true
+      case 'PageUp':
+        ev.preventDefault()
+        stepWork(-1)
+        return true
+      case 'PageDown':
+        ev.preventDefault()
+        stepWork(1)
+        return true
+      case 'ArrowUp':
+        ev.preventDefault()
+        acts.adjustVolume?.(0.05)
+        return true
+      case 'ArrowDown':
+        ev.preventDefault()
+        acts.adjustVolume?.(-0.05)
+        return true
+      case 'm':
+      case 'M':
+        ev.preventDefault()
+        acts.toggleMute?.()
+        return true
+      case 'f':
+      case 'F':
+        ev.preventDefault()
+        acts.toggleFullscreen?.()
+        return true
+      case 'd':
+      case 'D':
+        ev.preventDefault()
+        acts.toggleDanmaku?.()
+        return true
+      case 'c':
+      case 'C':
+        ev.preventDefault()
+        acts.toggleSubtitle?.()
+        return true
+      default:
+        if (ev.code === 'Space' || ev.key === ' ') {
+          ev.preventDefault()
+          acts.togglePlay?.()
+          return true
+        }
+        return false
+    }
+  }
+
   function onKeydown(ev: KeyboardEvent) {
     if (ev.defaultPrevented || deps.shortcutsPaused?.value) return
     const target = ev.target as HTMLElement | null
     const tag = target?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
     if (deps.stripMode?.value && handleStripKey(ev)) return
+    if (deps.isLongVideoMode?.value && handleLongVideoKey(ev)) return
     if (ev.key === 'Escape') {
       ev.preventDefault()
       deps.onEmitClose()

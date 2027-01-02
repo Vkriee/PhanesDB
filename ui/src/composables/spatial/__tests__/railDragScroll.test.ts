@@ -488,6 +488,24 @@ test('useRailDragScroll brakes inertia, notifies onInertiaEnd, and suppresses cl
     assert.equal(drag.isDragging.value, false)
     assert.equal(dragEnds.length, dragEndsBeforeCancel + 1)
     assert.equal(dragEnds.at(-1)?.willCoast, false)
+
+    // E. Shift+左键 / Ctrl+Shift+左键留给框选，不触发拖拽滚动
+    const shiftScrollBefore = scroll.scrollLeft
+    mockNow = 5000
+    root.dispatch('pointerdown', { pointerId: 7, button: 0, pointerType: 'mouse', shiftKey: true, clientX: 600, target: cardTarget })
+    mockNow = 5016
+    fakeWindow.dispatch('pointermove', { pointerId: 7, buttons: 1, shiftKey: true, clientX: 500, preventDefault: () => {} })
+    assert.equal(drag.isDragging.value, false)
+    assert.equal(scroll.scrollLeft, shiftScrollBefore)
+    fakeWindow.dispatch('pointerup', { pointerId: 7, clientX: 500 })
+
+    mockNow = 5100
+    root.dispatch('pointerdown', { pointerId: 8, button: 0, pointerType: 'mouse', shiftKey: true, ctrlKey: true, clientX: 600, target: cardTarget })
+    mockNow = 5116
+    fakeWindow.dispatch('pointermove', { pointerId: 8, buttons: 1, shiftKey: true, ctrlKey: true, clientX: 500, preventDefault: () => {} })
+    assert.equal(drag.isDragging.value, false)
+    assert.equal(scroll.scrollLeft, shiftScrollBefore)
+    fakeWindow.dispatch('pointerup', { pointerId: 8, clientX: 500 })
   } finally {
     ;(globalThis as Record<string, unknown>).window = prevWindow
     ;(globalThis as Record<string, unknown>).Element = prevElement

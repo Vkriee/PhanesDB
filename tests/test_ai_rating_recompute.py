@@ -105,7 +105,7 @@ def _seed_media_ai(db: MediaDatabase, *, media_id: int, work_id: int, wd_done: i
   tags: list[tuple[str, float, str, str]] | None = None) -> None:
   conn = db._get_conn()
   conn.execute(
-    "INSERT INTO media_ai_state " "(media_id, work_id, wd_done, wd_model, wd_precision, wd14_rating_json, " "face_done, face_model, rating_level, rating_scores_json, updated_at) " "VALUES (?, ?, ?, 'wd-eva02-large-v3', 'fp16', ?, 0, '', ?, ?, 100)",
+    "INSERT INTO media_ai_state " "(media_id, work_id, wd_done, wd_model, wd_precision, wd14_rating_json, " "rating_level, rating_scores_json, updated_at) " "VALUES (?, ?, ?, 'wd-eva02-large-v3', 'fp16', ?, ?, ?, 100)",
     (media_id, work_id, wd_done, wd14_rating_json, rating_level, rating_scores_json))
   for tname, score, ns, tr in tags or ():
     conn.execute("INSERT INTO ai_media_tags (media_id, work_id, tag_name, score) VALUES (?, ?, ?, ?)",
@@ -119,7 +119,7 @@ def _seed_work_summary(db: MediaDatabase, *, work_id: int, rating_level: str = "
   rating_locked: int = 0) -> None:
   conn = db._get_conn()
   conn.execute(
-    "INSERT INTO work_ai_summary (work_id, rating_level, rating_locked, face_count, tagged_media_count, updated_at) " "VALUES (?, ?, ?, 0, 1, 100)",
+    "INSERT INTO work_ai_summary (work_id, rating_level, rating_locked, tagged_media_count, updated_at) " "VALUES (?, ?, ?, 1, 100)",
     (work_id, rating_level, rating_locked))
   conn.commit()
 

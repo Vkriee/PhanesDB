@@ -11,6 +11,7 @@ from core.creeper import BaseSpider, Request, Response, logger
 
 try:
   from . import cdp_client, config, tab_listener
+  from .api_client import DouyinAuthError, DouyinVerificationRequiredError
   from .chrome import chrome
   from .media_pipeline import handle_download_error, resolve_original_play_response, save_media_response
   from .tab_controller import DouyinTab
@@ -18,6 +19,7 @@ except ImportError:
   import cdp_client
   import config
   import tab_listener
+  from api_client import DouyinAuthError, DouyinVerificationRequiredError
   from chrome import chrome
   from media_pipeline import handle_download_error, resolve_original_play_response, save_media_response
   from tab_controller import DouyinTab
@@ -118,6 +120,62 @@ async def flush_pending_moves(tab: DouyinTab, *, queue_path: str = config.PENDIN
 
   logger.info("DouyinMove", "finish", f"待办移动收藏夹处理完毕: 成功 {succeeded} 条，暂留 {len(remaining)} 条")
   return succeeded
+
+async def flush_local_favorite_unfavorites(
+  candidates: dict[str, int],
+  *,
+  uid: str = "",
+  queue_path: str = config.PENDING_UNFAVORITE_PATH,
+  delay_sec: float = 1.0,
+  uncollect_fn: Callable[..., Any] | None = None,
+  stop_event: asyncio.Event | None = None,
+) -> tuple[int, int]:
+  """在本地收藏夹全部下载完成后批量取消在线收藏；失败或风控时写入既有待办队列供下次重试。"""
+  items: list[tuple[str, int]] = []
+  seen: set[str] = set()
+  for raw_id, raw_type in (candidates or {}).items():
+    aid = str(raw_id or "").strip()
+    if not aid or aid in seen:
+      continue
+    seen.add(aid)
+    items.append((aid, int(raw_type or 0)))
+  if not items or (stop_event is not None and stop_event.is_set()):
+    return 0, 0
+
+  executor = uncollect_fn or chrome.uncollect_via_active_cdp
+  logger.info("DouyinLocalFav", "start", f"本地收藏夹下载完成，开始自动取消 {len(items)} 条作品的网站收藏...")
+  succeeded = 0
+  queued = 0
+  for idx, (aid, atype) in enumerate(items):
+    if stop_event is not None and stop_event.is_set():
+      break
+    try:
+      ok, sc, msg = await executor(aid, aweme_type=atype, uid=uid)
+    except (DouyinAuthError, DouyinVerificationRequiredError) as ex:
+      rest = items[idx:]
+      for rem_id, rem_type in rest:
+        config.enqueue_pending_unfavorite(rem_id, aweme_type=rem_type, path=queue_path)
+      queued += len(rest)
+      logger.warning("DouyinLocalFav", "auth", f"自动取消收藏遇登录/验证异常，剩余 {len(rest)} 条已写入待办队列: {ex}")
+      break
+    except asyncio.CancelledError:
+      raise
+    except Exception as ex:
+      ok, sc, msg = False, -1, str(ex)
+
+    if ok:
+      succeeded += 1
+      logger.info("DouyinLocalFav", "save", f"已自动取消网站收藏: {aid}")
+    else:
+      config.enqueue_pending_unfavorite(aid, aweme_type=atype, path=queue_path)
+      queued += 1
+      logger.warning("DouyinLocalFav", "warn", f"自动取消收藏失败 ({aid}, code={sc}, {msg})，已写入待办队列待下次重试")
+
+    if idx < len(items) - 1 and delay_sec > 0:
+      await asyncio.sleep(random.uniform(delay_sec * 0.85, delay_sec * 1.25))
+
+  logger.info("DouyinLocalFav", "finish", f"本地收藏夹自动取消收藏完成: 成功 {succeeded} 条，入队待重试 {queued} 条")
+  return succeeded, queued
 
 class _BaseDouyinSpider(BaseSpider):
   def __init__(self, target_label: str, *, max_pages: int | None = None) -> None:

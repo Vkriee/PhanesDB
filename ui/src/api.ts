@@ -185,7 +185,6 @@ export const api = {
       sort_by?: string
       rating_level?: WorkRatingLevel | string
       work_kind?: 'all' | 'works' | 'galleries'
-      has_faces?: boolean
       offset?: number
       limit?: number
     },
@@ -202,7 +201,6 @@ export const api = {
     if (params.sort_by) q.set('sort_by', params.sort_by)
     if (params.rating_level) q.set('rating_level', params.rating_level)
     if (params.work_kind && params.work_kind !== 'all') q.set('work_kind', params.work_kind)
-    if (params.has_faces) q.set('has_faces', 'true')
     if (params.offset !== undefined) q.set('offset', String(params.offset))
     if (params.limit !== undefined) q.set('limit', String(params.limit))
     return apiGet<WorksStreamResponse>(`/api/works?${q.toString()}`, signal)
@@ -571,7 +569,7 @@ export const api = {
     apiPost<{ ok: boolean }>('/api/system/open', { action, target }),
   openNewWindow: () => apiPost<{ ok: boolean }>('/api/window/new'),
 
-  // ==================== 本地 AI 自动打标 ====================
+  // ==================== 本地 AI 自动标注 ====================
   aiTagRuntime: (signal?: AbortSignal) => apiGet<AiRuntimeStatus>('/api/ai-tag/runtime', signal),
   aiTagModelsCoverage: (signal?: AbortSignal) =>
     apiGet<AiModelsCoverageResponse>('/api/ai-tag/models/coverage', signal),
@@ -584,7 +582,6 @@ export const api = {
     apiPost<{ ok: boolean; model_id: string }>('/api/ai-tag/models/download/cancel', { model_id: modelId }),
   aiTagSwitchModels: (payload: {
     active_wd_model?: string
-    active_face_model?: string
     pacing_mode?: AiPacingMode
     fp16_enabled?: boolean
     questionable_as_r18?: boolean

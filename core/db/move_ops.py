@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING, Any
 
 from . import move_fs as _move_fs
 from .queries_audio import is_path_within_root
+from .sidecars import (SIDECARS_DIR_NAME, is_work_sidecars_shared, move_or_link_work_video_sidecars,
+  rewrite_sidecar_extra_metadata_paths, rollback_move_ops_entries)
 
 if TYPE_CHECKING:
   from .database import MediaDatabase
@@ -327,6 +329,7 @@ def move_work_to_creator(db: MediaDatabase, work_row_id: int, target_folder: dic
   new_cover_rel = old_cover_rel
   new_extra_meta = dict(extra_meta)
   moved_files_count = 0
+  rollback_ops: list[tuple[str, str, bool]] = []
 
   if is_folder_work:
     old_work_dir_rel = _resolve_work_folder_rel([str(m["rel_path"] or "") for m in media_list], old_cover_rel,
@@ -376,7 +379,6 @@ def move_work_to_creator(db: MediaDatabase, work_row_id: int, target_folder: dic
         except Exception:
           continue
 
-    rollback_ops: list[tuple[str, str, bool]] = []
     try:
       for m in media_list:
         old_rel = _norm_rel(str(m["rel_path"] or ""))
@@ -397,7 +399,10 @@ def move_work_to_creator(db: MediaDatabase, work_row_id: int, target_folder: dic
         new_media_rels[int(m["id"])] = new_rel
 
       if old_cover_rel:
-        new_cover_rel = f"{target_folder_rel}/{os.path.basename(old_cover_rel)}"
+        sc_prefix = f"{old_creator_folder_rel}/{SIDECARS_DIR_NAME}/".lower()
+        new_cover_rel = (_rewrite_rel_prefix(old_cover_rel, old_creator_folder_rel, target_folder_rel)
+          if old_creator_folder_rel and old_cover_rel.lower().startswith(sc_prefix)
+          else f"{target_folder_rel}/{os.path.basename(old_cover_rel)}")
 
       if old_audio_rel:
         new_audio_rel = f"{target_folder_rel}/{os.path.basename(old_audio_rel)}"
@@ -412,17 +417,19 @@ def move_work_to_creator(db: MediaDatabase, work_row_id: int, target_folder: dic
           new_audio_dict = dict(audio_info or {})
           new_audio_dict["rel_path"] = new_audio_rel
           new_extra_meta["audio"] = new_audio_dict
+
+      if old_creator_folder_rel and target_folder_rel and work_id_str:
+        src_dir_abs = db._join_library_path(old_creator_folder_rel)
+        dst_dir_abs = db._join_library_path(target_folder_rel)
+        if is_path_within_root(src_dir_abs, library_root) and is_path_within_root(dst_dir_abs, library_root):
+          sidecars_shared = is_work_sidecars_shared(conn, source, work_id_str, wid, old_creator_folder_rel)
+          if move_or_link_work_video_sidecars(src_dir_abs, dst_dir_abs, work_id_str, keep_source=sidecars_shared,
+            rollback_ops=rollback_ops):
+            moved_files_count += 1
+          new_extra_meta = rewrite_sidecar_extra_metadata_paths(new_extra_meta, old_creator_folder_rel,
+            target_folder_rel)
     except Exception:
-      for orig_abs, moved_abs, copied_only in reversed(rollback_ops):
-        try:
-          if copied_only:
-            if os.path.isfile(moved_abs):
-              os.remove(moved_abs)
-          elif os.path.isfile(moved_abs) and not os.path.exists(orig_abs):
-            os.makedirs(os.path.dirname(orig_abs), exist_ok=True)
-            shutil.move(moved_abs, orig_abs)
-        except OSError:
-          pass
+      rollback_move_ops_entries(rollback_ops)
       raise
 
   if isinstance(extra_metadata_patch, dict) and extra_metadata_patch:
@@ -489,6 +496,7 @@ def move_work_to_creator(db: MediaDatabase, work_row_id: int, target_folder: dic
       conn.commit()
     except Exception:
       conn.rollback()
+      rollback_move_ops_entries(rollback_ops)
       raise
 
   db._invalidate_media_path_cache(wid)

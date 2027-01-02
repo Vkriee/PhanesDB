@@ -1,10 +1,10 @@
-# @role: 文件夹级 AI 打标任务队列、互斥锁与 500ms~1s 节流 WS 广播器
-"""文件夹级本地 AI 打标异步任务调度器（对齐 `core/series/job_manager.py`）。
+# @role: 文件夹级 AI 标注任务队列、互斥锁与 500ms~1s 节流 WS 广播器
+"""文件夹级本地 AI 标注异步任务调度器（对齐 `core/series/job_manager.py`）。
 
 职责与不变量：
 1. 维护内存 LRU 任务表（上限 50 条，绝不淘汰活跃任务）与 `(source, creator_id)` 活跃互斥索引，
    同文件夹并发重复触发同步抛出 `AiTaggingConflictError`（409 Conflict + 在途 `active_job_id`）。
-2. GPU 批打标经 `asyncio.Semaphore(1)` 串行排队，杜绝多文件夹并发抢显存卡顿桌面。
+2. GPU 批标注经 `asyncio.Semaphore(1)` 串行排队，杜绝多文件夹并发抢显存卡顿桌面。
 3. 经 `broadcast_cb`（对接 `server.broadcast_sync`）以 `500ms~1s` 窗口节流合并广播
    `ai_tag_progress` 与 `work_tags_updated`，终态立刻推送 `ai_tag_done`。
 4. 提供 `restore()` 支持前端页面切走切回后无缝恢复在途/近期任务状态，提供 `cancel_all()` 供停机清理。
@@ -29,7 +29,7 @@ DEFAULT_WS_THROTTLE_S = 0.6  # 600ms，位于 500ms~1s 节流合并区间
 ACTIVE_STATUSES = frozenset({"queued", "running"})
 
 class AiTaggingConflictError(RuntimeError):
-  """同一 `(source, creator_id)` 文件夹已有在途打标任务时抛出的 409 互斥异常。"""
+  """同一 `(source, creator_id)` 文件夹已有在途标注任务时抛出的 409 互斥异常。"""
 
   status_code: int = 409
 
@@ -37,11 +37,11 @@ class AiTaggingConflictError(RuntimeError):
     self.source = str(source)
     self.creator_id = int(creator_id)
     self.active_job_id = str(active_job_id)
-    super().__init__(f"文件夹 ({self.source}, {self.creator_id}) 已有进行中的 AI 打标任务：{self.active_job_id}")
+    super().__init__(f"文件夹 ({self.source}, {self.creator_id}) 已有进行中的 AI 标注任务：{self.active_job_id}")
 
 @dataclass
 class AiTaggingJobState:
-  """单个文件夹 AI 打标任务的实时状态快照。"""
+  """单个文件夹 AI 标注任务的实时状态快照。"""
 
   job_id: str
   source: str
@@ -55,7 +55,6 @@ class AiTaggingJobState:
   skipped_media: int = 0
   failed_media: int = 0
   active_wd_model: str = ""
-  active_face_model: str = ""
   updated_works_count: int = 0
   errors: list[str] = field(default_factory=list)
   error: str = ""
@@ -68,7 +67,7 @@ class AiTaggingJobState:
       "options": dict(self.options), "total_works": self.total_works, "processed_works": self.processed_works,
       "total_media": self.total_media, "processed_media": self.processed_media, "skipped_media": self.skipped_media,
       "failed_media": self.failed_media, "active_wd_model": self.active_wd_model,
-      "active_face_model": self.active_face_model, "updated_works_count": self.updated_works_count,
+      "updated_works_count": self.updated_works_count,
       "errors": list(self.errors[:10]), "error": self.error, "started_at": self.started_at,
       "updated_at": self.updated_at, "finished_at": self.finished_at}
 
@@ -90,7 +89,7 @@ def _sanitize_error_text(exc: BaseException | str) -> str:
   return text
 
 class AiTaggingJobManager:
-  """文件夹级 AI 打标任务队列、互斥锁与节流 WS 广播管理器。"""
+  """文件夹级 AI 标注任务队列、互斥锁与节流 WS 广播管理器。"""
 
   def __init__(self, *, db_provider: Callable[[str], MediaDatabase], worker_client: TaggerWorkerClient,
     broadcast_cb: Callable[[dict[str, Any]], None] | None = None,
@@ -172,7 +171,7 @@ class AiTaggingJobManager:
     return dict(raw) if isinstance(raw, dict) else {}
 
   def start_job(self, options: TaggingJobOptions) -> AiTaggingJobState:
-    """同步占位互斥并启动文件夹级异步打标任务；同文件夹冲突抛出 `AiTaggingConflictError`。"""
+    """同步占位互斥并启动文件夹级异步标注任务；同文件夹冲突抛出 `AiTaggingConflictError`。"""
     if not isinstance(options, TaggingJobOptions):
       raise TypeError("options 必须为 TaggingJobOptions 实例")
     folder_key = (options.source, int(options.creator_id))
@@ -188,7 +187,7 @@ class AiTaggingJobManager:
     now = int(time.time())
     state = AiTaggingJobState(job_id=job_id, source=options.source, creator_id=options.creator_id, status="queued",
       options=options.to_dict(), active_wd_model=str(ai_cfg.get("active_wd_model") or "wd-eva02-large-v3"),
-      active_face_model=str(ai_cfg.get("active_face_model") or "buffalo_l"), started_at=now, updated_at=now)
+      started_at=now, updated_at=now)
     rt = _JobRuntime(state=state, options=options)
     self._active_folders[folder_key] = job_id
     self._jobs[job_id] = rt

@@ -1,6 +1,6 @@
 <div align="center">
 
-# PhanesDB
+<h1><img src="host/phanesdb.svg" alt="PhanesDB" width="42" height="42" align="absmiddle" />&nbsp;&nbsp;PhanesDB</h1>
 
 **去容器化直接排布的深色无边界沉浸式画廊与多站点媒体库工作台（Windows 10）**
 
@@ -20,7 +20,7 @@
 
 ## 简介
 
-**PhanesDB** 是一款面向 **Windows 10**（实际开发、运行与测试均基于 Windows 10）打造的本地多站点媒体库管理与异步爬虫工作台。主线 UI 聚焦于**去容器化直接排布的深色无边界沉浸式画廊风格（Spatial）**（保留 Classic 经典工作台作为可选兼容模式）。项目采用 **Python 3.14 Async 后端 + SQLite WAL/FTS5 分库引擎 + Vue 3/TypeScript 前端 + C# DWM/WebView2 原生宿主**四端协作架构，致力于在海量图片、图集、动图与音视频规模下提供流畅的浏览、检索、本地 AI 打标与多源收藏同步体验。
+**PhanesDB** 是一款面向 **Windows 10**（实际开发、运行与测试均基于 Windows 10）打造的本地多站点媒体库管理与异步爬虫工作台。主线 UI 聚焦于**去容器化直接排布的深色无边界沉浸式画廊风格（Spatial）**（保留 Classic 经典工作台作为可选兼容模式）。项目采用 **Python 3.14 Async 后端 + SQLite WAL/FTS5 分库引擎 + Vue 3/TypeScript 前端 + C# DWM/WebView2 原生宿主**四端协作架构，致力于在海量图片、图集、动图与音视频规模下提供流畅的浏览、检索、本地 AI 标注与多源收藏同步体验。
 
 ---
 
@@ -47,7 +47,7 @@
 | :---: | :---: |
 | ![漫画视图](预览/漫画视图.png)<br><sub>图集与漫画详情页展示简介、分级、多维标签与统计信息，支持一键进入条漫模式。</sub> | ![漫画视图2](预览/漫画视图2.png)<br><sub>竖向连续条漫阅读视图，配合右侧页码刻度尺流畅翻阅长篇多页作品。</sub> |
 
-### AI 检索、本地打标与同步设置
+### AI 检索、本地标注与同步设置
 
 | 自然语言搜图（风格组合） | 自然语言搜图（角色定位） |
 | :---: | :---: |
@@ -55,11 +55,11 @@
 
 | 本地自动标注标签 | 远端站点图片同步 |
 | :---: | :---: |
-| ![本地自动标注标签](预览/本地自动标注标签.png)<br><sub>基于 ONNX（DirectML/CUDA/CPU）的本地 AI 打标控制台，支持 FP16 加速与防卡顿档位调节。</sub> | ![远端站点图片同步](预览/远端站点图片同步.png)<br><sub>多站点异步爬虫监控面板，支持增量/遍历同步、文件去重复用与实时日志流。</sub> |
+| ![本地自动标注标签](预览/本地自动标注标签.png)<br><sub>基于 ONNX（DirectML/CUDA/CPU）的本地 AI 标注控制台，支持 FP16 加速与防卡顿档位调节。</sub> | ![远端站点图片同步](预览/远端站点图片同步.png)<br><sub>多站点异步爬虫监控面板，支持增量/遍历同步、文件去重复用与实时日志流。</sub> |
 
 | 青少年模式与通用设置 |
 | :---: |
-| ![青少年模式](预览/青少年模式.png)<br><sub>内置青少年模式与细粒度分级过滤（全年龄 / R15 / R18 / R18G），并支持切换深邃空间与经典工作台布局。</sub> |
+| ![青少年模式](预览/青少年模式.png)<br><sub>内置青少年模式与细粒度分级过滤（全年龄 / R15 / R18 / R18G），并支持切换沉浸空间与经典工作台布局。</sub> |
 
 ---
 
@@ -68,21 +68,21 @@
 ### 桌面体验与双壳 UI
 - **Windows 原生无边框桌面宿主**：基于 C# WebView2 + DWM 无边框宿主，支持系统托盘常驻、窗口状态记忆、开机静默自启动与单后端多窗口隔离。
 - **主线沉浸式画廊 UI（Spatial）**：当前主力迭代方向为**去容器化、直接排布的深色无边界沉浸式画廊风格**，以纯透明底与内容优先排布突出作品本身；旧版 Classic 经典工作台（Fluent 风格）仅作可选兼容布局保留，支持锁定最大化与自动隐藏任务栏热区兼容。
-- **动态主题与壁纸系统**：采用 `dark` / `light` / `system` 三态主题体系，支持种子色实时派生、多窗口主题同步与内置动态壁纸（托盘隐藏/失焦自动暂停）。
+- **动态主题与壁纸系统**：采用 `dark` / `light` / `system` 三态主题体系，支持种子色实时派生、多窗口主题同步与动态壁纸（隐藏或切后台自动暂停）。
 
 ### 多源分库与统一检索
 - **站点分库 + 本地源**：各站点插件独立维护 SQLite（WAL + FTS5）分库，并内置本地文件夹源（`local`），通过 `(source, id)` 联邦寻址避免跨源冲突。
 - **全文检索与自然语言增强**：支持标签中英双向扩词、作品 ID/标题/正文检索、分级过滤（`rating:`）、人脸检索（`has:face`）以及多话系列折叠与展平阅读。
 - **30 天软删除回收站**：支持零拷贝软删除、按需恢复与到期自动清理。
 
-### 本地 AI 自动打标（零 PyTorch）
+### 本地 AI 自动标注（零 PyTorch）
 - **隔离推理子进程**：基于 ONNX Runtime（默认 Windows DirectML 通用 GPU 加速，亦支持 CUDA / CPU），集成 WD14 标签预测、分级评估与可选 SCRFD 人脸检测。
 - **低扰动调度**：采用批间 pacing、CPU 预取与微事务落盘，避免抢占桌面显卡与界面渲染；调整展示阈值无需重跑 GPU，异步刷新 FTS5 索引即可生效。
 
 ### 极致性能与工程保障
 - **冷启动零重 I/O**：`/api/bootstrap` 快照秒返，首屏后错峰后台预热与目录对账。
 - **缩略图与 206 流式直出**：WebP 缩略图缓存支持 LRU 淘汰与零 `stat` 热路径命中；视频与音频严格采用 HTTP `206 Partial Content` 分块流式传输。
-- **单向分层与架构门禁**：内置自动化索引生成与 9 项架构门禁检查，保障大仓库演进过程中的模块化边界。
+- **单向分层与架构门禁**：内置自动化索引生成与 8 项架构门禁检查，保障大仓库演进过程中的模块化边界。
 
 ---
 
@@ -133,11 +133,11 @@ flowchart LR
 ## 目录结构
 
 ```text
-PhanesDB-Dev/
+PhanesDB/
 ├── app_host.py             # Python 核心启动与桌面宿主调度入口
 ├── 启动器.pyw               # 兼容启动入口（自动引导 .venv 与环境检查）
 ├── requirements.txt        # Python 核心与本地 AI 运行依赖
-├── core/                   # 后端核心：HTTP/WS 服务、路由、分库 DB、缩略图、AI 打标、插件管理、CDP Hub
+├── core/                   # 后端核心：HTTP/WS 服务、路由、分库 DB、缩略图、AI 标注、插件管理、CDP Hub
 ├── ui/                     # Vue 3 + TypeScript 前端工程与主题引擎
 ├── host/                   # Windows 原生 C# WebView2 宿主与启动器源码
 ├── plugins/                # 多站点爬虫插件（twitter / pixiv / douyin / ehentai / jmcomic / hunter）
@@ -160,7 +160,7 @@ PhanesDB-Dev/
 
 ```powershell
 git clone https://github.com/Vkriee/PhanesDB.git
-cd PhanesDB-Dev
+cd PhanesDB
 ```
 
 **方式 A：一键引导启动（推荐）**  
@@ -223,7 +223,7 @@ Pop-Location
 # 2. 前端类型检查、单元测试与构建
 Push-Location ui; npm.cmd run typecheck; npm.cmd run test:theme; npm.cmd run test:strip; npm.cmd run build; Pop-Location
 
-# 3. 更新代码索引并运行 9 项架构门禁（分层、循环依赖、硬编码色、站点解耦等）
+# 3. 更新代码索引并运行 8 项架构门禁（分层、循环依赖、硬编码色、站点解耦等）
 .\.venv\Scripts\python.exe tools\gen_code_map.py; .\.venv\Scripts\python.exe tools\lint_arch.py
 ```
 

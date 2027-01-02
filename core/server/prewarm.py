@@ -200,7 +200,8 @@ class _PrewarmAndScanMixin:
             continue
           seen_media.add((wsrc, wid))
           try:
-            info = self.db.resolve_media_path_by_work(wid, 0, source=wsrc)
+            thumb_fn = getattr(self.db, "resolve_thumb_source_by_work", None) or self.db.resolve_media_path_by_work
+            info = thumb_fn(wid, 0, source=wsrc)
           except Exception:
             info = None
           if info and info.get("full_path"):

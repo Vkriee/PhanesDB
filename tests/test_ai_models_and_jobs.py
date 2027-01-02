@@ -91,16 +91,8 @@ class TestAiModelsHardwareAndRuntime(unittest.TestCase):
     self._tmp.cleanup()
 
   def test_preset_model_profiles_complete_and_declarative(self) -> None:
-    expected_ids = {"wd-eva02-large-v3", "wd-swinv2-tagger-v3", "buffalo_l"}
+    expected_ids = {"wd-eva02-large-v3", "wd-swinv2-tagger-v3"}
     self.assertEqual(set(MODEL_PROFILES.keys()), expected_ids)
-
-    face = get_model_profile("buffalo_l")
-    self.assertEqual(face.family, "face_detector")
-    det_spec = face.get_file("detector")
-    self.assertIsNotNone(det_spec)
-    assert det_spec is not None
-    self.assertIn("hf-mirror.com", det_spec.url)
-    self.assertIsNone(face.get_file("embedder"))
 
     wd = get_model_profile("wd-eva02-large-v3")
     self.assertEqual(wd.store_thresholds["general"], 0.35)
@@ -246,7 +238,7 @@ class TestAiModelsHardwareAndRuntime(unittest.TestCase):
     self.assertEqual(ai_cfg["models_dir"], "data/ai_models")
     self.assertEqual(ai_cfg["pacing_mode"], "balanced")
     self.assertEqual(ai_cfg["active_wd_model"], "wd-eva02-large-v3")
-    self.assertEqual(ai_cfg["active_face_model"], "buffalo_l")
+    self.assertNotIn("active_face_model", ai_cfg)
     self.assertEqual(ai_cfg["tag_thresholds"], {"general": 0.45, "character": 0.85})
     self.assertFalse(ai_cfg["questionable_as_r18"])
     self.assertFalse(ai_cfg["fp16_enabled"])

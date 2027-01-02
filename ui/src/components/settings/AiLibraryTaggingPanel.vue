@@ -1,4 +1,4 @@
-<!-- @role: 设置页全库现有图库 AI 打标进度监控与自动打标开关面板 -->
+<!-- @role: 设置页全库现有图库 AI 标注进度监控与自动标注开关面板 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, formatNumber } from '../../api'
@@ -201,15 +201,15 @@ async function onPrimaryAction() {
     if (isRunning.value) {
       const res = await cancelAiLibraryTagJob()
       if (res.job) job.value = res.job
-      emit('notify', '已请求停止全库 AI 打标')
+      emit('notify', '已请求停止全库 AI 标注')
     } else {
       const res = await startAiLibraryTagJob()
       if (res.stats) stats.value = res.stats
       if (res.job) job.value = res.job
-      emit('notify', '已启动现有图库 AI 打标')
+      emit('notify', '已启动现有图库 AI 标注')
     }
   } catch (e: any) {
-    emit('notify', `${isRunning.value ? '停止' : '启动'}全库打标失败：${e?.message || e}`)
+    emit('notify', `${isRunning.value ? '停止' : '启动'}全库标注失败：${e?.message || e}`)
     void refreshStats()
   } finally {
     submitting.value = false
@@ -227,7 +227,7 @@ async function onPacingChange(rawMode: string) {
     const applied = (res.config?.pacing_mode || nextMode) as AiPacingMode
     localPacingMode.value = applied
     emit('pacingModeChange', applied)
-    emit('notify', '已更新现有图库打标防卡顿档位')
+    emit('notify', '已更新现有图库标注防卡顿档位')
   } catch (e: any) {
     localPacingMode.value = prevMode
     emit('notify', `切换防卡顿档位失败：${e?.message || e}`)
@@ -261,11 +261,11 @@ watch(lastAiLibraryTagEvent, (ev) => {
   if (ev.type === 'ai_library_tag_done') {
     lastSeenFailedInRun = 0
     if (ev.job.status === 'completed') {
-      emit('notify', `全库 AI 打标完成：本轮处理 ${formatNumber(ev.job.processed_in_run)} 项`)
+      emit('notify', `全库 AI 标注完成：本轮处理 ${formatNumber(ev.job.processed_in_run)} 项`)
     } else if (ev.job.status === 'cancelled') {
-      emit('notify', `全库 AI 打标已取消：本轮已处理 ${formatNumber(ev.job.processed_in_run)} 项`)
+      emit('notify', `全库 AI 标注已取消：本轮已处理 ${formatNumber(ev.job.processed_in_run)} 项`)
     } else if (ev.job.status === 'failed') {
-      emit('notify', `全库 AI 打标失败：${ev.job.error || '未知错误'}`)
+      emit('notify', `全库 AI 标注失败：${ev.job.error || '未知错误'}`)
     }
     void refreshStats()
     void refreshFailedWorks()
@@ -293,25 +293,25 @@ onBeforeUnmount(() => {
 <template>
   <div class="ai-lib-wrap">
     <div class="s-card s-card-col">
-      <div class="s-row-top" data-tip="仅处理尚未打标的图片与视频关键帧，可随时暂停并在下次继续">
+      <div class="s-row-top" data-tip="仅处理尚未标注的图片与视频关键帧，可随时暂停并在下次继续">
         <div class="s-left">
           <div class="s-ico" v-html="ICONS.db"></div>
           <div class="s-info">
             <div class="s-name">
-              现有图库打标
+              现有图库标注
               <span class="ai-pill" :class="statusBadge.cls">{{ statusBadge.text }}</span>
             </div>
             <div v-if="loadingStats && displayTotal === 0" class="s-hint">
-              正在统计全库待打标图片与视频…
+              正在统计全库待标注图片与视频…
             </div>
             <div v-else class="s-hint info-detail-only">
-              仅处理尚未打标的图片与视频关键帧，可随时暂停并在下次继续
+              仅处理尚未标注的图片与视频关键帧，可随时暂停并在下次继续
             </div>
           </div>
         </div>
         <button type="button" class="act-btn" :class="isRunning ? 'act-btn-danger' : 'act-btn-primary'"
           :disabled="buttonDisabled" @click="onPrimaryAction">
-          {{ isRunning ? (submitting ? '停止中…' : '停止打标') : submitting ? '启动中…' : '开始打标' }}
+          {{ isRunning ? (submitting ? '停止中…' : '停止标注') : submitting ? '启动中…' : '开始标注' }}
         </button>
       </div>
 
@@ -326,11 +326,11 @@ onBeforeUnmount(() => {
             <span class="ai-metric-value">{{ formatNumber(displayTotal) }}</span>
           </div>
           <div class="ai-metric-item">
-            <span class="ai-metric-label">已打标</span>
+            <span class="ai-metric-label">已标注</span>
             <span class="ai-metric-value">{{ formatNumber(displayTagged) }}</span>
           </div>
           <div class="ai-metric-item">
-            <span class="ai-metric-label">待打标</span>
+            <span class="ai-metric-label">待标注</span>
             <span class="ai-metric-value">{{ formatNumber(displayPending) }}</span>
           </div>
           <div class="ai-metric-item">
@@ -357,14 +357,14 @@ onBeforeUnmount(() => {
         :has-more="failedHasMore" :loading-more="loadingMoreFailed" @open-failed-folder="emit('openFailedWorksFolder')"
         @load-more="loadMoreFailedWorks" />
 
-      <div class="ai-lib-pacing" data-tip="仅作用于现有图库打标，单文件夹与新入库任务默认使用平衡档位">
+      <div class="ai-lib-pacing" data-tip="仅作用于现有图库标注，单文件夹与新入库任务默认使用平衡档位">
         <div class="ai-lib-pacing-info">
           <div class="ai-lib-pacing-title">
             <span class="ai-lib-pacing-ico" v-html="ICONS.bolt"></span>
             <span>防卡顿档位</span>
           </div>
           <div class="s-hint info-detail-only">
-            仅作用于现有图库打标；单文件夹与新入库任务默认使用平衡档位
+            仅作用于现有图库标注；单文件夹与新入库任务默认使用平衡档位
           </div>
           <div v-if="localPacingMode === 'max'" class="s-hint s-hint-warn">
             最高速会占满显卡，期间界面可能明显卡顿
@@ -378,12 +378,12 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="s-card" data-tip="单个作品下载完成后自动在后台打标">
+    <div class="s-card" data-tip="单个作品下载完成后自动在后台标注">
       <div class="s-left">
         <div class="s-ico" v-html="ICONS.syncUpdate"></div>
         <div class="s-info">
-          <div class="s-name">新入库自动打标</div>
-          <div class="s-hint info-detail-only">单个作品下载完成后自动在后台打标</div>
+          <div class="s-name">新入库自动标注</div>
+          <div class="s-hint info-detail-only">单个作品下载完成后自动在后台标注</div>
         </div>
       </div>
       <div class="s-ctrl">

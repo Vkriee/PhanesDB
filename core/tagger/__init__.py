@@ -1,5 +1,5 @@
-# @role: 本地多引擎自动打标子系统包导出入口
-"""本地多引擎自动打标子系统包。"""
+# @role: 本地多引擎自动标注子系统包导出入口
+"""本地多引擎自动标注子系统包。"""
 
 from .hardware import (GpuAdapterInfo, HardwareRecommendation, detect_hardware, is_virtual_display_adapter,
   recommend_hardware)

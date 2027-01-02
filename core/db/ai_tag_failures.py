@@ -1,5 +1,5 @@
-# @role: AI 打标失败原因清洗、批量落库与跨库分页查询原语
-"""本地 AI 打标失败记录的持久化、清洗与跨分库索引查询（零全表扫描）。"""
+# @role: AI 标注失败原因清洗、批量落库与跨库分页查询原语
+"""本地 AI 标注失败记录的持久化、清洗与跨分库索引查询（零全表扫描）。"""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def format_ai_tag_error(raw_error: str) -> str:
   """将原始异常文本清洗为单行中文摘要 + 简短技术原因（<=300 字符）。"""
   clean = " ".join(str(raw_error or "").replace("\r", " ").replace("\n", " ").split())
   if not clean:
-    return "未知打标失败原因"
+    return "未知标注失败原因"
   low = clean.lower()
   hint = ""
   for token, label in _ERROR_HINTS:

@@ -44,7 +44,7 @@ test('buildSettingsNavGroups builds 4 groups and maps plugins dynamically', () =
 
   const groups = buildSettingsNavGroups(plugins)
   assert.deepEqual(groups.map((g) => g.id), ['preferences', 'intelligence', 'system', 'plugins'])
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['general', 'appearance', 'wallpaper'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['general', 'appearance', 'wallpaper', 'detail'])
   assert.deepEqual(groups[1].items.map((i) => i.id), ['models', 'nl_search', 'ai_tagging'])
   assert.equal(groups[1].items[0].label, '全局语言模型')
   assert.equal(groups[1].items[1].label, '搜图设置')
@@ -92,6 +92,11 @@ test('filterSettingsNavGroups matches Chinese and English keywords case-insensit
       ['wallpaper'], `expected query "${favQuery}" to match only "wallpaper"`)
   }
 
+  for (const detailQuery of ['详情页', '长视频', '点击切换', 'edge_nav_enabled', '两侧']) {
+    assert.deepEqual(filterSettingsNavGroups(groups, detailQuery).flatMap((g) => g.items.map((i) => i.id)),
+      ['detail'], `expected query "${detailQuery}" to match only "detail"`)
+  }
+
   const byZh2 = filterSettingsNavGroups(groups, '条漫')
   assert.deepEqual(byZh2.flatMap((g) => g.items.map((i) => i.id)), ['general'])
 
@@ -100,7 +105,7 @@ test('filterSettingsNavGroups matches Chinese and English keywords case-insensit
       `expected query "${browseQuery}" to match only "general"`)
   }
 
-  for (const teenQuery of ['青少年模式', '内容过滤', '全年龄', 'R15', 'R18', 'R18G', '未分级', '未打标', '分级筛选',
+  for (const teenQuery of ['青少年模式', '内容过滤', '全年龄', 'R15', 'R18', 'R18G', '未分级', '未标注', '分级筛选',
     'content_filter_ratings']) {
     assert.deepEqual(filterSettingsNavGroups(groups, teenQuery).flatMap((g) => g.items.map((i) => i.id)), ['general'],
       `expected query "${teenQuery}" to match only "general"`)
@@ -162,6 +167,7 @@ test('resolveActiveSettingsSection validates static and plugin ids with fallback
   assert.equal(resolveActiveSettingsSection('general', plugins), 'general')
   assert.equal(resolveActiveSettingsSection('appearance', plugins), 'appearance')
   assert.equal(resolveActiveSettingsSection('wallpaper', plugins), 'wallpaper')
+  assert.equal(resolveActiveSettingsSection('detail', plugins), 'detail')
   assert.equal(resolveActiveSettingsSection('models', plugins), 'models')
   assert.equal(resolveActiveSettingsSection('nl_search', plugins), 'nl_search')
   assert.equal(resolveActiveSettingsSection('ai_tagging', plugins), 'ai_tagging')
@@ -180,6 +186,7 @@ test('getSettingsSectionHeader returns static, plugin, and fallback headers', ()
     makePlugin('site_alpha', { name: 'Alpha Archive', short_name: 'Alpha', description: 'Alpha description' })]
 
   assert.deepEqual(getSettingsSectionHeader('wallpaper', plugins), { title: '动态壁纸', subtitle: '内置深邃极光画布与本地视频/图片背景' })
+  assert.deepEqual(getSettingsSectionHeader('detail', plugins), { title: '详情页', subtitle: '长视频播放与详情页交互偏好' })
 
   assert.deepEqual(getSettingsSectionHeader('plugin:site_alpha', plugins), { title: 'Alpha',
     subtitle: 'Alpha description' })

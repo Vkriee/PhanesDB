@@ -1,8 +1,8 @@
-"""PhanesDB 发布包自检校验模块 (tools/build_release_verify.py)。
+"""PhanesDB 双包发布自检校验模块 (tools/build_release_verify.py)。
 
 仅使用 Python 标准库：供 tools/build_release.py 复用，在解压后的临时目录中执行
-禁止文件/敏感配置扫描、本机路径泄露检测、Git 单提交纯净度与 export-ignore 对象库
-零残留校验、脱离系统 Python 的便携解释器与 Tcl/Tk/pip 自检，以及桌面外壳时间戳校验。
+禁止文件/敏感配置扫描、零 Git 残留与零私有仓库泄露校验、双包元数据与清单校验、
+脱离系统 Python 的便携解释器与 Tcl/Tk/pip 自检，以及桌面外壳时间戳校验。
 """
 
 from __future__ import annotations
@@ -18,6 +18,32 @@ import tempfile
 from typing import Any
 import zipfile
 
+try:
+  from core.release_meta import (
+    CHECKSUMS_FILE,
+    RELEASE_CHANNEL,
+    RELEASE_INFO_FILE,
+    RELEASE_MANIFEST_FILE,
+    is_protected_rel_path,
+    is_safe_rel_path,
+    is_valid_github_repo,
+    normalize_rel_path,
+    parse_sha256sums,
+  )
+except ImportError:
+  sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+  from core.release_meta import (  # type: ignore[no-redef]
+    CHECKSUMS_FILE,
+    RELEASE_CHANNEL,
+    RELEASE_INFO_FILE,
+    RELEASE_MANIFEST_FILE,
+    is_protected_rel_path,
+    is_safe_rel_path,
+    is_valid_github_repo,
+    normalize_rel_path,
+    parse_sha256sums,
+  )
+
 _WIN_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _DEFAULT_FOLDER_NAME = "PhanesDB"
 _FORBIDDEN_REL_PREFIXES: tuple[str, ...] = (
@@ -28,18 +54,9 @@ _FORBIDDEN_REL_PREFIXES: tuple[str, ...] = (
   ".修改记录/",
   ".superpowers/",
   "bak/",
-  ".git/worktrees/",
-  ".git/logs/",
+  ".git/",
 )
-_FORBIDDEN_EXACT_RELS: frozenset[str] = frozenset(
-  {
-    ".venv/pyvenv.cfg",
-    ".git/objects/info/alternates",
-    ".git/COMMIT_EDITMSG",
-    ".git/ORIG_HEAD",
-    ".git/FETCH_HEAD",
-  }
-)
+_FORBIDDEN_EXACT_RELS: frozenset[str] = frozenset({".git", ".venv/pyvenv.cfg"})
 _FORBIDDEN_FILE_SUFFIXES: tuple[str, ...] = (".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log", ".pyc", ".pyo")
 _UNINSTALLED_CHECK_MODULES: tuple[str, ...] = ("websockets", "PIL", "httpx", "jmcomic", "numpy", "onnxruntime")
 _PLUGIN_DATA_RE = re.compile(r"^plugins/[^/]+/data(?:/|$)")
@@ -47,31 +64,14 @@ _PLUGIN_CFG_RE = re.compile(r"^plugins/[^/]+/config\.json$")
 _TEMP_HOST_RE = re.compile(r"^host/.+_PhanesDBHost\.exe$", re.IGNORECASE)
 
 
-def _run_git(
-  git_bin: str,
-  args: list[str],
+def check_forbidden_arcnames(
+  names: list[str],
+  folder_name: str,
+  export_ignore: list[str],
   *,
-  cwd: Path,
-  check: bool = True,
-) -> subprocess.CompletedProcess[str]:
-  proc = subprocess.run(
-    [git_bin, *args],
-    cwd=str(cwd),
-    capture_output=True,
-    text=True,
-    encoding="utf-8",
-    errors="replace",
-    check=False,
-    creationflags=_WIN_CREATE_NO_WINDOW,
-  )
-  if check and proc.returncode != 0:
-    detail = (proc.stderr or proc.stdout or "").strip()
-    raise RuntimeError(f"Git 命令失败: git {' '.join(args)}\n{detail}")
-  return proc
-
-
-def check_forbidden_arcnames(names: list[str], folder_name: str, export_ignore: list[str]) -> list[str]:
-  """扫描 ZIP 条目名，返回命中的禁止文件、敏感配置或未排除 export-ignore 条目。"""
+  forbid_venv: bool = False,
+) -> list[str]:
+  """扫描 ZIP 条目名，返回命中的禁止文件、敏感配置、Git 残留或未排除 export-ignore 条目。"""
   prefix = f"{folder_name}/"
   bad: list[str] = []
   ignored_items = tuple(p.strip("/") for p in export_ignore if p.strip("/"))
@@ -79,9 +79,14 @@ def check_forbidden_arcnames(names: list[str], folder_name: str, export_ignore: 
     if not full_name.startswith(prefix):
       bad.append(f"异常顶层条目: {full_name}")
       continue
-    rel = full_name[len(prefix) :]
+    rel = normalize_rel_path(full_name[len(prefix) :])
+    if not is_safe_rel_path(rel):
+      bad.append(f"不安全路径: {rel}")
+      continue
     low = rel.lower()
-    if rel in _FORBIDDEN_EXACT_RELS or any(rel.startswith(p) for p in _FORBIDDEN_REL_PREFIXES):
+    if forbid_venv and (rel == ".venv" or rel.startswith(".venv/")):
+      bad.append(f"更新包不应包含 .venv: {rel}")
+    elif rel in _FORBIDDEN_EXACT_RELS or any(rel.startswith(p) for p in _FORBIDDEN_REL_PREFIXES):
       bad.append(rel)
     elif _PLUGIN_DATA_RE.match(rel) or _PLUGIN_CFG_RE.match(rel) or _TEMP_HOST_RE.match(rel):
       bad.append(rel)
@@ -92,59 +97,59 @@ def check_forbidden_arcnames(names: list[str], folder_name: str, export_ignore: 
   return bad
 
 
-def _verify_git_state(
-  git_bin: str,
+def _verify_release_metadata(
   unpacked: Path,
-  source_root: Path,
-  src_base: Path,
   info: dict[str, Any],
-) -> None:
-  forbidden_markers = {str(source_root.resolve()), str(src_base), os.path.expanduser("~")}
-  markers = [m.lower() for m in forbidden_markers if len(m) >= 4]
-  git_cfg_lines = (unpacked / ".git" / "config").read_text(encoding="utf-8", errors="replace").splitlines()
-  for line in git_cfg_lines:
-    low_line = line.lower()
-    if low_line.strip().startswith("url =") and info["origin_url"].lower().startswith("file://"):
-      continue
-    for m in markers:
-      if m in low_line:
-        raise RuntimeError(f"发布包 .git/config 泄露了本机路径: {m}")
-  if "uploadpack" in "\n".join(git_cfg_lines).lower():
-    raise RuntimeError("发布包 .git/config 残留了临时 uploadpack 配置。")
+  *,
+  forbidden_substrings: tuple[str, ...] = (),
+) -> dict[str, Any]:
+  info_path = unpacked / RELEASE_INFO_FILE
+  manifest_path = unpacked / RELEASE_MANIFEST_FILE
+  if not info_path.is_file():
+    raise RuntimeError(f"发布包缺少 {RELEASE_INFO_FILE}。")
+  if not manifest_path.is_file():
+    raise RuntimeError(f"发布包缺少 {RELEASE_MANIFEST_FILE}。")
 
-  head_sha = _run_git(git_bin, ["rev-parse", "HEAD"], cwd=unpacked).stdout.strip()
-  if head_sha != info["head_full"]:
-    raise RuntimeError(f"发布包 HEAD 不一致: {head_sha} != {info['head_full']}")
-  commit_count = _run_git(git_bin, ["rev-list", "--count", "HEAD"], cwd=unpacked).stdout.strip()
-  if commit_count != "1":
-    raise RuntimeError(f"发布包应仅含 1 次提交，实际: {commit_count}")
-  branches = [ln.strip("* ").strip() for ln in _run_git(git_bin, ["branch", "--list"], cwd=unpacked).stdout.splitlines() if ln.strip()]
-  if branches != [info["branch"]]:
-    raise RuntimeError(f"发布包分支列表异常: {branches}")
-  if _run_git(git_bin, ["tag", "--list"], cwd=unpacked).stdout.strip():
-    raise RuntimeError("发布包不应包含任何 Git 标签。")
-  remote_url = _run_git(git_bin, ["remote", "get-url", "origin"], cwd=unpacked).stdout.strip()
-  if remote_url != info["origin_url"]:
-    raise RuntimeError(f"发布包 origin 地址不一致: {remote_url} != {info['origin_url']}")
-  dirty_out = _run_git(git_bin, ["status", "--porcelain", "--untracked-files=no"], cwd=unpacked).stdout.strip()
-  if dirty_out:
-    raise RuntimeError(f"发布包 Git 工作区不干净:\n{dirty_out}")
+  raw_info = info_path.read_text(encoding="utf-8")
+  raw_lower = raw_info.lower()
+  for marker in forbidden_substrings:
+    if len(marker) >= 4 and marker.lower() in raw_lower:
+      raise RuntimeError(f"发布包 {RELEASE_INFO_FILE} 泄露了敏感或私有信息: {marker}")
 
-  if info["export_ignore"]:
-    ign_paths = [p.rstrip("/") for p in info["export_ignore"] if p.strip("/")]
-    tree_out = _run_git(git_bin, ["ls-tree", "-r", "HEAD", "--", *ign_paths], cwd=unpacked, check=False).stdout
-    ignored_oids = {
-      parts[2]
-      for ln in tree_out.splitlines()
-      if ln.strip() and (parts := ln.split()) and len(parts) >= 3 and parts[1] == "blob"
-    }
-    if ignored_oids:
-      present_oids = set(
-        _run_git(git_bin, ["cat-file", "--batch-all-objects", "--batch-check=%(objectname)"], cwd=unpacked).stdout.splitlines()
-      )
-      leaked_oids = ignored_oids & present_oids
-      if leaked_oids:
-        raise RuntimeError(f"发布包 .git 对象库残留了 {len(leaked_oids)} 个 export-ignore blob，未真正瘦身。")
+  rel_info = json.loads(raw_info)
+  if rel_info.get("channel") != RELEASE_CHANNEL:
+    raise RuntimeError(f"发布包 channel 异常: {rel_info.get('channel')}")
+  if rel_info.get("version") != info["version"]:
+    raise RuntimeError(f"发布包版本号不一致: {rel_info.get('version')} != {info['version']}")
+  if not is_valid_github_repo(str(rel_info.get("repo") or "")) or rel_info.get("repo") != info["repo"]:
+    raise RuntimeError(f"发布包公开仓库字段异常: {rel_info.get('repo')}")
+
+  manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+  files = manifest.get("files")
+  if not isinstance(files, list) or not files:
+    raise RuntimeError(f"发布包 {RELEASE_MANIFEST_FILE} 缺少有效文件清单。")
+  for item in files:
+    if not isinstance(item, str) or not is_safe_rel_path(item) or is_protected_rel_path(item):
+      raise RuntimeError(f"发布包 {RELEASE_MANIFEST_FILE} 含有非法或受保护路径: {item!r}")
+    if not (unpacked / item).is_file():
+      raise RuntimeError(f"发布包清单中的文件缺失: {item}")
+
+  if not (unpacked / "ui" / "dist" / "index.html").is_file():
+    raise RuntimeError("发布包缺少预构建前端产物 ui/dist/index.html。")
+  return {"manifest_count": len(files), "release_info": rel_info}
+
+
+def _verify_host_timestamps(unpacked: Path) -> None:
+  bh_path = unpacked / "tools" / "bootstrap_helpers.py"
+  if not bh_path.is_file():
+    return
+  spec = importlib.util.spec_from_file_location("phanes_rel_bootstrap_helpers", str(bh_path))
+  if spec is not None and spec.loader is not None:
+    bh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bh)
+    need_host, _ = bh.needs_host_build(str(unpacked))
+    if need_host:
+      raise RuntimeError("发布包桌面外壳时间戳校验失败：首次启动会误触发重编。")
 
 
 def _verify_portable_python(unpacked: Path, tmp_dir: Path) -> str:
@@ -204,40 +209,65 @@ def _verify_portable_python(unpacked: Path, tmp_dir: Path) -> str:
   return pip_proc.stdout.strip()
 
 
-def verify_release_zip(
-  output_zip: Path,
+def _verify_single_zip(
+  zip_path: Path,
   source_root: Path,
   info: dict[str, Any],
-  git_bin: str,
   *,
+  folder_name: str,
+  is_patch: bool,
+  base_prefix: Path,
+) -> dict[str, Any]:
+  with zipfile.ZipFile(zip_path, "r") as zf:
+    names = zf.namelist()
+  bad = check_forbidden_arcnames(names, folder_name, info["export_ignore"], forbid_venv=is_patch)
+  if bad:
+    kind = "更新包" if is_patch else "完整包"
+    raise RuntimeError(f"{kind}自检发现禁止或未排除文件（前 10 项）: {bad[:10]}")
+
+  private_markers: list[str] = [str(source_root.resolve()), str(base_prefix), os.path.expanduser("~")]
+  origin_repo = str(info.get("origin_repo") or "").strip()
+  if origin_repo and origin_repo.lower() != str(info.get("repo") or "").lower():
+    private_markers.append(origin_repo)
+
+  with tempfile.TemporaryDirectory(prefix="phanes_rel_verify_") as td:
+    tmp_dir = Path(td)
+    with zipfile.ZipFile(zip_path, "r") as zf:
+      zf.extractall(tmp_dir)
+    unpacked = tmp_dir / folder_name
+    if (unpacked / ".git").exists():
+      raise RuntimeError("发布包不应包含 .git 目录。")
+    meta = _verify_release_metadata(unpacked, info, forbidden_substrings=tuple(private_markers))
+    _verify_host_timestamps(unpacked)
+    pip_ver = "" if is_patch else _verify_portable_python(unpacked, tmp_dir)
+    return {"file_count": len(names), "manifest_count": meta["manifest_count"], "pip": pip_ver}
+
+
+def verify_release_bundle(
+  *,
+  full_zip: Path,
+  patch_zip: Path,
+  checksums_path: Path,
+  expected_hashes: dict[str, str],
+  source_root: Path,
+  info: dict[str, Any],
   folder_name: str = _DEFAULT_FOLDER_NAME,
   base_prefix: Path | None = None,
 ) -> dict[str, Any]:
-  """解压 ZIP 至临时目录，端到端自检泄露、纯净 Git 状态与脱离系统 Python 的独立运行能力。"""
-  with zipfile.ZipFile(output_zip, "r") as zf:
-    names = zf.namelist()
-    bad = check_forbidden_arcnames(names, folder_name, info["export_ignore"])
-    if bad:
-      raise RuntimeError(f"发布包自检发现禁止或未排除文件（前 10 项）: {bad[:10]}")
+  """端到端自检双包 ZIP、SHA256SUMS.txt、元数据、零 Git/隐私泄露与便携 Python 运行能力。"""
+  if not checksums_path.is_file():
+    raise RuntimeError(f"缺少校验清单文件: {checksums_path}")
+  parsed_sums = parse_sha256sums(checksums_path.read_text(encoding="utf-8"))
+  for zp in (full_zip, patch_zip):
+    exp = expected_hashes.get(zp.name, "")
+    if not exp or parsed_sums.get(zp.name) != exp:
+      raise RuntimeError(f"{CHECKSUMS_FILE} 中 {zp.name} 校验值不一致。")
 
   src_base = Path(sys.base_prefix if base_prefix is None else base_prefix).resolve()
-  with tempfile.TemporaryDirectory(prefix="phanes_rel_verify_") as td:
-    tmp_dir = Path(td)
-    with zipfile.ZipFile(output_zip, "r") as zf:
-      zf.extractall(tmp_dir)
-    unpacked = tmp_dir / folder_name
-
-    _verify_git_state(git_bin, unpacked, source_root, src_base, info)
-    pip_ver = _verify_portable_python(unpacked, tmp_dir)
-
-    bh_path = unpacked / "tools" / "bootstrap_helpers.py"
-    if bh_path.is_file():
-      spec = importlib.util.spec_from_file_location("phanes_rel_bootstrap_helpers", str(bh_path))
-      if spec is not None and spec.loader is not None:
-        bh = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(bh)
-        need_host, _ = bh.needs_host_build(str(unpacked))
-        if need_host:
-          raise RuntimeError("发布包桌面外壳时间戳校验失败：首次启动会误触发重编。")
-
-    return {"file_count": len(names), "head": info["head_full"], "pip": pip_ver}
+  patch_info = _verify_single_zip(
+    patch_zip, source_root, info, folder_name=folder_name, is_patch=True, base_prefix=src_base
+  )
+  full_info = _verify_single_zip(
+    full_zip, source_root, info, folder_name=folder_name, is_patch=False, base_prefix=src_base
+  )
+  return {"full": full_info, "patch": patch_info}

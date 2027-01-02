@@ -17,7 +17,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 DEFAULT_HF_MIRROR_BASE = "https://hf-mirror.com"
 DEFAULT_HF_OFFICIAL_BASE = "https://huggingface.co"
 
-VALID_MODEL_FAMILIES: frozenset[str] = frozenset({"tagger_danbooru", "face_detector"})
+VALID_MODEL_FAMILIES: frozenset[str] = frozenset({"tagger_danbooru"})
 VALID_MODEL_TIERS: frozenset[str] = frozenset({"quality", "balanced", "lite"})
 VALID_COLOR_ORDERS: frozenset[str] = frozenset({"RGB", "BGR"})
 VALID_TENSOR_LAYOUTS: frozenset[str] = frozenset({"NHWC", "NCHW"})
@@ -69,7 +69,6 @@ class ModelProfile:
   apply_sigmoid: bool = False
   store_thresholds: Mapping[str, float] = field(default_factory=dict)
   default_thresholds: Mapping[str, float] = field(default_factory=dict)
-  detector_input_size: tuple[int, int] = (640, 640)
   files: tuple[ModelFileSpec, ...] = ()
 
   def __post_init__(self) -> None:
@@ -128,12 +127,9 @@ def _build_preset_profiles() -> dict[str, ModelProfile]:
   wd_swin_model, wd_swin_model_fb = _hf_urls("SmilingWolf/wd-swinv2-tagger-v3", "model.onnx")
   wd_swin_csv, wd_swin_csv_fb = _hf_urls("SmilingWolf/wd-swinv2-tagger-v3", "selected_tags.csv")
 
-  det_url, det_fb = _hf_urls("public-data/insightface", "models/buffalo_l/det_10g.onnx")
-
   profiles = (
     ModelProfile(model_id="wd-eva02-large-v3", display_name="WD EVA02-Large v3 (高质量)", family="tagger_danbooru", tier="quality", min_vram_gb=8.0, input_size=(448, 448), color_order="BGR", tensor_layout="NHWC", letterbox_mode="pad_white", pixel_scale=1.0, norm_mean=(0.0, 0.0, 0.0), norm_std=(1.0, 1.0, 1.0), apply_sigmoid=False, store_thresholds={"general": 0.35, "character": 0.70}, default_thresholds={"general": 0.45, "character": 0.85}, files=(ModelFileSpec("model.onnx", wd_eva_model, role="model", fallback_urls=wd_eva_model_fb), ModelFileSpec("selected_tags.csv", wd_eva_csv, role="labels", fallback_urls=wd_eva_csv_fb))),
-    ModelProfile(model_id="wd-swinv2-tagger-v3", display_name="WD SwinV2 v3 (轻量均衡)", family="tagger_danbooru", tier="lite", min_vram_gb=4.0, input_size=(448, 448), color_order="BGR", tensor_layout="NHWC", letterbox_mode="pad_white", pixel_scale=1.0, norm_mean=(0.0, 0.0, 0.0), norm_std=(1.0, 1.0, 1.0), apply_sigmoid=False, store_thresholds={"general": 0.35, "character": 0.70}, default_thresholds={"general": 0.45, "character": 0.85}, files=(ModelFileSpec("model.onnx", wd_swin_model, role="model", fallback_urls=wd_swin_model_fb), ModelFileSpec("selected_tags.csv", wd_swin_csv, role="labels", fallback_urls=wd_swin_csv_fb))),
-    ModelProfile(model_id="buffalo_l", display_name="InsightFace Buffalo_L (SCRFD 人脸检测)", family="face_detector", tier="balanced", min_vram_gb=2.0, input_size=(640, 640), color_order="RGB", tensor_layout="NCHW", letterbox_mode="pad_zero", pixel_scale=1.0 / 255.0, norm_mean=(0.5, 0.5, 0.5), norm_std=(0.5, 0.5, 0.5), apply_sigmoid=False, detector_input_size=(640, 640), files=(ModelFileSpec("det_10g.onnx", det_url, role="detector", fallback_urls=det_fb),)))
+    ModelProfile(model_id="wd-swinv2-tagger-v3", display_name="WD SwinV2 v3 (轻量均衡)", family="tagger_danbooru", tier="lite", min_vram_gb=4.0, input_size=(448, 448), color_order="BGR", tensor_layout="NHWC", letterbox_mode="pad_white", pixel_scale=1.0, norm_mean=(0.0, 0.0, 0.0), norm_std=(1.0, 1.0, 1.0), apply_sigmoid=False, store_thresholds={"general": 0.35, "character": 0.70}, default_thresholds={"general": 0.45, "character": 0.85}, files=(ModelFileSpec("model.onnx", wd_swin_model, role="model", fallback_urls=wd_swin_model_fb), ModelFileSpec("selected_tags.csv", wd_swin_csv, role="labels", fallback_urls=wd_swin_csv_fb))))
   return {p.model_id: p for p in profiles}
 
 MODEL_PROFILES: dict[str, ModelProfile] = _build_preset_profiles()

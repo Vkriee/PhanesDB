@@ -461,7 +461,7 @@ defineExpose({ stageView, homeStageVisible, homeStageActive, activePickerSource,
       <slot name="plugin-orbs" :visible="showOrbs" />
     </div>
 
-    <!-- L3.5：大图详情与条漫视图共用单层半透明遮罩与 2px 背景模糊层（直透壁纸背景，无子节点） -->
+    <!-- L3.5：大图详情与条漫视图共用 1px 背景模糊层（无遮罩，直透壁纸背景，无子节点） -->
     <Transition :name="prefs.enable_animations_and_tooltips ? 'spatial-detail-fade' : ''">
       <div v-if="isDetailOpen" class="spatial-detail-backdrop" aria-hidden="true" />
     </Transition>
@@ -520,8 +520,8 @@ defineExpose({ stageView, homeStageVisible, homeStageActive, activePickerSource,
 .spatial-orbs-slot.is-no-motion,
 .spatial-orbs-slot.is-detail-open.is-no-motion { transition: none; }
 
-.spatial-detail-backdrop { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: var(--detail-backdrop-scrim);
-  backdrop-filter: blur(2px); }
+.spatial-detail-backdrop { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: var(--surface-transparent);
+  backdrop-filter: blur(1px); }
 
 .spatial-detail-fade-enter-active,
 .spatial-detail-fade-leave-active { transition: opacity 0.18s ease; }

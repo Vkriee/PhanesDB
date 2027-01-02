@@ -86,7 +86,7 @@ class TestPluginStartupIncrementalConfigSchema(unittest.TestCase):
         checked_non_inc.append(name)
         self.assertEqual(len(matching_fields), 0, f"无增量模式的插件 {name} 不应暴露启动增量开关")
 
-    self.assertEqual(set(checked_inc), {"douyin", "ehentai", "jmcomic", "pixiv", "twitter"})
+    self.assertEqual(set(checked_inc), {"bilibili", "douyin", "ehentai", "jmcomic", "pixiv", "twitter"})
     self.assertIn("hunter", checked_non_inc)
 
 class TestStartupIncrementalScheduling(unittest.IsolatedAsyncioTestCase):

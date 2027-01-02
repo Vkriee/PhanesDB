@@ -115,7 +115,7 @@ class TestAiTagPurgeEngine(unittest.TestCase):
     self.assertTrue(_fts_contains(self.db, wid2, "betatag"))
 
     res = purge_ai_tags_by_model(self.db, family="wd", model_id="wd-eva02-large-v3", precision=None)
-    self.assertEqual(res, {"deleted_media": 1, "affected_works": 1, "deleted_faces": 0})
+    self.assertEqual(res, {"deleted_media": 1, "affected_works": 1})
 
     conn = self.db._get_conn()
     self.assertIsNone(conn.execute("SELECT 1 FROM media_ai_state WHERE media_id = ?", (m1,)).fetchone())
@@ -143,7 +143,7 @@ class TestAiTagPurgeEngine(unittest.TestCase):
 
     # 仅删 FP16
     res = purge_ai_tags_by_model(self.db, family="wd", model_id="wd-eva02-large-v3", precision="fp16")
-    self.assertEqual(res, {"deleted_media": 1, "affected_works": 1, "deleted_faces": 0})
+    self.assertEqual(res, {"deleted_media": 1, "affected_works": 1})
 
     conn = self.db._get_conn()
     self.assertIsNotNone(conn.execute("SELECT 1 FROM media_ai_state WHERE media_id = ? AND wd_precision = 'fp32'", (m_fp32,)).fetchone())
@@ -180,50 +180,6 @@ class TestAiTagPurgeEngine(unittest.TestCase):
     self.assertEqual(int(summary["rating_locked"]), 1)
     self.assertEqual(str(summary["rating_level"]), "r18g")
 
-  def test_wd_face_isolation_and_rating_locked_protection(self) -> None:
-    wid, [mid] = _insert_work_with_media(self.db, source="src_a", creator_id=self.cid, work_id="w_both")
-    wid_face_only, [m_fo] = _insert_work_with_media(self.db, source="src_a", creator_id=self.cid, work_id="w_face_only")
-
-    upsert_media_ai_batch(self.db,
-      [{"media_id": mid, "work_id": wid, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp32", "rating_level": "r15", "face_done": 1, "face_model": "buffalo_l", "media_tags": [{"tag_name": "smiling", "score": 0.91, "namespace": "general"}], "faces": [{"face_index": 0, "bbox": [1, 2, 3, 4], "score": 0.95, "model_name": "buffalo_l"}]}, {"media_id": m_fo, "work_id": wid_face_only, "face_done": 1, "face_model": "buffalo_l", "faces": [{"face_index": 0, "bbox": [5, 6, 7, 8], "score": 0.92, "model_name": "buffalo_l"}]}])
-    set_work_rating_locked(self.db, wid, "r18", locked=True)
-
-    # 1) 删 WD 不伤 Face、不删 media_ai_state 行、保留锁定分级
-    r_wd = purge_ai_tags_by_model(self.db, family="wd", model_id="wd-eva02-large-v3", precision="fp32")
-    self.assertEqual(r_wd, {"deleted_media": 1, "affected_works": 1, "deleted_faces": 0})
-    conn = self.db._get_conn()
-    st = conn.execute("SELECT * FROM media_ai_state WHERE media_id = ?", (mid,)).fetchone()
-    self.assertIsNotNone(st)
-    self.assertEqual(int(st["wd_done"]), 0)
-    self.assertEqual(str(st["wd_model"]), "")
-    self.assertEqual(str(st["wd_precision"]), "")
-    self.assertEqual(str(st["rating_level"]), "")
-    self.assertEqual(int(st["face_done"]), 1)
-    self.assertEqual(str(st["face_model"]), "buffalo_l")
-    self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_faces WHERE work_id = ?", (wid,)).fetchone()[0], 1)
-    summ = conn.execute("SELECT * FROM work_ai_summary WHERE work_id = ?", (wid,)).fetchone()
-    self.assertEqual(int(summ["tagged_media_count"]), 0)
-    self.assertEqual(int(summ["face_count"]), 1)
-    self.assertEqual(int(summ["rating_locked"]), 1)
-    self.assertEqual(str(summ["rating_level"]), "r18")
-
-    # 2) 重新补回 WD 标签后删 Face：不伤 WD 与锁定分级；仅 Face 作品连同 summary 清理
-    upsert_media_ai_batch(self.db,
-      [{"media_id": mid, "work_id": wid, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp16", "rating_level": "all_ages", "media_tags": [{"tag_name": "keptwd", "score": 0.9, "namespace": "general"}]}])
-    r_fc = purge_ai_tags_by_model(self.db, family="face", model_id="buffalo_l", precision=None)
-    self.assertEqual(r_fc, {"deleted_media": 2, "affected_works": 2, "deleted_faces": 2})
-    st_after = conn.execute("SELECT * FROM media_ai_state WHERE media_id = ?", (mid,)).fetchone()
-    self.assertEqual(int(st_after["wd_done"]), 1)
-    self.assertEqual(int(st_after["face_done"]), 0)
-    self.assertIsNotNone(conn.execute("SELECT 1 FROM ai_work_tags WHERE work_id = ? AND tag_name = 'keptwd'", (wid,)).fetchone())
-    summ_after = conn.execute("SELECT * FROM work_ai_summary WHERE work_id = ?", (wid,)).fetchone()
-    self.assertEqual(int(summ_after["face_count"]), 0)
-    self.assertEqual(int(summ_after["rating_locked"]), 1)
-    self.assertEqual(str(summ_after["rating_level"]), "r18")
-    # 仅 Face 作品彻底清空
-    self.assertIsNone(conn.execute("SELECT 1 FROM media_ai_state WHERE media_id = ?", (m_fo,)).fetchone())
-    self.assertIsNone(conn.execute("SELECT 1 FROM work_ai_summary WHERE work_id = ?", (wid_face_only,)).fetchone())
-
   def test_wd_batch_no_n_plus_one_and_single_commit(self) -> None:
     batch_items: list[dict[str, Any]] = []
     wids: list[int] = []
@@ -244,7 +200,7 @@ class TestAiTagPurgeEngine(unittest.TestCase):
     finally:
       conn.set_trace_callback(None)
 
-    self.assertEqual(res, {"deleted_media": 150, "affected_works": 150, "deleted_faces": 0})
+    self.assertEqual(res, {"deleted_media": 150, "affected_works": 150})
     select_cnt = sum(1 for s in traced if s.lstrip().upper().startswith("SELECT"))
     commit_cnt = sum(1 for s in traced if s.strip().rstrip(";").upper() == "COMMIT")
     self.assertLessEqual(select_cnt, 15, f"WD SELECT 语句过多: {select_cnt}\n" + "\n".join(traced))
@@ -261,14 +217,14 @@ class TestAiTagPurgeEngine(unittest.TestCase):
       "INSERT INTO media_ai_state (media_id, work_id, wd_done, wd_model, wd_precision, rating_level, updated_at) " "VALUES (?, ?, 1, 'wd-eva02-large-v3', 'fp32', 'all_ages', 1)",
       (mid, wid))
     conn.execute(
-      "INSERT INTO work_ai_summary (work_id, rating_level, rating_locked, face_count, tagged_media_count, updated_at) " "VALUES (?, 'all_ages', 0, 0, 1, 1)",
+      "INSERT INTO work_ai_summary (work_id, rating_level, rating_locked, tagged_media_count, updated_at) " "VALUES (?, 'all_ages', 0, 1, 1)",
       (wid,))
     conn.commit()
 
     with mock.patch("core.db.ai_tag_purge.sync_works_fts_in_conn") as mocked_fts:
       res = purge_ai_tags_by_model(self.db, family="wd", model_id="wd-eva02-large-v3", precision=None)
 
-    self.assertEqual(res, {"deleted_media": 1, "affected_works": 1, "deleted_faces": 0})
+    self.assertEqual(res, {"deleted_media": 1, "affected_works": 1})
     mocked_fts.assert_not_called()
     self.assertIsNone(conn.execute("SELECT 1 FROM media_ai_state WHERE media_id = ?", (mid,)).fetchone())
     self.assertIsNone(conn.execute("SELECT 1 FROM work_ai_summary WHERE work_id = ?", (wid,)).fetchone())
@@ -295,68 +251,6 @@ class TestAiTagPurgeEngine(unittest.TestCase):
     self.assertIsNotNone(conn.execute("SELECT 1 FROM work_ai_summary WHERE work_id = ?", (wid,)).fetchone())
     self.assertTrue(_fts_contains(self.db, wid, "rollbacktag"))
 
-  def test_face_batch_isolation_and_no_n_plus_one(self) -> None:
-    pure_face_wids: list[int] = []
-    wd_face_wids: list[int] = []
-    locked_face_wids: list[int] = []
-    items: list[dict[str, Any]] = []
-
-    for idx in range(20):
-      wid, [mid] = _insert_work_with_media(self.db, source="src_a", creator_id=self.cid, work_id=f"w_f_pure_{idx}")
-      pure_face_wids.append(wid)
-      items.append({"media_id": mid, "work_id": wid, "face_done": 1, "face_model": "buffalo_l",
-        "faces": [{"face_index": 0, "bbox": [0, 0, 10, 10], "score": 0.9, "model_name": "buffalo_l"}]})
-    for idx in range(5):
-      wid, [mid] = _insert_work_with_media(self.db, source="src_a", creator_id=self.cid, work_id=f"w_f_wd_{idx}")
-      wd_face_wids.append(wid)
-      items.append({"media_id": mid, "work_id": wid, "wd_done": 1, "wd_model": "wd-eva02-large-v3",
-        "wd_precision": "fp32", "rating_level": "r15", "face_done": 1, "face_model": "buffalo_l",
-        "media_tags": [{"tag_name": "wdkeep", "score": 0.9, "namespace": "general"}],
-        "faces": [{"face_index": 0, "bbox": [1, 1, 9, 9], "score": 0.88, "model_name": "buffalo_l"}]})
-    for idx in range(5):
-      wid, [mid] = _insert_work_with_media(self.db, source="src_a", creator_id=self.cid, work_id=f"w_f_lock_{idx}")
-      locked_face_wids.append(wid)
-      items.append({"media_id": mid, "work_id": wid, "face_done": 1, "face_model": "buffalo_l",
-        "faces": [{"face_index": 0, "bbox": [2, 2, 8, 8], "score": 0.91, "model_name": "buffalo_l"}]})
-    other_wid, [other_mid] = _insert_work_with_media(self.db, source="src_a", creator_id=self.cid, work_id="w_f_other")
-    items.append({"media_id": other_mid, "work_id": other_wid, "face_done": 1, "face_model": "antelopev2",
-      "faces": [{"face_index": 0, "bbox": [3, 3, 7, 7], "score": 0.93, "model_name": "antelopev2"}]})
-    upsert_media_ai_batch(self.db, items)
-    for wid in locked_face_wids:
-      set_work_rating_locked(self.db, wid, "r18", locked=True)
-
-    conn = self.db._get_conn()
-    traced: list[str] = []
-    conn.set_trace_callback(traced.append)
-    try:
-      res = purge_ai_tags_by_model(self.db, family="face", model_id="buffalo_l", precision=None)
-    finally:
-      conn.set_trace_callback(None)
-
-    self.assertEqual(res, {"deleted_media": 30, "affected_works": 30, "deleted_faces": 30})
-    select_cnt = sum(1 for s in traced if s.lstrip().upper().startswith("SELECT"))
-    commit_cnt = sum(1 for s in traced if s.strip().rstrip(";").upper() == "COMMIT")
-    self.assertLessEqual(select_cnt, 15, f"Face SELECT 语句过多: {select_cnt}\n" + "\n".join(traced))
-    self.assertEqual(commit_cnt, 1, f"Face COMMIT 次数异常: {commit_cnt}")
-
-    for wid in pure_face_wids:
-      self.assertIsNone(conn.execute("SELECT 1 FROM media_ai_state WHERE work_id = ?", (wid,)).fetchone())
-      self.assertIsNone(conn.execute("SELECT 1 FROM work_ai_summary WHERE work_id = ?", (wid,)).fetchone())
-    for wid in wd_face_wids:
-      st = conn.execute("SELECT wd_done, face_done, face_model FROM media_ai_state WHERE work_id = ?", (wid,)).fetchone()
-      self.assertEqual((int(st["wd_done"]), int(st["face_done"]), str(st["face_model"])), (1, 0, ""))
-      summ = conn.execute("SELECT face_count, tagged_media_count, rating_level FROM work_ai_summary WHERE work_id = ?", (wid,)).fetchone()
-      self.assertEqual((int(summ["face_count"]), int(summ["tagged_media_count"]), str(summ["rating_level"])), (0, 1, "r15"))
-    for wid in locked_face_wids:
-      self.assertIsNone(conn.execute("SELECT 1 FROM media_ai_state WHERE work_id = ?", (wid,)).fetchone())
-      summ = conn.execute(
-        "SELECT rating_locked, rating_level, face_count, tagged_media_count FROM work_ai_summary WHERE work_id = ?",
-        (wid,)).fetchone()
-      self.assertEqual(
-        (int(summ["rating_locked"]), str(summ["rating_level"]), int(summ["face_count"]), int(summ["tagged_media_count"])),
-        (1, "r18", 0, 0))
-    self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_faces WHERE work_id = ?", (other_wid,)).fetchone()[0], 1)
-
 class TestAiTagPurgeRoutes(unittest.IsolatedAsyncioTestCase):
   def setUp(self) -> None:
     self.tmp = tempfile.TemporaryDirectory()
@@ -373,9 +267,9 @@ class TestAiTagPurgeRoutes(unittest.IsolatedAsyncioTestCase):
     wa, [ma1, ma2] = _insert_work_with_media(self.db_a, source="src_a", creator_id=ca, work_id="wa", media_count=2)
     wb, [mb1] = _insert_work_with_media(self.db_b, source="src_b", creator_id=cb, work_id="wb", media_count=1)
     upsert_media_ai_batch(self.db_a,
-      [{"media_id": ma1, "work_id": wa, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp16", "rating_level": "all_ages", "media_tags": [{"tag_name": "t1", "score": 0.9}]}, {"media_id": ma2, "work_id": wa, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp32", "rating_level": "all_ages", "face_done": 1, "face_model": "buffalo_l", "media_tags": [{"tag_name": "t2", "score": 0.9}], "faces": [{"face_index": 0, "bbox": [0, 0, 1, 1], "score": 0.9, "model_name": "buffalo_l"}]}])
+      [{"media_id": ma1, "work_id": wa, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp16", "rating_level": "all_ages", "media_tags": [{"tag_name": "t1", "score": 0.9}]}, {"media_id": ma2, "work_id": wa, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp32", "rating_level": "all_ages", "media_tags": [{"tag_name": "t2", "score": 0.9}]}])
     upsert_media_ai_batch(self.db_b,
-      [{"media_id": mb1, "work_id": wb, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp16", "rating_level": "all_ages", "face_done": 1, "face_model": "buffalo_l", "media_tags": [{"tag_name": "t3", "score": 0.9}], "faces": [{"face_index": 0, "bbox": [0, 0, 1, 1], "score": 0.9, "model_name": "buffalo_l"}]},])
+      [{"media_id": mb1, "work_id": wb, "wd_done": 1, "wd_model": "wd-eva02-large-v3", "wd_precision": "fp16", "rating_level": "all_ages", "media_tags": [{"tag_name": "t3", "score": 0.9}]}])
 
   def tearDown(self) -> None:
     self.hub.close_all()
@@ -387,11 +281,11 @@ class TestAiTagPurgeRoutes(unittest.IsolatedAsyncioTestCase):
     self.assertEqual(srv.last_status, 200)
     g = srv.last_json["global"]
     self.assertIn("wd-eva02-large-v3", g["wd_models"])
-    self.assertIn("buffalo_l", g["face_models"])
+    self.assertNotIn("face_models", g)
     self.assertEqual(g["wd_model_precisions"],
       [{"model_id": "wd-eva02-large-v3", "precision": "fp16", "works": 2, "media": 2}, {"model_id": "wd-eva02-large-v3", "precision": "fp32", "works": 1, "media": 1}])
     self.assertEqual(g["buckets"],
-      [{"family": "wd", "model_id": "wd-eva02-large-v3", "precision": "fp16", "works": 2, "media": 2}, {"family": "wd", "model_id": "wd-eva02-large-v3", "precision": "fp32", "works": 1, "media": 1}, {"family": "face", "model_id": "buffalo_l", "precision": None, "works": 2, "media": 2}])
+      [{"family": "wd", "model_id": "wd-eva02-large-v3", "precision": "fp16", "works": 2, "media": 2}, {"family": "wd", "model_id": "wd-eva02-large-v3", "precision": "fp32", "works": 1, "media": 1}])
 
     # 正常跨多库删除 FP16 并触发 WS 广播
     self.assertTrue(await handle_ai_tagger_routes(
@@ -399,15 +293,13 @@ class TestAiTagPurgeRoutes(unittest.IsolatedAsyncioTestCase):
     ))
     self.assertEqual(srv.last_status, 200)
     self.assertEqual(srv.last_json,
-      {"ok": True, "family": "wd", "model_id": "wd-eva02-large-v3", "precision": "fp16", "deleted_media": 2, "affected_works": 2, "deleted_faces": 0})
+      {"ok": True, "family": "wd", "model_id": "wd-eva02-large-v3", "precision": "fp16", "deleted_media": 2, "affected_works": 2})
     self.assertEqual(len(srv.events), 1)
     self.assertEqual(srv.events[0]["type"], "work_tags_updated")
     self.assertEqual(srv.events[0]["data"]["action"], "ai_model_purged")
 
-    # 覆盖率仅剩 fp32 与 face
     cov_b = get_model_coverage_stats(self.db_b)
     self.assertEqual(cov_b["wd_model_precisions"], [])
-    self.assertIn("buffalo_l", cov_b["face_models"])
 
   async def test_purge_conflict_409_guards(self) -> None:
     cases = [_FakeServer(self.hub, lib_busy=True), _FakeServer(self.hub, jobs=[{"status": "queued"}]),

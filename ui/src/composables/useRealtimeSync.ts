@@ -6,6 +6,7 @@ import { isRatingAllowedByFilter, notifyTeenModeEvictWorks,
 import { handleSeriesAutoLinkEvent } from './useSeriesAutoLink'
 import { handleAiModelDownloadEvent, handleAiTagJobEvent, handleAiThresholdsFtsProgressEvent,
   handleWorkTagsUpdatedEvent } from './useAiTagging'
+import { handleAiDepsInstallEvent } from './useAiTagDeps'
 import { setAiTagLanguage } from './useAiTagPreferences'
 import { handleWorkOnlineUpdatedEvent } from './detail/useWorkOnlineSync'
 import { onFolderDeleted } from './useFolderDelete'
@@ -424,6 +425,8 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
             }
           } else if (msg.type === 'ai_model_download_progress' && msg.data) {
             handleAiModelDownloadEvent(msg.data, opts.showToast)
+          } else if (msg.type === 'ai_deps_install_progress' && msg.data) {
+            handleAiDepsInstallEvent(msg.data)
           } else if (msg.type === 'ai_thresholds_fts_progress' && msg.data) {
             handleAiThresholdsFtsProgressEvent(msg.data)
           } else if (msg.type === 'work_online_updated' && msg.data) {
@@ -432,7 +435,7 @@ export function useRealtimeSync(opts: UseRealtimeSyncOptions) {
             if (wid > 0) invalidateWorkFolderCache(wid, src || undefined)
             handleWorkOnlineUpdatedEvent(msg.data)
           } else if (msg.type === 'work_tags_updated' && msg.data) {
-            // 严禁因后台打标触发瀑布流全量重拉或重排：仅原地修补内存分级与详情信号
+            // 严禁因后台标注触发瀑布流全量重拉或重排：仅原地修补内存分级与详情信号
             handleWorkTagsUpdatedEvent(msg.data, opts.detailContext, opts.galleryCache)
             // 仅当消息明确携带 rating_level 且不在当前生效允许集合内时才剔除，避免误删纯标签更新
             const allowedRatings = resolveEffectiveAllowedRatings(opts.settings.value.preferences.teen_mode,

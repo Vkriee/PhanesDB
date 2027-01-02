@@ -212,15 +212,12 @@ async def handle_library_routes(ctx: RequestContext) -> bool:
     cid_raw = ctx.q_str("creator_id", "")
     cid = int(cid_raw) if cid_raw.isdigit() else None
     fav_only = ctx.q_str("favorites_only", "").lower() in ("1", "true", "yes")
-    has_faces_raw = ctx.q_str("has_faces", "").strip().lower()
-    has_faces_val: bool | None = (
-      True if has_faces_raw in ("1", "true", "yes") else (False if has_faces_raw in ("0", "false", "no") else None))
     exclude_author = ctx.q_str("exclude_author", "").lower() in ("1", "true", "yes")
     data = await asyncio.to_thread(srv.db.query_works_stream, creator_id=cid, favorites_only=fav_only,
       source=ctx.q_str("source", "") or None, media_type=ctx.q_str("media_type", "all"), query=ctx.q_str("query", ""),
       author_handle=ctx.q_str("author_handle", "") or None, sort_by=ctx.q_str("sort_by", "published_desc"),
       offset=ctx.q_int("offset", 0), limit=min(15000, max(1, ctx.q_int("limit", 3000))),
-      rating_level=ctx.q_str("rating_level", "").strip().lower() or None, has_faces=has_faces_val,
+      rating_level=ctx.q_str("rating_level", "").strip().lower() or None,
       work_kind=ctx.q_str("work_kind", "all"), exclude_author=exclude_author)
     await ctx.send_json(data)
     return True

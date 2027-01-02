@@ -10,10 +10,30 @@ import type {
   ActiveViewType,
   AppSettings,
   CacheStats,
+  LongVideoPreferences,
   PluginItem,
   SummaryCounts,
   WallpaperPreferences,
 } from '../types'
+
+export const DEFAULT_LONG_VIDEO_PREFS: LongVideoPreferences = {
+  volume: 0.85,
+  muted: false,
+  playback_rate: 1.0,
+  loop: false,
+  danmaku_enabled: true,
+  danmaku_opacity: 0.85,
+  danmaku_font_size: 22,
+  danmaku_area: 0.5,
+  danmaku_speed: 1.0,
+  danmaku_block_top: false,
+  danmaku_block_bottom: false,
+  danmaku_block_scroll: false,
+  danmaku_block_color: false,
+  subtitle_enabled: true,
+  subtitle_preferred_lan: 'zh-CN',
+  edge_nav_enabled: false,
+}
 
 const DEFAULT_WALLPAPER_PREFS: WallpaperPreferences = { enabled: true, mode: 'aurora', media_path: '',
   media_kind: 'image', dim_opacity: 0.45, blur_px: 0, playback_rate: 1.0, muted: true, pause_when_hidden: true,
@@ -55,7 +75,8 @@ export function createDefaultSettings(): AppSettings {
   return {
     preferences: { theme: 'dark', ui_layout: 'spatial', mind_map_scrim_opacity: 0.72, folder_cluster_zoom: 1.0,
       folder_cluster_wide_canvas: false,
-      wallpaper: { ...DEFAULT_WALLPAPER_PREFS }, bg_opacity: 1.0, transparency_mode: 'clear',
+      wallpaper: { ...DEFAULT_WALLPAPER_PREFS }, long_video: { ...DEFAULT_LONG_VIDEO_PREFS },
+      bg_opacity: 1.0, transparency_mode: 'clear',
       accent_color: DEFAULT_ACCENT_HEX, enable_animations_and_tooltips: true, restore_last_session: true,
       detail_strip_mode: false, hide_search_dock_model_switcher: false, teen_mode: false,
       content_filter_ratings: [...ALL_CONTENT_FILTER_RATINGS], justified_target_row_height: 247, auto_start: false,
@@ -383,6 +404,23 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     }
   }
 
+  function onUpdateLongVideoPref(patch: Partial<LongVideoPreferences>) {
+    const prev: LongVideoPreferences = settings.value.preferences.long_video
+      ? { ...DEFAULT_LONG_VIDEO_PREFS, ...settings.value.preferences.long_video }
+      : { ...DEFAULT_LONG_VIDEO_PREFS }
+    const next: LongVideoPreferences = { ...prev, ...patch }
+    settings.value.preferences.long_video = next
+    if (Object.keys(patch).length === 0) return
+    pendingPrefPatch = { ...pendingPrefPatch, long_video: next }
+    if (savePrefTimer) clearTimeout(savePrefTimer)
+    savePrefTimer = setTimeout(() => {
+      const p = { ...pendingPrefPatch }
+      pendingPrefPatch = {}
+      savePrefTimer = null
+      api.saveSettings({ preferences: p }).catch(() => {})
+    }, 180)
+  }
+
   async function onResetSettings() {
     try {
       const res = await api.resetSettings()
@@ -430,6 +468,6 @@ export function useAppShellState(deps: UseAppShellStateDeps) {
     workFolderScrollKey, streamScrollKey, saveScrollPos, showToast, schedulePersistUiState, currentStreamSortBy,
     currentStreamMediaType, onUpdateStreamSortBy, onUpdateStreamMediaType, onUpdateGalleryPrefs,
     onToggleSidebarCollapse, onUpdateSidebarWidth, onToggleCats, onToggleHunter, onToggleArtists, onToggleSource,
-    onUpdatePref, onUpdateWallpaper, onUpdatePluginsGlobal, onResetSettings, onUpdateRowHeight, onReorderCatsPlugins,
+    onUpdatePref, onUpdateWallpaper, onUpdateLongVideoPref, onUpdatePluginsGlobal, onResetSettings, onUpdateRowHeight, onReorderCatsPlugins,
     cleanupShellTimers }
 }

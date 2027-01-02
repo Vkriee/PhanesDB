@@ -3,10 +3,10 @@
 
 职责与低扰动护栏：
 1. 启动即通过 `lower_process_priority(low_io=True)` 降为 BELOW_NORMAL + 低 I/O 优先级，
-   避免批打标抢占 WebView2/DWM 与前台交互资源。
+   避免批标注抢占 WebView2/DWM 与前台交互资源。
 2. 所有业务日志仅写 `stderr`，`stdout` 独占 NDJSON 响应流；父进程关闭 `stdin` 后自动退出防孤儿。
-3. 支持 `health`、`capabilities`、`load_profile`、`run_batch_tagger`、`run_batch_face`、
-   `set_pacing`、`unload_models`、`shutdown`。
+3. 支持 `health`、`capabilities`、`load_profile`、`run_batch_tagger`、`set_pacing`、
+   `unload_models`、`shutdown`。
 4. 批间执行可控 pacing 休眠（默认 15~30ms，前台忙碌心跳期自动延长至 60ms），
    切换同族模型时先卸载旧 ONNX Session 并 `gc.collect()` 释放显存。
 """
@@ -22,12 +22,12 @@ import time
 import traceback
 from typing import Any, Callable, TextIO
 
-from .engines.face import OnnxFaceEngine
 from .engines.preprocess import VIDEO_EXTENSIONS, iter_prefetched_media, shutdown_prefetch_pool, start_prefetch_stream
 from .engines.runtime import get_available_providers, lower_process_priority, set_process_priority
 from .engines.tagger import OnnxTaggerEngine
 from .hardware import detect_hardware
 from .models import ModelProfile, get_model_profile
+from .runtime_env import VALID_BACKENDS, detect_installed_ort_metadata, resolve_effective_backend_and_device
 from .worker_ipc import WorkerCommandIntake
 from .worker_pacing import (DEFAULT_UI_BUSY_PACING_MS, MAX_PACING_MS, PACING_MODE_MS, PACING_PROFILES, _SLEEP_SLICE_S,
   _max_prefetch_workers, _resolve_pacing_ms, compute_effective_pacing_ms, run_sliced_pacing_sleep)
@@ -63,17 +63,19 @@ def _slot_for_family(family: str) -> str:
   fam = str(family or "").strip().lower()
   if fam in ("tagger", "tagger_danbooru"):
     return "tagger"
-  if fam in ("face", "face_detector"):
-    return "face"
   return fam
 
 class InferenceWorkerServer:
   """无状态外设依赖的 NDJSON-RPC 推理分发器（支持注入工厂函数做离线单测）。"""
 
   def __init__(self, *, models_root: str | None = None, pacing_mode: str = "balanced", fp16_enabled: bool | None = None,
+    hardware_backend: str | None = None,
     sleep_fn: Callable[[float], None] = time.sleep, clock_fn: Callable[[], float] = time.monotonic,
     engine_factory: Callable[..., Any] | None = None) -> None:
     self.default_models_root = models_root or os.path.join(os.getcwd(), "data", "ai_models")
+    raw_be = (os.environ.get("PHANES_AI_BACKEND") if hardware_backend is None else hardware_backend) or "auto"
+    be_key = str(raw_be).strip().lower()
+    self._hardware_backend: str = be_key if be_key in VALID_BACKENDS else "auto"
     self._sleep = sleep_fn
     self._clock = clock_fn
     self._engine_factory = engine_factory
@@ -99,6 +101,7 @@ class InferenceWorkerServer:
     self._pending_tagger_model: str | None = None
     self._static_batch_one_models: set[str] = set()
     self._default_provider_cache: str | None = None
+    self._default_device_id_cache: int = 0
     self._pacing_sleep_history: list[float] = []
 
   @property
@@ -125,16 +128,24 @@ class InferenceWorkerServer:
     return run_sliced_pacing_sleep(ms, sleep_fn=self._sleep, history=self._pacing_sleep_history,
       should_abort=lambda: self._shutdown_requested or self._stop_event.is_set() or self.effective_pacing_ms(mode_override, strict_profile=strict_profile) <= 0)
 
-  def _resolve_provider(self, explicit: str | None) -> str:
-    if explicit and str(explicit).strip():
-      return str(explicit).strip()
+  def _resolve_provider_and_device(self, explicit_provider: str | None, explicit_device_id: int | None = None) -> tuple[str, int]:
+    if explicit_provider and str(explicit_provider).strip():
+      return str(explicit_provider).strip(), max(0, int(explicit_device_id or 0))
     if self._default_provider_cache is None:
       try:
-        rec = detect_hardware(available_providers=get_available_providers())
-        self._default_provider_cache = rec.provider
+        avail = get_available_providers()
+        rec = detect_hardware(available_providers=avail)
+        installed = detect_installed_ort_metadata(sys.executable)
+        prov, dev_id, _eff = resolve_effective_backend_and_device(rec, installed, self._hardware_backend, available_providers=avail)
+        self._default_provider_cache, self._default_device_id_cache = prov, max(0, int(dev_id))
       except Exception:
-        self._default_provider_cache = "CPUExecutionProvider"
-    return self._default_provider_cache
+        self._default_provider_cache, self._default_device_id_cache = "CPUExecutionProvider", 0
+    dev = self._default_device_id_cache if explicit_device_id is None else max(0, int(explicit_device_id))
+    return self._default_provider_cache, dev
+
+  def _resolve_provider(self, explicit: str | None) -> str:
+    prov, _dev = self._resolve_provider_and_device(explicit, None)
+    return prov
 
   def _unload_family(self, family: str | None = None) -> list[str]:
     targets = [_slot_for_family(family)] if family else list(self._engines.keys())
@@ -148,11 +159,11 @@ class InferenceWorkerServer:
     return unloaded
 
   def _load_engine(self, model_id: str, *, models_root: str | None = None, provider: str | None = None,
-    device_id: int = 0, strict_gpu: bool = False, fp16_enabled: bool | None = None) -> tuple[ModelProfile, Any]:
+    device_id: int | None = None, strict_gpu: bool = False, fp16_enabled: bool | None = None) -> tuple[ModelProfile, Any]:
     profile = get_model_profile(model_id)
     fam = _slot_for_family(profile.family)
     eff_root = models_root or self.default_models_root
-    eff_provider = self._resolve_provider(provider)
+    eff_provider, eff_device_id = self._resolve_provider_and_device(provider, device_id)
     with self._state_lock:
       if fp16_enabled is not None:
         self._fp16_enabled = _parse_bool(fp16_enabled)
@@ -161,8 +172,9 @@ class InferenceWorkerServer:
     if existing is not None:
       same_model = existing["model_id"] == profile.model_id
       same_prov = existing["provider"] == eff_provider
+      same_dev = int(existing.get("device_id", 0)) == eff_device_id
       same_fp16 = (fam != "tagger") or (bool(getattr(existing["engine"], "fp16_enabled", eff_fp16)) == eff_fp16)
-      if same_model and same_prov and same_fp16:
+      if same_model and same_prov and same_dev and same_fp16:
         with self._state_lock:
           if fam == "tagger" and self._pending_tagger_model == profile.model_id:
             self._pending_tagger_model = None
@@ -175,18 +187,16 @@ class InferenceWorkerServer:
       set_process_priority(low=True, low_io=False)
     try:
       if self._engine_factory is not None:
-        engine = self._engine_factory(profile, models_root=eff_root, provider=eff_provider, device_id=device_id, strict_gpu=strict_gpu, **extra_kw)
+        engine = self._engine_factory(profile, models_root=eff_root, provider=eff_provider, device_id=eff_device_id, strict_gpu=strict_gpu, **extra_kw)
       elif fam == "tagger":
-        engine = OnnxTaggerEngine(profile, models_root=eff_root, provider=eff_provider, device_id=device_id, strict_gpu=strict_gpu, fp16_enabled=eff_fp16)
-      elif fam == "face":
-        engine = OnnxFaceEngine(profile, models_root=eff_root, provider=eff_provider, device_id=device_id, strict_gpu=strict_gpu)
+        engine = OnnxTaggerEngine(profile, models_root=eff_root, provider=eff_provider, device_id=eff_device_id, strict_gpu=strict_gpu, fp16_enabled=eff_fp16)
       else:
         raise ValueError(f"不支持的模型家族: {profile.family}")
     finally:
       self._sync_process_priority(self._pacing_mode, force=True)
 
     with self._state_lock:
-      self._engines[fam] = {"model_id": profile.model_id, "provider": eff_provider, "engine": engine, "profile": profile}
+      self._engines[fam] = {"model_id": profile.model_id, "provider": eff_provider, "device_id": eff_device_id, "engine": engine, "profile": profile}
       if fam == "tagger" and self._pending_tagger_model == profile.model_id:
         self._pending_tagger_model = None
     return profile, engine
@@ -210,7 +220,7 @@ class InferenceWorkerServer:
       if not model_id:
         raise ValueError("load_profile 缺少 model_id")
       profile, eng = self._load_engine(model_id, models_root=p.get("models_root"), provider=p.get("provider"),
-        device_id=int(p.get("device_id") or 0), strict_gpu=bool(p.get("strict_gpu", False)),
+        device_id=None if p.get("device_id") is None else int(p.get("device_id")), strict_gpu=bool(p.get("strict_gpu", False)),
         fp16_enabled=p.get("fp16_enabled"))
       slot_fam = _slot_for_family(profile.family)
       return {"loaded": True, "family": profile.family, "slot": slot_fam, "model_id": profile.model_id,
@@ -231,8 +241,6 @@ class InferenceWorkerServer:
       return {"shutdown": True, "unloaded": unloaded}
     if cmd == "run_batch_tagger":
       return self._cmd_run_batch_tagger(p)
-    if cmd == "run_batch_face":
-      return self._cmd_run_batch_face(p)
     raise ValueError(f"未知命令: {cmd}")
 
   def _cmd_set_pacing(self, p: dict[str, Any]) -> dict[str, Any]:
@@ -342,7 +350,7 @@ class InferenceWorkerServer:
       items = list(p.get("items") or [])
       if not model_id:
         raise ValueError("run_batch_tagger 缺少 model_id")
-      profile, engine = self._load_engine(model_id, models_root=p.get("models_root"), provider=p.get("provider"), device_id=int(p.get("device_id") or 0), strict_gpu=bool(p.get("strict_gpu", False)))
+      profile, engine = self._load_engine(model_id, models_root=p.get("models_root"), provider=p.get("provider"), device_id=None if p.get("device_id") is None else int(p.get("device_id")), strict_gpu=bool(p.get("strict_gpu", False)))
       store_thresholds = p.get("store_thresholds")
       top_k = int(p.get("top_k") or 60)
       if not items:
@@ -483,40 +491,6 @@ class InferenceWorkerServer:
           except Exception:
             pass
 
-  def _cmd_run_batch_face(self, p: dict[str, Any]) -> dict[str, Any]:
-    from PIL import Image
-    from .engines.preprocess import VIDEO_EXTENSIONS, extract_video_keyframes
-
-    model_id = str(p.get("model_id") or "").strip()
-    items = list(p.get("items") or [])
-    if not model_id:
-      raise ValueError("run_batch_face 缺少 model_id")
-    profile, engine = self._load_engine(model_id, models_root=p.get("models_root"), provider=p.get("provider"), device_id=int(p.get("device_id") or 0), strict_gpu=bool(p.get("strict_gpu", False)))
-    score_thresh, iou_thresh, max_faces = float(p.get("score_thresh", 0.5)), float(p.get("iou_thresh", 0.4)), int(p.get("max_faces", 16))
-    results: list[dict[str, Any]] = []
-    for it in items:
-      mid = int(it["media_id"])
-      path, fallback = str(it.get("path") or ""), str(it.get("fallback_thumb_path") or "")
-      img_path = path if (path and os.path.isfile(path)) else fallback
-      if not img_path or not os.path.isfile(img_path):
-        results.append({"media_id": mid, "ok": False, "error": "FileNotFoundError: media not found"})
-        continue
-      try:
-        if os.path.splitext(img_path)[1].lower() in VIDEO_EXTENSIONS:
-          frames, _used_thumb = extract_video_keyframes(img_path, max_frames=1, fallback_thumb_path=(fallback or None))
-          rgb = frames[0]
-        else:
-          with Image.open(img_path) as im:
-            rgb = im.convert("RGB")
-        dets = engine.detect_faces(rgb, score_thresh=score_thresh, iou_thresh=iou_thresh, max_faces=max_faces)
-        faces_out = [
-          {"face_index": idx, "bbox": [round(float(x), 2) for x in det.bbox], "score": round(float(det.score), 6), "landmarks": [[round(float(c), 2) for c in pt] for pt in (det.landmarks.tolist() if hasattr(det.landmarks, "tolist") else (det.landmarks or []))]} for idx,
-          det in enumerate(dets)]
-        results.append({"media_id": mid, "ok": True, "faces": faces_out})
-      except Exception as exc:
-        results.append({"media_id": mid, "ok": False, "error": f"{type(exc).__name__}: {exc}"})
-    return {"model_id": profile.model_id, "results": results, "pacing_ms": self._apply_pacing_sleep()}
-
   def serve_stdio(self, stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
     """主 NDJSON-RPC 循环；遇 EOF 或 shutdown 安全退出（支持快车道与跨 RPC 预取）。"""
     in_stream = stdin or sys.stdin
@@ -605,7 +579,8 @@ def main(argv: list[str] | None = None) -> int:
   models_root = os.environ.get("PHANES_AI_MODELS_ROOT") or None
   pacing_mode = os.environ.get("PHANES_AI_PACING_MODE") or "balanced"
   fp16_enabled = _parse_bool(os.environ.get("PHANES_AI_FP16"))
-  server = InferenceWorkerServer(models_root=models_root, pacing_mode=pacing_mode, fp16_enabled=fp16_enabled)
+  hardware_backend = os.environ.get("PHANES_AI_BACKEND") or "auto"
+  server = InferenceWorkerServer(models_root=models_root, pacing_mode=pacing_mode, fp16_enabled=fp16_enabled, hardware_backend=hardware_backend)
   return server.serve_stdio()
 
 if __name__ == "__main__":

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { mediaUrl } from '../api'
+import { DEFAULT_LONG_VIDEO_PREFS } from '../composables/useAppShellState'
 import { useDetailAudioSlideshow } from '../composables/useDetailAudioSlideshow'
 import { useDetailChapters, type DetailChapterSwitchPayload } from '../composables/useDetailChapters'
 import { useDetailNavigation } from '../composables/useDetailNavigation'
 import { useImageZoomPan } from '../composables/useImageZoomPan'
+import { shouldUseLongVideoPlayer } from '../composables/detail/shouldUseLongVideoPlayer'
 import { useWorkOnlineSync } from '../composables/detail/useWorkOnlineSync'
 import { ICONS } from '../icons'
-import type { DetailContext, MediaFileItem, WorkDetail, WorkItem } from '../types'
+import type { DetailContext, LongVideoPreferences, MediaFileItem, WorkDetail, WorkItem } from '../types'
+import { getPluginManifest } from '../utils/pluginRegistry'
 import DetailImageStage from './detail/DetailImageStage.vue'
 import DetailMediaSegments from './detail/DetailMediaSegments.vue'
 import DetailMetaSection from './detail/DetailMetaSection.vue'
@@ -15,6 +18,9 @@ import DetailStripRuler from './detail/DetailStripRuler.vue'
 import DetailStripStage from './detail/DetailStripStage.vue'
 import DetailThumbStrip from './detail/DetailThumbStrip.vue'
 import DetailVideoPlayer from './detail/DetailVideoPlayer.vue'
+import DetailCommentsSection from './detail/longvideo/DetailCommentsSection.vue'
+import DetailVideoPartsBar from './detail/longvideo/DetailVideoPartsBar.vue'
+import LongVideoPlayer from './detail/longvideo/LongVideoPlayer.vue'
 
 // 抖音所有作品在 100% 缩放比例下默认实际高度为其他插件的 114%
 const DOUYIN_HEIGHT_MULTIPLIER = 1.14
@@ -28,6 +34,8 @@ const props = defineProps<{
   spatialMode?: boolean
   /** 顶层浮层或思维导图展开时暂停大图键盘快捷键 */
   shortcutsPaused?: boolean
+  /** 长视频播放与弹幕/字幕偏好 */
+  longVideoPrefs?: LongVideoPreferences
 }>()
 
 const emit = defineEmits<{
@@ -40,6 +48,7 @@ const emit = defineEmits<{
   (e: 'selectAuthor', payload: { handle: string; label: string; source: string; creatorId?: number | null }): void
   (e: 'toggleStrip', next: boolean): void
   (e: 'switchChapter', payload: DetailChapterSwitchPayload): void
+  (e: 'updateLongVideoPref', patch: Partial<LongVideoPreferences>): void
   (e: 'notify', msg: string): void
 }>()
 
@@ -51,6 +60,7 @@ const detailScrollEl = ref<HTMLElement | null>(null)
 const stripStageRef = ref<InstanceType<typeof DetailStripStage> | null>(null)
 const thumbStripRef = ref<InstanceType<typeof DetailThumbStrip> | null>(null)
 const videoPlayerRef = ref<InstanceType<typeof DetailVideoPlayer> | null>(null)
+const longVideoPlayerRef = ref<InstanceType<typeof LongVideoPlayer> | null>(null)
 
 const zoom = computed({ get: () => props.zoom || 1, set: (v: number) => emit('update:zoom', v) })
 
@@ -81,6 +91,17 @@ let zp!: ReturnType<typeof useImageZoomPan>
 let audioSlideshow!: ReturnType<typeof useDetailAudioSlideshow>
 let chapterNav!: ReturnType<typeof useDetailChapters>
 
+const resolvedLongVideoPrefs = computed<LongVideoPreferences>(() => (
+  props.longVideoPrefs ? { ...DEFAULT_LONG_VIDEO_PREFS, ...props.longVideoPrefs } : { ...DEFAULT_LONG_VIDEO_PREFS }
+))
+const currentManifest = computed(() => (detail.value ? getPluginManifest(detail.value.source) : null))
+const isLongVideoMode = computed(() => shouldUseLongVideoPlayer(
+  detail.value,
+  currentMedia.value ?? null,
+  currentManifest.value,
+  Boolean(audioSlideshow?.hasAudio.value),
+))
+
 const nav = useDetailNavigation({
   context: computed(() => props.context),
   detail,
@@ -105,6 +126,16 @@ const nav = useDetailNavigation({
   hasPrevChapter: computed(() => Boolean(chapterNav?.prevChapter.value)),
   hasNextChapter: computed(() => Boolean(chapterNav?.nextChapter.value)),
   shortcutsPaused: computed(() => Boolean(props.shortcutsPaused)),
+  isLongVideoMode,
+  longVideoActions: {
+    togglePlay: () => longVideoPlayerRef.value?.togglePlay(),
+    seekBy: (deltaSec) => longVideoPlayerRef.value?.seekBy(deltaSec),
+    adjustVolume: (delta) => longVideoPlayerRef.value?.adjustVolume(delta),
+    toggleMute: () => longVideoPlayerRef.value?.toggleMute(),
+    toggleFullscreen: () => longVideoPlayerRef.value?.toggleFullscreen(),
+    toggleDanmaku: () => longVideoPlayerRef.value?.toggleDanmaku(),
+    toggleSubtitle: () => longVideoPlayerRef.value?.toggleSubtitle(),
+  },
 })
 
 const { isWorkFolderMode, canGoPrev, canGoNext, goNext, goPrev, selectMediaSubPage } = nav
@@ -140,8 +171,10 @@ const stripKey = computed(() => {
   return `${detail.value?.source}-${detail.value?.id}-${items[0]?.id}-${items[0]?.media_index}-${items.length}`
 })
 
-zp = useImageZoomPan({ detailRootEl, detailScrollEl, currentMedia, zoom, baseHeightMultiplier, canGoPrev, canGoNext,
-  onGoPrev: () => goPrev(), onGoNext: () => goNext() })
+const edgeNavEnabled = computed(() => !isLongVideoMode.value || Boolean(resolvedLongVideoPrefs.value.edge_nav_enabled))
+
+zp = useImageZoomPan({ detailRootEl, detailScrollEl, currentMedia, zoom, baseHeightMultiplier, edgeNavEnabled,
+  canGoPrev, canGoNext, onGoPrev: () => goPrev(), onGoNext: () => goNext() })
 
 function advanceAutoSlidePage() {
   const mLen = detail.value?.media_files.length || 0
@@ -163,7 +196,17 @@ const { lastWorkOnlinePatch } = useWorkOnlineSync()
 watch(lastWorkOnlinePatch, (patch) => {
   if (
     patch && detail.value && detail.value.id === patch.id && (!patch.source || detail.value.source === patch.source)) {
-    detail.value.extra_metadata = { ...(detail.value.extra_metadata || {}), ...patch.extraMetadata }
+    if (Object.keys(patch.extraMetadata).length > 0) {
+      detail.value.extra_metadata = { ...(detail.value.extra_metadata || {}), ...patch.extraMetadata }
+    }
+    if (patch.metrics) {
+      const m = patch.metrics
+      if (typeof m.like_count === 'number') detail.value.like_count = m.like_count
+      if (typeof m.bookmark_count === 'number') detail.value.bookmark_count = m.bookmark_count
+      if (typeof m.view_count === 'number') detail.value.view_count = m.view_count
+      if (typeof m.reply_count === 'number') detail.value.reply_count = m.reply_count
+      if (typeof m.retweet_count === 'number') detail.value.retweet_count = m.retweet_count
+    }
   }
 })
 
@@ -216,7 +259,20 @@ watch(
       </DetailStripStage>
 
       <div v-else-if="detail && currentMedia" key="detail-single" class="stage-fullwidth">
-        <DetailVideoPlayer v-if="currentMedia.media_type === 'video'" ref="videoPlayerRef"
+        <LongVideoPlayer v-if="isLongVideoMode" ref="longVideoPlayerRef"
+          :detail="detail" :current-media="currentMedia"
+          :media-key="`${detail.source}-${detail.id}-${currentMedia.media_index}`"
+          :src="mediaUrl(detail.id, currentMedia.media_index, detail.source)"
+          :media-page-idx="mediaPageIdx" :total-parts="detail.media_files.length"
+          :long-video-prefs="resolvedLongVideoPrefs"
+          :stage-cursor-class="zp.stageCursorClass.value" :stage-viewport-height="zp.stageViewportHeight.value"
+          :pane-width="zp.paneWidth.value" :scaled-video-box="zp.scaledImageBox.value" :pan-x="zp.panX.value"
+          :pan-y="zp.panY.value" :dragging="zp.dragging.value" :resolve-stage-click="zp.resolveStageClick"
+          @stage-mouse-move="zp.onStageMouseMove" @video-mouse-down="zp.onImgMouseDown"
+          @video-meta-load="zp.onVideoMetaLoad" @select-part="selectMediaSubPage"
+          @update-long-video-pref="emit('updateLongVideoPref', $event)" />
+
+        <DetailVideoPlayer v-else-if="currentMedia.media_type === 'video'" ref="videoPlayerRef"
           :media-key="`${detail.source}-${detail.id}-${currentMedia.media_index}`"
           :src="mediaUrl(detail.id, currentMedia.media_index, detail.source)"
           :fallback-duration-ms="currentMedia.duration_ms" :default-muted="audioSlideshow.hasAudio.value"
@@ -237,7 +293,7 @@ watch(
           @stage-mouse-move="zp.onStageMouseMove" @main-img-load="zp.onMainImgLoad" @img-mouse-down="zp.onImgMouseDown"
           @toggle-pause="audioSlideshow.togglePause" />
 
-        <DetailMediaSegments v-if="!isWorkFolderMode && detail.media_files.length > 1"
+        <DetailMediaSegments v-if="!isWorkFolderMode && !isLongVideoMode && detail.media_files.length > 1"
           :count="detail.media_files.length" :active-index="mediaPageIdx" :media-width="zp.scaledImageBox.value.w"
           :pane-width="zp.paneWidth.value" :active-is-video="currentMedia.media_type === 'video'"
           :active-progress-pct="activeVideoProgressPct" @select="selectMediaSubPage" @seek="onSegmentSeek"
@@ -265,9 +321,14 @@ watch(
 
       <Transition name="spatial-fade">
       <div v-if="detail && !stripMode" class="meta-container">
+        <DetailVideoPartsBar v-if="isLongVideoMode && detail.media_files.length > 1"
+          :detail="detail" :media-page-idx="mediaPageIdx" @select="selectMediaSubPage" />
+
         <DetailMetaSection :detail="detail" :current-media="currentMedia"
           :direct-author-jump="Boolean(spatialMode)" @search-tag="emit('searchTag', $event)"
           @select-author="emit('selectAuthor', $event)" />
+
+        <DetailCommentsSection :detail="detail" />
 
         <DetailThumbStrip v-if="!spatialMode" ref="thumbStripRef" :detail="detail" :items="context.items"
           :current-index="context.currentIndex" :work-folder-mode="isWorkFolderMode"

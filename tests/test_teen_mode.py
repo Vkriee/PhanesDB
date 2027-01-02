@@ -210,7 +210,7 @@ class _TeenModeFixtureBase(unittest.TestCase):
   def _build_dataset(self) -> None:
     # 画师 1：混合（含全部 7 种分级状态 + 音频 + 收藏）
     self.c_mixed = self._insert_creator("mixed_artist", "Mixed Artist")
-    # 画师 2：纯 R18/未打标（青少年模式下必须完全隐藏）
+    # 画师 2：纯 R18/未标注（青少年模式下必须完全隐藏）
     self.c_nsfw_only = self._insert_creator("nsfw_only", "NSFW Only")
     # 画师 3：系列画师（含混合系列、单合规成员混合系列、纯 R18 系列）
     self.c_series = self._insert_creator("series_artist", "Series Artist")
@@ -248,7 +248,7 @@ class _TeenModeFixtureBase(unittest.TestCase):
     self.ws2_all = self._insert_work(self.c_series, "s2_all", rating="all_ages", media_count=2, published_at=1_700_002_100)
     self.sid_single_safe = self._create_series(self.c_series, "Single Safe Series", [self.ws2_r18, self.ws2_all])
 
-    # 纯 R18/未打标系列（青少年模式下必须完全隐藏）
+    # 纯 R18/未标注系列（青少年模式下必须完全隐藏）
     self.ws3_r18 = self._insert_work(self.c_series, "s3_r18", rating="r18", media_count=1, published_at=1_700_003_000)
     self.ws3_unrated = self._insert_work(self.c_series, "s3_unrated", rating="unrated", media_count=1, published_at=1_700_003_100)
     self.sid_pure_nsfw = self._create_series(self.c_series, "Pure NSFW Series", [self.ws3_r18, self.ws3_unrated])
@@ -654,7 +654,7 @@ class TestTeenModeFaultInjection(_TeenModeFixtureBase):
     self.assertIn(self.ws2_all, by_id)
     self.assertNotIn("series_id", by_id[self.ws2_all])
 
-    # 纯 R18/未打标系列完全消失
+    # 纯 R18/未标注系列完全消失
     self.assertNotIn(self.ws3_r18, by_id)
     self.assertNotIn(self.ws3_unrated, by_id)
     self.assertNotIn(self.ws_r18_head, by_id)

@@ -30,6 +30,12 @@ const emit = defineEmits<{
 const updateTooltip = computed(() => {
   const st = props.updateStatus
   if (!st || !st.has_update) return ''
+  if (st.update_mode === 'release') {
+    const ver = st.remote_tag || st.remote_version || ''
+    const subj = st.latest_subject ? `：${st.latest_subject}` : ''
+    if (st.requires_full_package) return `发现新版本 ${ver}${subj}（点击打开完整包下载页）`
+    return `发现新版本 ${ver}${subj}（点击一键更新并重启）`
+  }
   const cnt = st.behind_count || 1
   const subj = st.latest_subject ? `：${st.latest_subject}` : ''
   return `发现 ${cnt} 个新提交${subj}（点击一键更新并重启）`

@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { formatDuration, thumbUrl } from '../../api'
+import { formatMultiPartVideoBadge } from '../../composables/detail/longVideoFormatters'
 import { normalizeSpatialRailPrefs, resolveRailEdgeInsets, SPATIAL_RAIL_PREFS_KEY, useSpatialRailLayout,
   type SpatialRailCard, type SpatialRailDensity,
   type SpatialRailLayoutMode } from '../../composables/spatial/useSpatialRailLayout'
@@ -173,7 +174,7 @@ const dragScroll = useRailDragScroll({
   rootEl,
   scrollEl,
   maxScrollLeft: rail.maxScrollLeft,
-  enabled: computed(() => props.enableBlankDragScroll && !marqueeEnabled.value),
+  enabled: computed(() => props.enableBlankDragScroll),
   paused: computed(() => props.paused),
   isExternalInertiaActive: () => rail.isFastScrolling.value,
   onPointerRelease: () => viewportProbe.scheduleProbe('pointerup', 30),
@@ -426,7 +427,7 @@ defineExpose({ scrollToRatio, scrollToIndex, scrollExtreme, scrollByPage, lruQue
                 </div>
                 <div v-else-if="card.item.has_video" class="media-badge">
                   <span class="badge-icon" v-html="ICONS.vidPlay"></span>
-                  <span>{{ formatDuration(card.item.cover_duration_ms) }}</span>
+                  <span>{{ !pageMode && card.item.media_count > 1 ? formatMultiPartVideoBadge(card.item.media_count, card.item.cover_duration_ms) : formatDuration(card.item.cover_duration_ms) }}</span>
                 </div>
                 <div v-else-if="!pageMode && card.item.media_count > 1" class="media-badge">
                   <span>▣</span>
@@ -479,6 +480,8 @@ defineExpose({ scrollToRatio, scrollToIndex, scrollExtreme, scrollByPage, lruQue
 .spatial-rail.is-drag-scrollable { cursor: grab; }
 .spatial-rail.is-dragging-scroll,
 .spatial-rail.is-dragging-scroll * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+.spatial-rail.is-marquee-selecting,
+.spatial-rail.is-marquee-selecting * { cursor: crosshair !important; user-select: none !important; -webkit-user-select: none !important; }
 .spatial-rail.is-dragging-scroll .rail-card,
 .spatial-rail.is-dragging-scroll .wing-zone,
 .spatial-rail.is-marquee-selecting .rail-card,

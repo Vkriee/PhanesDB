@@ -20,8 +20,8 @@ try:
   from .media_pipeline import build_creator_profile_payload, process_works_batch
   from .models import DouyinCollection
   from .parser import parse_author_profile_from_aweme_list, parse_aweme_list_response
-  from .spider_common import (_BaseDouyinSpider, emit, flush_pending_moves, flush_pending_unfavorites,
-    set_event_emitter)
+  from .spider_common import (_BaseDouyinSpider, emit, flush_local_favorite_unfavorites, flush_pending_moves,
+    flush_pending_unfavorites, set_event_emitter)
   from .tab_controller import DouyinTab, RE_AWEME_POST, RE_LIST_COLLECTION
   from .tab_listener import run_listening_loop
 except ImportError:
@@ -34,11 +34,14 @@ except ImportError:
   from media_pipeline import build_creator_profile_payload, process_works_batch
   from models import DouyinCollection
   from parser import parse_author_profile_from_aweme_list, parse_aweme_list_response
-  from spider_common import (_BaseDouyinSpider, emit, flush_pending_moves, flush_pending_unfavorites, set_event_emitter)
+  from spider_common import (_BaseDouyinSpider, emit, flush_local_favorite_unfavorites, flush_pending_moves,
+    flush_pending_unfavorites, set_event_emitter)
   from tab_controller import DouyinTab, RE_AWEME_POST, RE_LIST_COLLECTION
   from tab_listener import run_listening_loop
 
-__all__ = ["CreatorSpider", "FavoritesSpider", "flush_pending_unfavorites", "set_event_emitter"]
+LOCAL_FAVORITES_NAME = "本地收藏夹"
+
+__all__ = ["CreatorSpider", "FavoritesSpider", "flush_local_favorite_unfavorites", "flush_pending_unfavorites", "set_event_emitter"]
 
 class FavoritesSpider(_BaseDouyinSpider):
   """抓取已登录账号的多收藏夹分组与（可选）未归类默认收藏，开局优先清空待办取消收藏队列。"""
@@ -49,6 +52,8 @@ class FavoritesSpider(_BaseDouyinSpider):
     super().__init__(label, max_pages=max_pages)
     self.only_collects_id = (only_collects_id or "").strip() or None
     self.skip_aweme_ids: set[str] = set()
+    self._local_fav_uncollect_candidates: dict[str, int] = {}
+    self.self_uid: str = ""
     self.api_client = api_client
     self._api_active = False
 
@@ -88,6 +93,12 @@ class FavoritesSpider(_BaseDouyinSpider):
     allow_downgrade = bool(getattr(config, "allow_quality_downgrade", True))
     scroll_delay = max(0.3, float(getattr(config, "scroll_delay", 1.8)))
     is_complete = False
+    disabled = set(getattr(config, "disabled_collects_ids", set()))
+    is_local_fav = (
+      bool(getattr(config, "enable_local_favorites", False))
+      and str(col.name or "").strip() == LOCAL_FAVORITES_NAME
+      and col.collects_id not in disabled
+    )
     eff_skip_ids = set(self.skip_aweme_ids) | set(relocate_skip_ids or set())
     page_size = 20 if self._is_api_mode() else 10
 
@@ -138,9 +149,9 @@ class FavoritesSpider(_BaseDouyinSpider):
         res = await process_works_batch(self, fresh, creator_handle=handle, creator_display_name=col.name,
           subpath=subpath, folder_rel_path=eff_folder_rel, library_root=config.library_path, emit_fn=emit,
           creator_group_name="收藏夹", creator_group_type="favorites", creator_favcat_name=col.name,
-          skip_aweme_ids=self.skip_aweme_ids)
+          skip_aweme_ids=self.skip_aweme_ids, mark_local_fav_uncollect=is_local_fav)
         if allow_early_stop and is_update and res["non_top_total"] > 0:
-          if res["non_top_with_new"] == 0 and moved_uncat == 0:
+          if res["non_top_with_new"] == 0 and moved_uncat == 0 and res.get("local_fav_queued", 0) == 0:
             consecutive_existing += 1
             if consecutive_existing >= stop_batches:
               logger.info(self.name, "update", f"收藏夹 [{col.name}] 连续 {consecutive_existing} 页已存在，早停")
@@ -266,6 +277,7 @@ class FavoritesSpider(_BaseDouyinSpider):
       self._sync_blocked_count()
 
   async def _run_collections_flow(self, tab: DouyinTab | None, *, self_uid: str, collections: list[DouyinCollection]) -> None:
+    self.self_uid = self_uid
     if self._is_api_mode():
       api = self.api_client
       self.skip_aweme_ids = await flush_pending_unfavorites(

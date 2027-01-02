@@ -1,7 +1,8 @@
-"""离线单元测试：覆盖发布打包器、代理镜像源切换与更新对齐代理透传。"""
+"""离线单元测试：覆盖正式版双包打包器、零 Git 自检、代理镜像源切换与更新对齐代理透传。"""
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -15,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
   sys.path.insert(0, str(PROJECT_ROOT))
 
+from core.release_meta import parse_sha256sums  # noqa: E402
 from tools import apply_update, bootstrap, bootstrap_helpers, build_release  # noqa: E402
 
 
@@ -62,7 +64,7 @@ class TestBuildReleaseHelpers(unittest.TestCase):
         ["预览/", ".agents/", "docs/", "notes.dev.md"],
       )
 
-  def test_check_forbidden_arcnames_catches_sensitive_and_ignored_entries(self) -> None:
+  def test_check_forbidden_arcnames_catches_sensitive_git_and_venv_in_patch(self) -> None:
     names = [
       "PhanesDB/app_host.py",
       "PhanesDB/data/app_settings.json",
@@ -70,28 +72,29 @@ class TestBuildReleaseHelpers(unittest.TestCase):
       "PhanesDB/plugins/pixiv/data/pixiv.db",
       "PhanesDB/host/abc_PhanesDBHost.exe",
       "PhanesDB/.venv/pyvenv.cfg",
-      "PhanesDB/.git/worktrees/fork/HEAD",
+      "PhanesDB/.git/config",
       "PhanesDB/core/foo.pyc",
       "PhanesDB/预览/home.png",
       "PhanesDB/notes.dev.md",
+      "PhanesDB/../escape.txt",
       "OtherRoot/evil.txt",
     ]
-    bad = build_release._check_forbidden_arcnames(names, "PhanesDB", ["预览/", "notes.dev.md"])
-    self.assertEqual(len(bad), 10)
-    self.assertTrue(any("data/app_settings.json" in x for x in bad))
-    self.assertTrue(any("plugins/twitter/config.json" in x for x in bad))
-    self.assertTrue(any("预览/home.png" in x for x in bad))
-    self.assertTrue(any("notes.dev.md" in x for x in bad))
-    self.assertTrue(any("OtherRoot/evil.txt" in x for x in bad))
+    bad = build_release._check_forbidden_arcnames(names, "PhanesDB", ["预览/", "notes.dev.md"], forbid_venv=False)
+    self.assertEqual(len(bad), 11)
+    bad_patch = build_release._check_forbidden_arcnames(
+      ["PhanesDB/app_host.py", "PhanesDB/.venv/Scripts/python.exe"],
+      "PhanesDB",
+      [],
+      forbid_venv=True,
+    )
+    self.assertEqual(len(bad_patch), 1)
+    self.assertIn(".venv", bad_patch[0])
 
-  def test_check_source_repo_rejects_dirty_unpushed_and_missing_prebuilt(self) -> None:
+  def test_check_source_repo_validates_dirty_repo_and_prebuilt(self) -> None:
     with tempfile.TemporaryDirectory() as td:
-      base = Path(td)
-      bare = base / "remote.git"
-      bare.mkdir()
-      _git(bare, "init", "--bare", "-b", "main")
-      repo = base / "repo"
-      _git(base, "clone", bare.as_uri(), str(repo))
+      repo = Path(td) / "repo"
+      repo.mkdir()
+      _git(repo, "init", "-b", "main")
       _git(repo, "config", "user.name", "Tester")
       _git(repo, "config", "user.email", "tester@example.invalid")
       for rel in build_release._REQUIRED_PREBUILT_RELS:
@@ -99,30 +102,24 @@ class TestBuildReleaseHelpers(unittest.TestCase):
           _write_text(repo / rel, "ok\n")
       _git(repo, "add", ".")
       _git(repo, "commit", "-m", "init")
-      _git(repo, "push", "-u", "origin", "main")
 
       # Fault 1: 缺少预构建产物
       with self.assertRaisesRegex(RuntimeError, "缺少必备运行文件"):
-        build_release.check_source_repo(repo, "git", allow_local_remote=True)
+        build_release.check_source_repo(repo, "git", version="v1.2.2", repo="example/public-app")
 
       _write_text(repo / "ui/dist/index.html", "<html></html>")
       _write_text(repo / "host/PhanesDBHost.exe", "exe")
       _write_text(repo / "host/phanesdb.ico", "ico")
 
-      # Fault 2: 本地远端地址被默认拦截
-      with self.assertRaisesRegex(RuntimeError, "本地路径"):
-        build_release.check_source_repo(repo, "git", allow_local_remote=False)
+      # Fault 2: 缺少有效公开仓库标识
+      with self.assertRaisesRegex(RuntimeError, "公开分发仓库"):
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": ""}, clear=False):
+          build_release.check_source_repo(repo, "git", version="v1.2.2", repo=None)
 
       # Fault 3: 工作区脏改动被拦截
       _write_text(repo / "app_host.py", "changed\n")
       with self.assertRaisesRegex(RuntimeError, "未提交改动"):
-        build_release.check_source_repo(repo, "git", allow_local_remote=True)
-
-      # Fault 4: 未推送提交被拦截
-      _git(repo, "add", "app_host.py")
-      _git(repo, "commit", "-m", "local only")
-      with self.assertRaisesRegex(RuntimeError, "不一致"):
-        build_release.check_source_repo(repo, "git", allow_local_remote=True)
+        build_release.check_source_repo(repo, "git", version="v1.2.2", repo="example/public-app")
 
 
 class TestBootstrapMirrorsAndApplyUpdateProxy(unittest.TestCase):
@@ -200,20 +197,16 @@ class TestBootstrapMirrorsAndApplyUpdateProxy(unittest.TestCase):
     self.assertIs(reset_call[1], sentinel_env)
 
 
-class TestBuildReleaseEndToEnd(unittest.TestCase):
-  def test_build_release_and_subsequent_git_update_roundtrip(self) -> None:
+class TestBuildReleaseDualPackages(unittest.TestCase):
+  def test_build_release_emits_verified_full_and_patch_without_git(self) -> None:
     with tempfile.TemporaryDirectory() as td:
       base = Path(td)
-      bare = base / "remote.git"
-      bare.mkdir()
-      _git(bare, "init", "--bare", "-b", "main")
-      _git(bare, "config", "uploadpack.allowFilter", "true")
-      _git(bare, "config", "uploadpack.allowAnySHA1InWant", "true")
-
       repo = base / "source"
-      _git(base, "clone", bare.as_uri(), str(repo))
+      repo.mkdir()
+      _git(repo, "init", "-b", "main")
       _git(repo, "config", "user.name", "Dev")
       _git(repo, "config", "user.email", "dev@example.invalid")
+      _git(repo, "remote", "add", "origin", "https://github.com/example/private-dev-repo.git")
 
       _write_text(repo / ".gitattributes", "预览/ export-ignore\ntests/ export-ignore\ndocs/ export-ignore\n.agents/ export-ignore\n")
       _write_text(repo / ".gitignore", "data/\nui/dist/\nhost/PhanesDBHost.exe\nhost/phanesdb.ico\nplugins/*/config.json\nplugins/*/data/\n")
@@ -224,70 +217,65 @@ class TestBuildReleaseEndToEnd(unittest.TestCase):
       _write_text(repo / "host/build_icon.py", "print(1)\n")
       _write_text(repo / "host/PhanesDBHost.cs", "// host\n")
       _write_text(repo / "tools/bootstrap_helpers.py", (PROJECT_ROOT / "tools" / "bootstrap_helpers.py").read_text(encoding="utf-8"))
-      _write_text(repo / "预览/home.png", "fake-png-bytes" * 200)
+      _write_text(repo / "预览/home.png", "fake-png-bytes" * 20)
       _write_text(repo / "tests/test_x.py", "pass\n")
       _write_text(repo / "docs/a.md", "# doc\n")
       _write_text(repo / ".agents/AGENTS.md", "# rules\n")
+      _write_text(repo / ".github/workflows/release.yml", "name: x\n")
       _git(repo, "add", ".")
-      _git(repo, "commit", "-m", "v1")
-      _git(repo, "push", "-u", "origin", "main")
-      v1_sha = _git(repo, "rev-parse", "HEAD")
+      _git(repo, "commit", "-m", "Release v1.2.2")
 
-      # 模拟已成功启动过的运行环境中的忽略文件与敏感配置
-      _write_text(repo / "ui/dist/index.html", "<html>v1</html>")
+      # 模拟已构建产物与不应打包的敏感数据
+      _write_text(repo / "ui/dist/index.html", "<html>v1.2.2</html>")
+      _write_text(repo / "ui/dist/assets/app.js", "console.log(1)")
       _write_text(repo / "host/PhanesDBHost.exe", "host-bin")
       _write_text(repo / "host/phanesdb.ico", "ico-bin")
       _write_text(repo / "data/app_settings.json", '{"secret":"nope"}')
       _write_text(repo / "plugins/twitter/config.json", '{"cookie":"secret"}')
       _write_text(repo / "plugins/twitter/data/twitter.db", "sqlite")
 
-      out_zip = base / "PhanesDB-release-test.zip"
+      out_dir = base / "dist-release"
       res = build_release.build_release(
         root=repo,
-        output_zip=out_zip,
-        allow_local_remote=True,
+        output_dir=out_dir,
+        version="v1.2.2",
+        repo="example/public-app",
         log_cb=lambda _m: None,
       )
-      self.assertTrue(out_zip.is_file())
-      self.assertEqual(res["head"], v1_sha)
+      full_zip = Path(res["full_zip"])
+      patch_zip = Path(res["patch_zip"])
+      checksums_path = Path(res["checksums"])
+      meta_path = Path(res["meta"])
+      self.assertTrue(full_zip.is_file())
+      self.assertTrue(patch_zip.is_file())
+      self.assertTrue(checksums_path.is_file())
+      self.assertTrue(meta_path.is_file())
+      self.assertLess(patch_zip.stat().st_size, full_zip.stat().st_size)
 
-      # 解压到模拟用户目录并演练远端发布 v2 后的 Git 更新
-      user_dir = base / "user_extract"
-      with zipfile.ZipFile(out_zip, "r") as zf:
-        zf.extractall(user_dir)
-      unpacked = user_dir / "PhanesDB"
-      self.assertFalse((unpacked / "预览").exists())
-      self.assertFalse((unpacked / "tests").exists())
-      self.assertFalse((unpacked / "docs").exists())
-      self.assertFalse((unpacked / ".agents").exists())
-      self.assertFalse((unpacked / "data").exists())
-      self.assertFalse((unpacked / "plugins/twitter/config.json").exists())
+      sums = parse_sha256sums(checksums_path.read_text(encoding="utf-8"))
+      self.assertIn(full_zip.name, sums)
+      self.assertIn(patch_zip.name, sums)
 
-      _write_text(repo / "app_host.py", "VERSION = 2\n")
-      _write_text(repo / "new_runtime.py", "OK = True\n")
-      _write_text(repo / "预览/new.png", "ignored-preview")
-      _git(repo, "add", ".")
-      _git(repo, "commit", "-m", "v2")
-      _git(repo, "push", "origin", "main")
-      v2_sha = _git(repo, "rev-parse", "HEAD")
+      with zipfile.ZipFile(patch_zip, "r") as zf:
+        patch_names = zf.namelist()
+        self.assertFalse(any("/.git/" in n for n in patch_names))
+        self.assertFalse(any("/.venv/" in n for n in patch_names))
+        self.assertFalse(any("/预览/" in n or "/tests/" in n or "/docs/" in n or "/.agents/" in n or "/.github/" in n for n in patch_names))
+        rel_json = json.loads(zf.read("PhanesDB/release.json").decode("utf-8"))
+        self.assertEqual(rel_json["channel"], "release")
+        self.assertEqual(rel_json["version"], "1.2.2")
+        self.assertEqual(rel_json["tag"], "v1.2.2")
+        self.assertEqual(rel_json["repo"], "example/public-app")
+        self.assertNotIn("private-dev-repo", json.dumps(rel_json))
+        manifest = json.loads(zf.read("PhanesDB/release_manifest.json").decode("utf-8"))
+        self.assertIn("ui/dist/index.html", manifest["files"])
+        self.assertIn("PhanesDB.exe", manifest["files"])
+        self.assertNotIn("release.json", manifest["files"])
 
-      # 确认打包前的 v1 预览图 blob 确实未进入发布包对象库
-      v1_preview_oid = _git(repo, "rev-parse", f"{v1_sha}:预览/home.png")
-      packed_oids = set(
-        _git(unpacked, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)").splitlines()
-      )
-      self.assertNotIn(v1_preview_oid, packed_oids)
-
-      _git(unpacked, "fetch", "--no-tags", "origin", "main")
-      _git(unpacked, "reset", "--hard", "origin/main")
-      self.assertEqual(_git(unpacked, "rev-parse", "HEAD"), v2_sha)
-      diff_names = _git(unpacked, "diff", "--name-only", v1_sha, v2_sha).splitlines()
-      self.assertIn("app_host.py", diff_names)
-      self.assertIn("new_runtime.py", diff_names)
-      self.assertEqual((unpacked / "app_host.py").read_text(encoding="utf-8"), "VERSION = 2\n")
-      self.assertTrue((unpacked / "new_runtime.py").is_file())
-      self.assertFalse((unpacked / "预览").exists())
-      self.assertEqual(_git(unpacked, "status", "--porcelain", "--untracked-files=no"), "")
+      with zipfile.ZipFile(full_zip, "r") as zf:
+        full_names = zf.namelist()
+        self.assertFalse(any("/.git/" in n for n in full_names))
+        self.assertTrue(any("/.venv/Scripts/python.exe" in n for n in full_names))
 
 
 if __name__ == "__main__":

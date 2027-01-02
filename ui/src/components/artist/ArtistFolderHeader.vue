@@ -355,15 +355,15 @@ function onFolderLinked(res: FolderRoleLinkResult) {
         </template>
 
         <div ref="aiTagWrapRef" class="series-link-wrap">
-          <button v-if="aiTagRunning" type="button" class="tb-pill series-running" data-tip="点击取消当前文件夹的 AI 自动打标任务"
+          <button v-if="aiTagRunning" type="button" class="tb-pill series-running" data-tip="点击取消当前文件夹的 AI 自动标注任务"
             @click="emit('cancelAiTag')">
             <span class="tb-ico-svg" v-html="ICONS.sparkle"></span>
-            <span>{{ aiTagProgress || '打标中…' }} · 取消</span>
+            <span>{{ aiTagProgress || '标注中…' }} · 取消</span>
           </button>
-          <button v-else type="button" class="tb-pill" data-tip="本地 AI 自动打标、提取语义向量与自适应分级"
+          <button v-else type="button" class="tb-pill" data-tip="本地 AI 自动标注、提取语义向量与自适应分级"
             @click.stop="toggleAiTagPopover">
             <span class="tb-ico-svg" v-html="ICONS.sparkle"></span>
-            <span>AI 自动打标</span>
+            <span>AI 自动标注</span>
           </button>
           <AiTagConfigPopover v-if="aiTagPopoverOpen && !aiTagRunning" :stats="aiFolderStats ?? null"
             :stats-loading="aiStatsLoading" :select-mode="selectMode" :selected-count="selectedCount"

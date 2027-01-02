@@ -1,4 +1,4 @@
-// @role: 文件夹级 AI 自动打标状态、切页恢复、旧模型待升级计数与取消控制
+// @role: 文件夹级 AI 自动标注状态、切页恢复、旧模型待升级计数与取消控制
 import { computed, ref, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { api } from '../api'
 import type {
@@ -18,14 +18,13 @@ const STORAGE_KEY = 'phanesdb_ai_tag_options_v1'
 export interface SavedAiTagOptions {
   enable_wd14: boolean
   enable_rating: boolean
-  enable_face_extract: boolean
   gallery_sampling: AiGallerySampling
   sample_k: number
   force_recompute: boolean
 }
 
 export const DEFAULT_AI_TAG_OPTIONS: SavedAiTagOptions = { enable_wd14: true, enable_rating: true,
-  enable_face_extract: false, gallery_sampling: 'adaptive', sample_k: 5, force_recompute: false }
+  gallery_sampling: 'adaptive', sample_k: 5, force_recompute: false }
 
 export function loadSavedAiTagOptions(): SavedAiTagOptions {
   try {
@@ -43,8 +42,6 @@ export function loadSavedAiTagOptions(): SavedAiTagOptions {
     return {
       enable_wd14: typeof parsed.enable_wd14 === 'boolean' ? parsed.enable_wd14 : true,
       enable_rating: typeof parsed.enable_rating === 'boolean' ? parsed.enable_rating : true,
-      enable_face_extract:
-        typeof parsed.enable_face_extract === 'boolean' ? parsed.enable_face_extract : false,
       gallery_sampling: sampling,
       sample_k: typeof parsed.sample_k === 'number' ? parsed.sample_k : 5,
       force_recompute: false, // 强制重算开关默认关，不持久化为 true 避免误重算
@@ -59,8 +56,7 @@ export function saveAiTagOptions(opts: SavedAiTagOptions): void {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({ enable_wd14: opts.enable_wd14, enable_rating: opts.enable_rating,
-        enable_face_extract: opts.enable_face_extract, gallery_sampling: opts.gallery_sampling,
-        sample_k: opts.sample_k }),
+        gallery_sampling: opts.gallery_sampling, sample_k: opts.sample_k }),
     )
   } catch {
     // 忽略隐私模式或配额限制
@@ -113,16 +109,16 @@ function dropFinishedLater(job: AiTagJobStatus) {
 
 export function summarizeAiTagJob(job: AiTagJobStatus): string {
   if (job.status === 'failed') {
-    return `AI 打标失败：${job.error || job.errors?.[0] || '未知错误'}`
+    return `AI 标注失败：${job.error || job.errors?.[0] || '未知错误'}`
   }
   const updated = job.updated_works_count ?? job.processed_works ?? 0
   if (job.status === 'cancelled') {
-    return updated > 0 ? `AI 打标已取消，已完成 ${updated} 条作品` : 'AI 打标已取消'
+    return updated > 0 ? `AI 标注已取消，已完成 ${updated} 条作品` : 'AI 标注已取消'
   }
   if (updated > 0) {
-    return `AI 打标完成：已处理 ${updated} 条作品`
+    return `AI 标注完成：已处理 ${updated} 条作品`
   }
-  return 'AI 打标完成（均为最新，无需重复计算）'
+  return 'AI 标注完成（均为最新，无需重复计算）'
 }
 
 export function formatAiJobStage(job: AiTagJobStatus | null): string {
@@ -132,10 +128,9 @@ export function formatAiJobStage(job: AiTagJobStatus | null): string {
     if (job.total_media <= 0) return '分析中'
     const opts = job.options || {}
     const parts: string[] = []
-    if (opts.enable_wd14 !== false) parts.push('打标')
-    if (opts.enable_face_extract) parts.push('人脸')
+    if (opts.enable_wd14 !== false) parts.push('标注')
     if (parts.length === 0 && opts.enable_rating !== false) parts.push('分级')
-    return parts.slice(0, 2).join('+') || '打标'
+    return parts.slice(0, 2).join('+') || '标注'
   }
   return '已完成'
 }
@@ -154,7 +149,7 @@ export function handleAiTagJobEvent(type: 'ai_tag_progress' | 'ai_tag_done', dat
   if (type === 'ai_tag_done') {
     notify?.(summarizeAiTagJob(data))
     dropFinishedLater(data)
-    // 任务完成后静默刷新该文件夹的待打标/待升级统计（不触碰瀑布流）
+    // 任务完成后静默刷新该文件夹的待标注/待升级统计（不触碰瀑布流）
     if (data.creator_id > 0) {
       void refreshFolderStatsSilent(data.source, data.creator_id)
     }
@@ -343,7 +338,7 @@ export function useAiTagging(source: MaybeRefOrGetter<string>, creatorId: MaybeR
       }
       return true
     } catch (e: any) {
-      notify?.(`AI 打标启动失败：${e?.message || e}`)
+      notify?.(`AI 标注启动失败：${e?.message || e}`)
       void restore()
       return false
     } finally {
@@ -358,7 +353,7 @@ export function useAiTagging(source: MaybeRefOrGetter<string>, creatorId: MaybeR
       const res = await api.aiTagCancelJob(j.job_id)
       if (res?.job) putJob(res.job)
     } catch (e: any) {
-      notify?.(`取消 AI 打标失败：${e?.message || e}`)
+      notify?.(`取消 AI 标注失败：${e?.message || e}`)
     }
   }
 

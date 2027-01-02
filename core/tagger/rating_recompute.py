@@ -308,7 +308,7 @@ class AiRatingRecomputeManager:
       busy_info = self._busy_checker()
       if busy_info:
         active_id = busy_info if isinstance(busy_info, str) else ""
-        raise AiRatingRecomputeConflictError("当前有其他 AI 打标或阈值刷新任务正在运行，请稍后再试", active_job_id=active_id)
+        raise AiRatingRecomputeConflictError("当前有其他 AI 标注或阈值刷新任务正在运行，请稍后再试", active_job_id=active_id)
 
     now_ts = int(time.time())
     self._last_ws_emit_mono = 0.0

@@ -1,4 +1,4 @@
-// @role: 沉浸空间横向画廊左键无框矩形框选与 Ctrl 反选 Composable
+// @role: 沉浸空间横向画廊 Shift+左键无框矩形框选与 Ctrl+Shift 反选 Composable
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import {
   areSetsEqual,
@@ -10,6 +10,7 @@ import {
   MARQUEE_CLICK_SUPPRESS_MS,
   MARQUEE_DRAG_ACTIVATE_PX,
   normalizeMarqueeRect,
+  resolveMarqueeTriggerMode,
   shouldActivateMarqueeDrag,
   type MarqueeCardBox,
 } from './railMarqueeSelectCore.ts'
@@ -240,7 +241,8 @@ export function useRailMarqueeSelect<TItem, TKey>(options: UseRailMarqueeSelectO
 
   function onPointerDown(ev: PointerEvent): void {
     if (!enabled.value || paused?.value) return
-    if (ev.button !== 0 || ev.pointerType === 'touch') return
+    const mode = resolveMarqueeTriggerMode(ev)
+    if (mode === null) return
     if (activePointerId !== null) return
     const root = rootEl.value
     const canvas = canvasEl.value
@@ -252,7 +254,7 @@ export function useRailMarqueeSelect<TItem, TKey>(options: UseRailMarqueeSelectO
     const rect = canvas.getBoundingClientRect()
     activePointerId = ev.pointerId
     dragActivated = false
-    invertMode = Boolean(ev.ctrlKey || ev.metaKey)
+    invertMode = mode === 'invert'
     startClientX = ev.clientX
     startClientY = ev.clientY
     lastClientX = ev.clientX

@@ -1,0 +1,291 @@
+{
+  "plugin_id": "bilibili",
+  "title": "Bilibili",
+  "subtitle": "设置 Bilibili 抓取目标、收藏夹、画质与防风控参数",
+  "pages": [
+    {
+      "id": "targets",
+      "title": "目标 UP 主",
+      "sections": [
+        {
+          "id": "targets_card",
+          "type": "target_lists",
+          "lists": [
+            {
+              "key": "targets.creators",
+              "placeholder": "粘贴 UP 主空间链接（space.bilibili.com/<mid>）或纯数字 UID，回车添加",
+              "id_prefix": "UID:",
+              "item_label": "UP主"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "favorites",
+      "title": "收藏夹",
+      "description": "勾选要下载的收藏夹，取消勾选后抓取时会自动跳过",
+      "sections": [
+        {
+          "id": "bilibili_collects_card",
+          "type": "collects_selector",
+          "key": "crawler.disabled_collects_ids",
+          "thumb_height": 120,
+          "handle_prefix": "fav_",
+          "show_uncategorized_toggle": false,
+          "master_switch_key": "crawler.crawl_favorites",
+          "master_switch_label": "下载收藏夹视频",
+          "sync_tip": "同步当前账号创建的 Bilibili 个人收藏夹分组列表",
+          "empty_hint": "登录并同步收藏夹后，可在此勾选需要归档的收藏夹分组"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "title": "核心配置",
+      "description": "常用设置：收藏夹同步、登录凭证、伴随开关与画质偏好",
+      "sections": [
+        {
+          "id": "collects_sync",
+          "title": "收藏夹分组",
+          "description_template": "已同步 {crawler.known_collects.length} 个收藏夹分组",
+          "env_widgets": ["collects_sync"]
+        },
+        {
+          "id": "auth",
+          "title": "登录凭证",
+          "description_template": "账号状态：{auth.account_status}",
+          "env_widgets": ["cookie_sync"],
+          "fields": [
+            {
+              "key": "auth.cookies",
+              "label": "Cookies",
+              "hint": "推荐从 Chrome 一键同步完整 Cookie（手动粘贴须包含 SESSDATA 与 bili_jct）",
+              "type": "secret_textarea",
+              "mask_in_response": true,
+              "placeholder": "粘贴包含 SESSDATA=...; bili_jct=... 的 Bilibili 浏览器 Cookie"
+            }
+          ]
+        },
+        {
+          "id": "switches",
+          "title": "常用开关",
+          "fields": [
+            {
+              "key": "crawler.auto_run_update_on_startup",
+              "label": "每天第一次打开时运行增量模式",
+              "hint": "当天首次打开软件并完成磁盘对账后，自动补充抓取最新视频（同一天不重复触发）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.crawl_favorites",
+              "label": "下载收藏夹视频",
+              "hint": "自动抓取当前登录账号下已启用的 Bilibili 个人收藏夹",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.traverse_skip_favorites",
+              "label": "遍历模式跳过收藏夹",
+              "hint": "遍历模式下仅抓取目标 UP 主投稿，不扫描收藏夹（不影响增量模式）",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.enable_local_favorites",
+              "label": "开启本地收藏夹功能",
+              "hint": "开启后，若远程存在名为「本地收藏夹」且在收藏夹配置页开启下载的分组，下载完成其中的作品后将自动将其移出该远程收藏夹",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.download_danmaku",
+              "label": "下载弹幕",
+              "hint": "为每个分 P 同步并解析原生弹幕伴随文件",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.download_subtitles",
+              "label": "下载字幕",
+              "hint": "同步视频可用的 CC / AI 字幕轨道至本地伴随目录",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.download_comments",
+              "label": "下载热门评论",
+              "hint": "归档视频热评与置顶评论用于离线浏览",
+              "type": "boolean"
+            },
+            {
+              "key": "crawler.comments_max_pages",
+              "label": "热评抓取页数上限",
+              "hint": "单个视频最多拉取的热门评论页数",
+              "unit": "页",
+              "type": "number",
+              "min": 1,
+              "max": 10,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "id": "storage",
+          "title": "存储与画质",
+          "fields": [
+            {
+              "key": "paths.library_path",
+              "global_key": "paths.library_root",
+              "label": "本地媒体库",
+              "hint": "Bilibili 视频的保存目录，留空则跟随全局媒体库根目录",
+              "placeholder": "默认：PhanesDBDB/bilibili",
+              "type": "folder_path"
+            },
+            {
+              "key": "crawler.video_quality",
+              "label": "目标画质",
+              "hint": "下载优先选择的视频最高清晰度档位（视账号与片源可用性而定）",
+              "type": "segmented",
+              "options": [
+                { "label": "4K", "value": "4k" },
+                { "label": "1080P60", "value": "1080p60" },
+                { "label": "1080P+", "value": "1080p+" },
+                { "label": "1080P", "value": "1080p" },
+                { "label": "720P", "value": "720p" },
+                { "label": "480P", "value": "480p" }
+              ]
+            },
+            {
+              "key": "crawler.video_codec",
+              "label": "优先编码",
+              "hint": "默认优先 AVC (H.264) 以确保 WebView2 硬件解码兼容，不可用时自动降级其他可用编码",
+              "type": "segmented",
+              "options": [
+                { "label": "AVC (H.264)", "value": "avc" },
+                { "label": "HEVC (H.265)", "value": "hevc" },
+                { "label": "AV1", "value": "av1" }
+              ]
+            },
+            {
+              "key": "crawler.allow_quality_downgrade",
+              "label": "允许画质降级",
+              "hint": "所选目标画质不可用时，是否允许回退到次高可用清晰度",
+              "type": "boolean"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "网络与并发",
+      "description": "代理策略、TLS 指纹模拟、API 节流与下载混流并发",
+      "sections": [
+        {
+          "id": "proxy_fingerprint",
+          "title": "代理与指纹",
+          "fields": [
+            {
+              "key": "downloader.use_system_proxy",
+              "global_key": "network.use_system_proxy",
+              "label": "使用系统代理",
+              "hint": "下方代理留空时是否跟随系统代理；关闭则直连",
+              "type": "boolean"
+            },
+            {
+              "key": "downloader.proxy",
+              "global_key": "network.proxy",
+              "label": "HTTP 代理",
+              "hint": "填写后优先使用此处代理；留空则跟随全局代理设置",
+              "type": "nullable_text",
+              "placeholder": "例如 http://127.0.0.1:7890"
+            },
+            {
+              "key": "crawler.api_impersonate",
+              "label": "TLS 指纹模拟",
+              "hint": "通过 curl_cffi 模拟 Chrome TLS 与 HTTP/2 指纹以降低风控概率",
+              "type": "segmented",
+              "options": [
+                { "label": "Chrome 136", "value": "chrome136" },
+                { "label": "Chrome 124", "value": "chrome124" },
+                { "label": "关闭", "value": "" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pacing_concurrency",
+          "title": "抓取节奏与并发",
+          "fields": [
+            {
+              "key": "crawler.api_delay",
+              "label": "API 请求间隔",
+              "hint": "每次接口请求的最小间隔时间，降低触发风控的概率",
+              "unit": "s",
+              "type": "number",
+              "min": 0.2,
+              "max": 15.0,
+              "step": 0.1
+            },
+            {
+              "key": "crawler.update_stop_consecutive",
+              "label": "增量连续已存在停止阈值",
+              "hint": "增量模式下连续遇到多少个已下载视频时自动停止当前目标翻页",
+              "unit": "个",
+              "type": "number",
+              "min": 1,
+              "max": 50,
+              "step": 1
+            },
+            {
+              "key": "downloader.concurrency",
+              "label": "视频下载并发",
+              "hint": "同时拉取音视频流的最大任务数",
+              "type": "number",
+              "min": 1,
+              "max": 4,
+              "step": 1
+            },
+            {
+              "key": "downloader.mux_concurrency",
+              "label": "FFmpeg 混流并发",
+              "hint": "同时执行音视频无损封装的最大进程数",
+              "type": "number",
+              "min": 1,
+              "max": 4,
+              "step": 1
+            },
+            {
+              "key": "downloader.connect_timeout",
+              "global_key": "network.connect_timeout",
+              "label": "连接超时",
+              "hint": "留空跟随全局网络配置",
+              "unit": "s",
+              "type": "number",
+              "min": 3,
+              "max": 60,
+              "step": 1
+            },
+            {
+              "key": "downloader.read_timeout",
+              "global_key": "network.read_timeout",
+              "label": "读取超时",
+              "hint": "留空跟随全局网络配置",
+              "unit": "s",
+              "type": "number",
+              "min": 5,
+              "max": 120,
+              "step": 1
+            },
+            {
+              "key": "downloader.retry_times",
+              "global_key": "network.retry_times",
+              "label": "网络重试次数",
+              "hint": "仅针对瞬态超时与服务端 5xx GET 请求生效，留空跟随全局配置",
+              "type": "number",
+              "min": 0,
+              "max": 10,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

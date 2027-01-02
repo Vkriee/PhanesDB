@@ -1,4 +1,4 @@
-<!-- @role: 沉浸空间 AI 打标失败作品虚拟文件夹横向浏览视图 -->
+<!-- @role: 沉浸空间 AI 标注失败作品虚拟文件夹横向浏览视图 -->
 <script setup lang="ts">
 import { computed, inject, toRef } from 'vue'
 import { formatNumber } from '../../api'
@@ -44,7 +44,7 @@ const {
 function onOpenWork(index: number) {
   const list = filteredWorkItems.value
   if (index < 0 || index >= list.length) return
-  emit('openWorkInList', { listTitle: '打标失败作品', items: list, index })
+  emit('openWorkInList', { listTitle: '标注失败作品', items: list, index })
 }
 
 function onNeedMore(targetIndex: number) {
@@ -60,12 +60,12 @@ function itemDisplayTitle(item: WorkItem): string {
 
 <template>
   <div class="saf-root">
-    <header class="saf-bar" aria-label="打标失败作品工具栏">
+    <header class="saf-bar" aria-label="标注失败作品工具栏">
       <div class="saf-left">
         <button type="button" class="saf-icon-btn" data-tip="返回" aria-label="返回" @click="emit('goBack')"
           v-html="ICONS.arrowLeft"></button>
 
-        <span class="saf-title">打标失败作品</span>
+        <span class="saf-title">标注失败作品</span>
         <span class="saf-count">{{ formatNumber(total) }} 个作品</span>
 
         <div v-if="availableSources.length > 1" class="saf-filters" role="tablist" aria-label="按来源筛选">
@@ -91,7 +91,7 @@ function itemDisplayTitle(item: WorkItem): string {
     </header>
 
     <div class="saf-rail-wrap">
-      <div v-if="loading && filteredWorkItems.length === 0" class="saf-status-pill">正在加载打标失败作品...</div>
+      <div v-if="loading && filteredWorkItems.length === 0" class="saf-status-pill">正在加载标注失败作品...</div>
       <div v-else-if="loadError && filteredWorkItems.length === 0" class="saf-status-pill error">
         <span>加载失败：{{ loadError }}</span>
         <button type="button" class="saf-retry-btn" @click="reload">重试</button>
@@ -99,7 +99,7 @@ function itemDisplayTitle(item: WorkItem): string {
       <SpatialMasonryRail v-else :items="filteredWorkItems" density="active" :ambient-fade="false"
         :target-row-height="targetRowHeight" :enable-tooltips="enableTooltips" :select-mode="false"
         :initial-scroll-left="initialScrollLeft" :total-count="total" :loading-more="loadingMore" :paused="railPaused"
-        empty-text="当前没有打标失败的作品" enable-blank-drag-scroll @open-work="onOpenWork" @reach-end="loadMore"
+        empty-text="当前没有标注失败的作品" enable-blank-drag-scroll @open-work="onOpenWork" @reach-end="loadMore"
         @need-more-for-index="onNeedMore"
         @scroll-position-change="(left) => emit('scrollPositionChange', left, 'ai_failed')">
         <template #card-fallback="{ item }">

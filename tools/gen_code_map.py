@@ -38,8 +38,9 @@ DEFAULT_TARGET_COMPONENTS: tuple[str, ...] = ("JustifiedGrid", "WorkContextMenu"
 _MATRIX_CAP_FIELDS: tuple[str, ...] = ("scan_mode", "work_as_folder", "supports_online_unfavorite",
   "supports_move_favorite", "unfavorite_cascades_favorite_folders")
 
-_EXTRA_BOOL_CAPS: tuple[str, ...] = ("supports_collects_sync", "supports_sidecar_audio", "match_favorites_by_folder",
-  "work_moves_across_creators", "gallery_order_by_favcat", "supports_subnav", "hide_generic_controls")
+_EXTRA_BOOL_CAPS: tuple[str, ...] = ("supports_collects_sync", "supports_sidecar_audio", "supports_video_sidecars",
+  "supports_long_video_ui", "match_favorites_by_folder", "work_moves_across_creators",
+  "gallery_order_by_favcat", "supports_subnav", "hide_generic_controls")
 
 _PRIORITY_HOOKS: tuple[str, ...] = ("normalize_config", "resolve_targets", "resolve_folder_role",
   "list_favorite_folders", "move_favorite_work", "unfavorite_work", "sync_collects", "sync_cookies")

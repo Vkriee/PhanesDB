@@ -356,7 +356,7 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
       @plugin-updated="navApi.onPluginUpdated" @refresh-plugins="navApi.refreshPluginsList" @reorder-plugins="shell.onReorderCatsPlugins" @update:cdp-hub-status="cdpHubStatus = $event"
       @select-hunter-session="hunter.onSelectHunterSession" @create-hunter-session="hunter.onCreateHunterSession" @delete-hunter-session="hunter.onDeleteHunterSession"
       @hunter-session-updated="hunter.onHuntSessionUpdated($event)" @hunter-input-focused="hunter.autoFocusHunterSessionId.value = null" @load-hunter-sessions="hunter.loadHunterSessions"
-      @update-pref="shell.onUpdatePref" @update-gallery-prefs="shell.onUpdateGalleryPrefs" @update-wallpaper="shell.onUpdateWallpaper" @update-plugins-global="shell.onUpdatePluginsGlobal" @refresh-settings-data="refreshSettingsOnDemand"
+      @update-pref="shell.onUpdatePref" @update-gallery-prefs="shell.onUpdateGalleryPrefs" @update-wallpaper="shell.onUpdateWallpaper" @update-long-video-pref="shell.onUpdateLongVideoPref" @update-plugins-global="shell.onUpdatePluginsGlobal" @refresh-settings-data="refreshSettingsOnDemand"
       @trigger-scan="actions.onTriggerScan" @check-update="actions.onCheckUpdate" @apply-update="actions.onRequestApplyUpdate"
       @reset-settings="onResetAllSettings" @notify="(msg, action) => shell.showToast(msg, action)"
     />
@@ -507,7 +507,9 @@ watch([ready, isSpatialLayout], ([isReady, spatial]) => {
         <Transition v-if="ready" :name="prefs.enable_animations_and_tooltips ? 'pane-fade' : ''">
           <div v-if="detailContext" key="inpane-detail" class="inpane-detail-layer">
             <DetailView :context="detailContext" :zoom="detailZoom" :strip-pref="Boolean(prefs.detail_strip_mode)"
+              :long-video-prefs="prefs.long_video"
               @update:zoom="detailZoom = $event" @toggle-strip="onToggleDetailStrip"
+              @update-long-video-pref="shell.onUpdateLongVideoPref"
               @switch-chapter="onDetailSwitchChapter" @notify="shell.showToast" @close-detail="actions.onCloseDetail"
               @change-index="actions.onChangeDetailIndex" @change-media-index="actions.onChangeDetailMediaIndex"
               @search-tag="onDirectSearchTag" @select-creator="navApi.onSelectCreator" />

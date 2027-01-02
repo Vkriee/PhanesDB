@@ -9,9 +9,11 @@ from typing import Any
 from .ingest_creator import _CreatorIngestMixin
 from .ingest_helpers import (_merge_work_tags_json, _normalize_item_tags, _upsert_work_media_files, _upsert_work_tags,
   resolve_inherited_favorite)
+from .sidecars import merge_sibling_video_sidecars_extra
 
 _SIBLING_PRIVATE_EXTRA_KEYS = frozenset(
   {"chapters", "fav_fid", "fav_name", "favcat", "favcat_name", "gallery_folder", "download_completed"})
+_VIDEO_SIDECAR_EXTRA_KEYS = frozenset({"cover", "parts", "comments", "stats_extra", "total_duration_ms"})
 
 def _merge_work_extra_metadata_json(conn: Any, work_row_id: int, incoming_json: str, *, is_primary: bool) -> str:
   """无损合并 extra_metadata_json，保留既有键且不将跨文件夹 sibling 的 audio.rel_path 互相覆盖。"""
@@ -54,8 +56,15 @@ def _merge_work_extra_metadata_json(conn: Any, work_row_id: int, incoming_json: 
       merged["audio"] = next_audio
     elif not is_primary and k in _SIBLING_PRIVATE_EXTRA_KEYS:
       continue
+    elif k in _VIDEO_SIDECAR_EXTRA_KEYS:
+      continue
     else:
       merged[k] = v
+  if any(k in inc for k in _VIDEO_SIDECAR_EXTRA_KEYS):
+    sc_merged = merge_sibling_video_sidecars_extra(cur, inc, is_primary=is_primary)
+    for k in _VIDEO_SIDECAR_EXTRA_KEYS:
+      if k in sc_merged:
+        merged[k] = sc_merged[k]
   return json.dumps(merged, ensure_ascii=False)
 
 class _IngestMixin(_CreatorIngestMixin):
@@ -149,6 +158,7 @@ class _IngestMixin(_CreatorIngestMixin):
           if matched_by_folder and crow is not None and str(crow["handle"] or "") != creator_handle:
             conn.execute("UPDATE creators SET handle = ?, updated_at = ? WHERE id = ?",
               (creator_handle, now_ts, int(crow["id"])))
+          c_ext_id = str(item.get("creator_external_id") or "").strip()
           if crow is None:
             eff_folder_rel = folder_rel or f"{creator_handle}({creator_handle})"
             disp = str(item.get("creator_display_name") or creator_handle)
@@ -157,15 +167,19 @@ class _IngestMixin(_CreatorIngestMixin):
             ccur = conn.execute(
               """
                             INSERT INTO creators(
-                                source, handle, display_name, folder_rel_path,
+                                source, external_id, handle, display_name, folder_rel_path,
                                 group_name, group_type, favcat, favcat_name, updated_at
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-              (source, creator_handle, disp, eff_folder_rel, c_grp_name, c_grp_type, c_favcat, c_fav_name, now_ts),
+              (source, c_ext_id, creator_handle, disp, eff_folder_rel, c_grp_name, c_grp_type, c_favcat, c_fav_name,
+                now_ts),
             )
             creator_id = int(ccur.lastrowid)
           else:
             creator_id = int(crow["id"])
+            if c_ext_id:
+              conn.execute("UPDATE creators SET external_id = ? WHERE id = ? AND external_id = ''",
+                (c_ext_id, creator_id))
           if creator_id in trashed_creator_ids:
             continue
           touched_creators.add(creator_id)

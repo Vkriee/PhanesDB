@@ -1,5 +1,5 @@
-# @role: 全库一键 AI 打标管理器、方案 A 统计与实时速度 WS 广播器
-"""全库一键 AI 打标任务管理器（方案 A 精确统计、分库分片、断点续跑与实时速度）。
+# @role: 全库一键 AI 标注管理器、方案 A 统计与实时速度 WS 广播器
+"""全库一键 AI 标注任务管理器（方案 A 精确统计、分库分片、断点续跑与实时速度）。
 
 职责与不变量：
 1. 统计口径（方案 A）：
@@ -35,13 +35,13 @@ DEFAULT_WS_THROTTLE_S = 0.25
 DEFAULT_SPEED_WINDOW_S = 12.0
 
 class AiLibraryTagConflictError(RuntimeError):
-  """已有活跃全库 AI 打标任务时抛出的 409 互斥异常。"""
+  """已有活跃全库 AI 标注任务时抛出的 409 互斥异常。"""
 
   status_code: int = 409
 
   def __init__(self, *, active_job_id: str) -> None:
     self.active_job_id = str(active_job_id)
-    super().__init__(f"全库 AI 打标任务已在运行中：{self.active_job_id}")
+    super().__init__(f"全库 AI 标注任务已在运行中：{self.active_job_id}")
 
 @dataclass
 class _LibraryJobState:
@@ -114,7 +114,7 @@ def _iter_hub_databases(hub: Any) -> list[tuple[str, Any]]:
   return []
 
 def _scan_db_targets_sync(db: Any, source: str, active_wd_model: str) -> tuple[list[int], int, int]:
-  """扫描单个分库按方案 A 口径计算目标图片数、已打标数与待打标作品列表。"""
+  """扫描单个分库按方案 A 口径计算目标图片数、已标注数与待标注作品列表。"""
   conn = db._get_conn()
   work_rows = conn.execute(
     "SELECT id FROM works WHERE trashed_at = 0 AND cover_rel_path != '' ORDER BY id ASC").fetchall()
@@ -170,7 +170,7 @@ def _scan_db_targets_sync(db: Any, source: str, active_wd_model: str) -> tuple[l
   return sorted(healthy_wids) + sorted(failed_retry_wids), total_images, tagged_images
 
 def compute_library_stats_sync(hub: Any, ai_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-  """同步计算全库方案 A 目标图片数、已打标数、待打标数与百分比。"""
+  """同步计算全库方案 A 目标图片数、已标注数、待标注数与百分比。"""
   active_wd_model = _resolve_active_wd_model(ai_cfg)
   total_images = 0
   tagged_images = 0
@@ -185,7 +185,7 @@ def compute_library_stats_sync(hub: Any, ai_cfg: dict[str, Any] | None = None) -
     "failed_works_count": count_failed_ai_works_sync(hub)}
 
 class AiLibraryTaggingManager:
-  """全库一键 AI 打标异步调度与实时进度管理器。"""
+  """全库一键 AI 标注异步调度与实时进度管理器。"""
 
   def __init__(self, *, hub: Any, worker_client: Any, settings_provider: Callable[[], dict[str, Any]] | None = None,
     broadcast_cb: Callable[[dict[str, Any]], None] | None = None, on_library_changed: Callable[[], None] | None = None,
@@ -314,7 +314,7 @@ class AiLibraryTaggingManager:
 
   def start_library_job(self, *, ai_settings: dict[str, Any] | None = None,
     initial_stats: dict[str, Any] | None = None) -> dict[str, Any]:
-    """启动全库一键打标异步任务；已有活跃任务时抛出 `AiLibraryTagConflictError`。"""
+    """启动全库一键标注异步任务；已有活跃任务时抛出 `AiLibraryTagConflictError`。"""
     if self.is_busy():
       raise AiLibraryTagConflictError(active_job_id=self._state.job_id)
 
@@ -344,10 +344,9 @@ class AiLibraryTaggingManager:
 
   async def _run_job(self, *, ai_cfg: dict[str, Any], active_wd_model: str, cancel_event: asyncio.Event) -> None:
     any_updated = False
-    enable_face = bool(ai_cfg.get("enable_face_extract", False))
     try:
       self._state.status = "running"
-      # 先执行一次精确扫描并得到每个分库的待打标作品列表
+      # 先执行一次精确扫描并得到每个分库的待标注作品列表
       db_plans: list[tuple[str, Any, list[int]]] = []
       total_images = 0
       tagged_images = 0
@@ -407,7 +406,7 @@ class AiLibraryTaggingManager:
             self._emit_progress(force=False)
 
           opts = TaggingJobOptions(source=source, creator_id=None, work_ids=chunk_wids, enable_wd14=True,
-            enable_face_extract=enable_face, gallery_sampling="adaptive", include_video_keyframes=True)
+            gallery_sampling="adaptive", include_video_keyframes=True)
 
           def _build_chunk_ai_cfg() -> dict[str, Any]:
             latest_cfg = self._resolve_ai_cfg()
@@ -464,7 +463,7 @@ class AiLibraryTaggingManager:
       self._emit_ws("ai_library_tag_done", self._state.to_dict())
 
   def cancel_library_job(self) -> dict[str, Any]:
-    """协作取消当前全库打标任务并返回最新状态快照。"""
+    """协作取消当前全库标注任务并返回最新状态快照。"""
     if self._cancel_event is not None:
       self._cancel_event.set()
     if self._state.status == "queued" and self._task is not None and not self._task.done():

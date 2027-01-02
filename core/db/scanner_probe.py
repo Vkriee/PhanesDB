@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 from ..media_probe import MediaProbeResult, probe_media_file
 from .helpers import parse_audio_filename, parse_creator_folder_name, parse_media_filename
+from .sidecars import read_folder_marker
 
 def _scan_leaf_folder_entries(dir_path: str, folder_rel: str, source: str,
   files_out: list[tuple[str, int, str, int, int]], audios_out: dict[str, tuple[str, int]]) -> int:
@@ -78,13 +79,18 @@ def _scan_standard_disk_tree(source: str, abs_root: str, stop_event: threading.E
                 continue
               scanned_folder_count += 1
               folder_rel = f"{fav_root_dir}/{fdir.name}"
-              fav_handle = "favorites" if fdir.name == "默认收藏" else f"favorites_{fdir.name}"
+              marker = read_folder_marker(fdir.path)
+              default_fav_handle = "favorites" if fdir.name == "默认收藏" else f"favorites_{fdir.name}"
+              fav_handle = (marker.get("handle") if marker else "") or default_fav_handle
+              fav_disp = (marker.get("display_name") if marker else "") or fdir.name
+              fav_group_type = (marker.get("group_type") if marker else "") or "favorites"
+              fav_ext_id = (marker.get("external_id") if marker else "") or ""
               bkey = f"fav:{folder_rel.lower()}"
               bucket = grouped_creators.get(bkey)
               if bucket is None:
-                bucket = {"handle": fav_handle, "display_name": fdir.name, "folder_name": folder_rel,
-                  "group_name": fav_root_dir, "group_type": "favorites", "favcat_name": fdir.name, "files": [],
-                  "audios": {}}
+                bucket = {"handle": fav_handle, "external_id": fav_ext_id, "display_name": fav_disp,
+                  "folder_name": folder_rel, "group_name": fav_root_dir, "group_type": fav_group_type,
+                  "favcat_name": fdir.name, "files": [], "audios": {}}
                 grouped_creators[bkey] = bucket
               total_disk_files += _scan_leaf_folder_entries(fdir.path, folder_rel, source, bucket["files"],
                 bucket["audios"])
@@ -197,9 +203,13 @@ class _ScannerProbeMixin:
                             """,
               media_updates,
             )
-            if cover_updates:
-              wconn.executemany(
-                """
+            if self.get_capabilities(source).supports_video_sidecars:
+              for wid in {int(r[1]) for r in results}:
+                self._refresh_work_cover_and_counts(wconn, wid)
+            else:
+              if cover_updates:
+                wconn.executemany(
+                  """
                                 UPDATE works
                                 SET cover_type = ?,
                                     cover_width = ?,
@@ -207,17 +217,17 @@ class _ScannerProbeMixin:
                                     cover_duration_ms = CASE WHEN ? > cover_duration_ms THEN ? ELSE cover_duration_ms END
                                 WHERE id = ?
                                 """,
-                [(ct, cw, ch, cdur, cdur, wid) for (ct, cw, ch, cdur, wid) in cover_updates],
-              )
-            if video_dur_updates:
-              wconn.executemany(
-                """
+                  [(ct, cw, ch, cdur, cdur, wid) for (ct, cw, ch, cdur, wid) in cover_updates],
+                )
+              if video_dur_updates:
+                wconn.executemany(
+                  """
                                 UPDATE works
                                 SET cover_duration_ms = CASE WHEN ? > cover_duration_ms THEN ? ELSE cover_duration_ms END
                                 WHERE id = ?
                                 """,
-                [(vdur, vdur, wid) for (vdur, wid) in video_dur_updates],
-              )
+                  [(vdur, vdur, wid) for (vdur, wid) in video_dur_updates],
+                )
             wconn.commit()
           except Exception:
             wconn.rollback()

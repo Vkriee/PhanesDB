@@ -376,6 +376,75 @@ test('empty siteTabs keeps persisted source; non-empty siteTabs missing source f
   a.unmount()
 })
 
+test('persisted source missing from already-loaded non-empty siteTabs falls back to all immediately on mount without persisting', async () => {
+  resetFolderClusterGallerySession()
+  const persistCalls: Array<{ source?: string; sortBy?: string }> = []
+  const galleryCalls: Array<Record<string, unknown>> = []
+  const plugins = makeRef([
+    { id: 'site_a', source: 'site_a', manifest: { name: 'Site A', short_name: 'A' } },
+    { id: 'site_b', source: 'site_b', manifest: { name: 'Site B', short_name: 'B' } },
+    { id: 'site_c', source: 'site_c', manifest: { name: 'Site C', short_name: 'C' } },
+  ])
+  const creatorsTree = makeRef<Record<string, TestCreator[]>>({
+    site_b: [makeCreator('site_b', 1)],
+    site_c: [makeCreator('site_c', 2)],
+  })
+  mockGalleryHandler = async (params) => {
+    galleryCalls.push(params)
+    return { items: [makeCreator('site_b', 1), makeCreator('site_c', 2)], total: 2, offset: 0, limit: 48 }
+  }
+
+  const a = createInstance({ plugins, creatorsTree, initialSource: makeRef('site_a'),
+    initialSortBy: makeRef('works_desc'), onPersistPrefs: (patch) => persistCalls.push(patch) })
+  assert.equal(a.inst.selectedSource.value, '')
+  a.inst.ensureInitialLoaded()
+  await flushMicrotasks()
+
+  assert.equal(galleryCalls.length, 1)
+  assert.equal(galleryCalls[0]?.source, undefined)
+  assert.equal(a.inst.items.value.length, 2)
+  assert.equal(persistCalls.length, 0)
+  a.unmount()
+})
+
+test('stale sessionSnapshot for empty source is discarded when remounting with non-empty siteTabs missing that source', async () => {
+  resetFolderClusterGallerySession()
+  const persistCalls: Array<{ source?: string; sortBy?: string }> = []
+  const galleryCalls: Array<Record<string, unknown>> = []
+  const creatorsTree = makeRef<Record<string, TestCreator[]>>({
+    site_a: [makeCreator('site_a', 10)],
+    site_b: [makeCreator('site_b', 1)],
+  })
+  mockGalleryHandler = async (params) => {
+    galleryCalls.push(params)
+    return { items: params.source === 'site_a' ? [makeCreator('site_a', 10)] : [makeCreator('site_b', 1)],
+      total: 1, offset: 0, limit: 48 }
+  }
+
+  const a = createInstance({ creatorsTree, initialSource: makeRef('site_a'),
+    initialSortBy: makeRef('works_desc'), onPersistPrefs: (patch) => persistCalls.push(patch) })
+  a.inst.ensureInitialLoaded()
+  await flushMicrotasks()
+  a.inst.loadMoreIfNeeded(320, 800)
+  assert.equal(a.inst.selectedSource.value, 'site_a')
+  a.unmount()
+
+  // Simulate source becoming empty (only remaining site is site_b) before remount
+  creatorsTree.value = { site_b: [makeCreator('site_b', 1)] }
+  const b = createInstance({ creatorsTree, initialSource: makeRef('site_a'),
+    initialSortBy: makeRef('works_desc'), onPersistPrefs: (patch) => persistCalls.push(patch) })
+  assert.equal(b.inst.selectedSource.value, '')
+  assert.equal(b.inst.items.value.length, 0)
+  assert.equal(b.inst.scrollTop.value, 0)
+  b.inst.ensureInitialLoaded()
+  await flushMicrotasks()
+
+  assert.equal(galleryCalls[galleryCalls.length - 1]?.source, undefined)
+  assert.equal(b.inst.items.value[0]?.source, 'site_b')
+  assert.equal(persistCalls.length, 0)
+  b.unmount()
+})
+
 test('HTTP 404 on persisted source falls back in-memory to all, retries once, and does not persist', async () => {
   resetFolderClusterGallerySession()
   const persistCalls: Array<{ source?: string; sortBy?: string }> = []

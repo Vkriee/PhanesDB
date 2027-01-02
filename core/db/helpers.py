@@ -15,7 +15,7 @@ _WORK_FILENAME_RE = re.compile(r"^(.+?)-(\d+)\.([A-Za-z0-9]+)$")
 # 匹配伴随音频文件名 "{work_id}-audio.{mp3|m4a}"
 _AUDIO_FILENAME_RE = re.compile(r"^(.+?)-audio\.(mp3|m4a)$", re.IGNORECASE)
 
-CURRENT_SCHEMA_VERSION = 16
+CURRENT_SCHEMA_VERSION = 17
 GALLERY_SORT_VALUES: tuple[str, ...] = ("published_desc", "crawled_desc", "works_desc", "name_asc")
 
 def normalize_gallery_sort_by(value: str | None) -> str:

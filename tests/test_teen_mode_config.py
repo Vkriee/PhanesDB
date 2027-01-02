@@ -276,7 +276,7 @@ class TestRatingFilterModule(unittest.TestCase):
     self.assertEqual(rating_filter_rating_expr_clause(with_unrated),
       "(was.rating_level IS NULL OR was.rating_level NOT IN ('r18', 'r18g'))")
 
-    # 含 unrated 且包含全部 4 个已打标级别 → 等价无过滤
+    # 含 unrated 且包含全部 4 个已标注级别 → 等价无过滤
     all_five = frozenset(ALL_CONTENT_FILTER_RATINGS)
     self.assertEqual(rating_filter_exists_clause(all_five), "")
     self.assertEqual(rating_filter_join_and_where(all_five), ("", ""))

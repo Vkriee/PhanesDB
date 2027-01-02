@@ -21,6 +21,15 @@ DEFAULT_STAGE_DEFS: tuple[tuple[str, str], ...] = (
   ("migrate", "检查数据迁移"),
 )
 
+RELEASE_STAGE_DEFS: tuple[tuple[str, str], ...] = (
+  ("wait_exit", "等待主程序退出"),
+  ("pull_code", "下载并应用更新包"),
+  ("sync_deps", "更新运行依赖"),
+  ("build_ui", "应用预构建界面"),
+  ("build_host", "应用桌面外壳"),
+  ("migrate", "检查数据迁移"),
+)
+
 @dataclass(frozen=True)
 class ProgressWindowCopy:
   title: str = "PhanesDB 更新"

@@ -59,6 +59,7 @@ auto_run_update_on_startup: bool = False
 crawl_favorites: bool = True
 traverse_skip_favorites: bool = False
 crawl_uncategorized_favorites: bool = True
+enable_local_favorites: bool = False
 disabled_collects_ids: set[str] = set()
 known_collects: list[dict[str, Any]] = []
 video_quality: str = "orig"
@@ -130,7 +131,7 @@ def reload(plugin_dir: str | None = None) -> dict[str, Any]:
   global auth_uid, auth_sec_uid, auth_account_name, auth_account_status, auth_cookies, cookie_updated_at
   global chrome_debug_addr, chrome_profile, chrome_max_tabs, stub_browser_images, block_browser_videos, activate_tab_on_stall
   global crawl_mode, api_delay, auto_run_update_on_startup, crawl_favorites, traverse_skip_favorites, crawl_uncategorized_favorites
-  global disabled_collects_ids, known_collects, video_quality, allow_quality_downgrade, image_quality
+  global enable_local_favorites, disabled_collects_ids, known_collects, video_quality, allow_quality_downgrade, image_quality
   global tab_switch_delay, scroll_delay, artist_rest_every, update_stop_batches
 
   pdir = plugin_dir or PLUGIN_DIR
@@ -177,6 +178,7 @@ def reload(plugin_dir: str | None = None) -> dict[str, Any]:
   crawl_favorites = bool(cr.get("crawl_favorites", True))
   traverse_skip_favorites = bool(cr.get("traverse_skip_favorites", False))
   crawl_uncategorized_favorites = bool(cr.get("crawl_uncategorized_favorites", True))
+  enable_local_favorites = bool(cr.get("enable_local_favorites", False))
   disabled_collects_ids = {str(cid).strip() for cid in (cr.get("disabled_collects_ids") or []) if str(cid).strip()}
   known_collects = [c for c in (cr.get("known_collects") or []) if isinstance(c, dict)]
 

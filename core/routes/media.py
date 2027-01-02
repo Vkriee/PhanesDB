@@ -30,12 +30,13 @@ def _get_allowed_ratings(db: object) -> frozenset[str] | None:
   getter = getattr(db, "get_allowed_ratings", None)
   return getter() if callable(getter) else None
 
-async def _resolve_media_guarded(srv: object, wid: int, midx: int, src_param: str | None):
+async def _resolve_media_guarded(srv: object, wid: int, midx: int, src_param: str | None, *, thumb: bool = False):
   db = srv.db  # type: ignore[attr-defined]
+  resolver = (getattr(db, "resolve_thumb_source_by_work", None) if thumb else None) or db.resolve_media_path_by_work
   allowed_before = _get_allowed_ratings(db)
-  info = await asyncio.to_thread(db.resolve_media_path_by_work, wid, midx, source=src_param)
+  info = await asyncio.to_thread(resolver, wid, midx, source=src_param)
   if info is not None and _get_allowed_ratings(db) != allowed_before:
-    info = await asyncio.to_thread(db.resolve_media_path_by_work, wid, midx, source=src_param)
+    info = await asyncio.to_thread(resolver, wid, midx, source=src_param)
   return info
 
 async def _resolve_audio_guarded(srv: object, wid: int, src_param: str | None):
@@ -84,12 +85,13 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
     priority = min(2, max(0, ctx.q_int("p", 0)))
     src_param = ctx.q_str("source", "") or None
     allowed_at_start = _get_allowed_ratings(srv.db)
-    info = await _resolve_media_guarded(srv, wid, midx, src_param)
+    info = await _resolve_media_guarded(srv, wid, midx, src_param, thumb=True)
     if ctx.is_disconnected():
       return True
     if info is None:
       await ctx.send_json({"error": "媒体不存在"}, status=404)
       return True
+    sidecar_cover_missing = bool(info.get("sidecar_cover_missing"))
     is_fallback = False
     try:
       thumb_result_fn = getattr(srv.thumbs, "ensure_thumbnail_result", None)
@@ -169,8 +171,10 @@ async def handle_media_routes(ctx: RequestContext) -> bool:
       if await _resolve_media_guarded(srv, wid, midx, src_param) is None:
         await ctx.send_json({"error": "媒体不存在"}, status=404)
         return True
-    if is_fallback:
-      extra_headers = {"Cache-Control": "no-store, max-age=0", "X-Phanes-Thumb-Fallback": "1"}
+    if is_fallback or sidecar_cover_missing:
+      extra_headers = {"Cache-Control": "no-store, max-age=0"}
+      if is_fallback:
+        extra_headers["X-Phanes-Thumb-Fallback"] = "1"
     else:
       extra_headers = {"Cache-Control": "public, max-age=31536000, immutable"}
     await ctx.send_response(200, thumb_bytes, content_type="image/webp", extra_headers=extra_headers,

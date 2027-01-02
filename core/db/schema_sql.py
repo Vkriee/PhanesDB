@@ -252,8 +252,6 @@ CREATE TABLE IF NOT EXISTS media_ai_state (
     wd_model TEXT NOT NULL DEFAULT '',
     wd_precision TEXT NOT NULL DEFAULT '',
     wd14_rating_json TEXT NOT NULL DEFAULT '{}',
-    face_done INTEGER NOT NULL DEFAULT 0,
-    face_model TEXT NOT NULL DEFAULT '',
     rating_level TEXT NOT NULL DEFAULT '',
     rating_scores_json TEXT NOT NULL DEFAULT '{}',
     wd_error TEXT NOT NULL DEFAULT '',
@@ -263,8 +261,6 @@ CREATE TABLE IF NOT EXISTS media_ai_state (
 
 CREATE INDEX IF NOT EXISTS idx_media_ai_state_work
     ON media_ai_state(work_id);
-CREATE INDEX IF NOT EXISTS idx_media_ai_state_models
-    ON media_ai_state(wd_model, face_model);
 CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_model_precision
     ON media_ai_state(wd_model, wd_precision);
 CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_error
@@ -304,28 +300,10 @@ CREATE TABLE IF NOT EXISTS work_ai_summary (
     work_id INTEGER PRIMARY KEY REFERENCES works(id) ON DELETE CASCADE,
     rating_level TEXT NOT NULL DEFAULT '',
     rating_locked INTEGER NOT NULL DEFAULT 0,
-    face_count INTEGER NOT NULL DEFAULT 0,
     tagged_media_count INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_work_ai_summary_rating
     ON work_ai_summary(rating_level, work_id);
-
-CREATE TABLE IF NOT EXISTS media_faces (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    media_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
-    work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,
-    face_index INTEGER NOT NULL DEFAULT 0,
-    bbox_json TEXT NOT NULL DEFAULT '[]',
-    score REAL NOT NULL DEFAULT 0.0,
-    model_name TEXT NOT NULL DEFAULT '',
-    person_id INTEGER DEFAULT NULL,
-    created_at INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS idx_media_faces_work
-    ON media_faces(work_id);
-CREATE INDEX IF NOT EXISTS idx_media_faces_media
-    ON media_faces(media_id);
 """

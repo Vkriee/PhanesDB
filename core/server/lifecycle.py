@@ -462,9 +462,15 @@ class _LifecycleMixin:
         ws_broadcaster=self.broadcast_sync, busy_checker=_is_other_ai_busy,
         on_snapshot_dirty=self.schedule_bootstrap_snapshot_refresh, settings_provider=load_app_settings)
     if getattr(self, "ai_auto_tagger", None) is None:
+      def _is_auto_tag_paused() -> bool:
+        deps_mgr = getattr(self, "ai_deps_manager", None)
+        if deps_mgr is not None and callable(getattr(deps_mgr, "is_busy", None)) and deps_mgr.is_busy():
+          return True
+        return bool(self.ai_library_tagger.is_busy())
+
       self.ai_auto_tagger = AutoIngestTagger(hub=self.db, worker_client=getattr(self, "ai_worker_client", None),
         settings_getter=load_app_settings, emit_ws=self.broadcast_sync,
-        on_library_changed=self.schedule_bootstrap_snapshot_refresh, is_library_busy=self.ai_library_tagger.is_busy)
+        on_library_changed=self.schedule_bootstrap_snapshot_refresh, is_library_busy=_is_auto_tag_paused)
     self.ai_auto_tagger.bind_loop(self._loop)
     pm = getattr(self, "plugin_manager", None)
     if pm is not None and hasattr(pm, "set_on_works_ingested"):

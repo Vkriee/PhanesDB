@@ -532,7 +532,7 @@ def main(argv: list[str] | None = None) -> int:
   _default_log(f"测试目录: {test_dir}")
   _default_log(f"测试分支: {result['branch']}")
   if lib_root:
-    _default_log(f"[安全提醒] 当前副本的 library_root 仍指向真实媒体目录: {lib_root}\n" "          浏览/AI打标/检索安全；请勿在测试实例中删除作品、移动画师或运行爬虫！")
+    _default_log(f"[安全提醒] 当前副本的 library_root 仍指向真实媒体目录: {lib_root}\n" "          浏览/AI标注/检索安全；请勿在测试实例中删除作品、移动画师或运行爬虫！")
   _default_log(
     "推荐启动命令 (PowerShell):\n" f'  Set-Location "{test_dir}"; .\\.venv\\Scripts\\pythonw.exe app_host.py --no-auto-scan')
   return 0

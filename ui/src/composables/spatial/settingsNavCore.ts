@@ -5,6 +5,7 @@ export type SpatialSettingsSectionId =
   | 'general'
   | 'appearance'
   | 'wallpaper'
+  | 'detail'
   | 'models'
   | 'nl_search'
   | 'ai_tagging'
@@ -48,11 +49,13 @@ const STATIC_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     title: '首选项',
     items: [
       { id: 'general', label: '通用', icon: 'gear', subtitle: '界面布局、浏览交互与启动',
-        keywords: ['布局', '全屏', '经典', '沉浸', '自启', '静默', '条漫', '可见信息', '精简', '详细', '悬停预览', '界面动效', '动效', '记住', '浏览', '启动', '青少年模式', '全年龄', 'R15', 'R18', 'R18G', '未分级', '未打标', '分级筛选', '内容过滤', 'teen_mode', 'content_filter_ratings', 'layout', 'startup', 'general', 'spatial', 'classic'] },
+        keywords: ['布局', '全屏', '经典', '沉浸', '自启', '静默', '条漫', '可见信息', '精简', '详细', '悬停预览', '界面动效', '动效', '记住', '浏览', '启动', '青少年模式', '全年龄', 'R15', 'R18', 'R18G', '未分级', '未标注', '分级筛选', '内容过滤', 'teen_mode', 'content_filter_ratings', 'layout', 'startup', 'general', 'spatial', 'classic'] },
       { id: 'appearance', label: '外观', icon: 'palette', subtitle: '主题预设、种子色、材质透明度、图片排列、图库聚簇、分组列表与高级 Token',
         keywords: ['主题', '配色', '深空', '种子色', '透明', '模糊', '字体', '材质', '预设', 'token', 'theme', 'appearance', 'font', 'accent', '图片排列', '排列方式', '行数', '间距', '行间距', '列间距', '留白', '边距', '嵌合', '分离', 'interlocked', 'separated', 'rail', '图库聚簇', '宽屏铺开', '宽屏铺开图库画布', '聚簇边距', '画布宽度', 'folder_cluster_wide_canvas', '分组列表', '列表高度', '文件夹高度', '导图高度', '左侧分组蒙版', '分组蒙版', '蒙版暗度', '蒙版', '暗度', '遮罩', 'scrim', 'mindmap', 'mind_map'] },
       { id: 'wallpaper', label: '动态壁纸', icon: 'gallery', subtitle: '内置深邃极光画布与本地视频/图片背景',
         keywords: ['壁纸', '极光', '视频', '图片', '遮罩', '模糊', '静音', '倍速', '省电', '主页收藏夹透明度', '收藏夹透明度', '透明度', 'home_favorites_opacity', '主页收藏夹布局', '收藏夹布局', '贴边', '避让壁纸', '布局范围', '双侧避中', 'home_favorites_edges', 'home_favorites_edge_span', 'aurora', 'media', 'wallpaper'] },
+      { id: 'detail', label: '详情页', icon: 'tbSlide', subtitle: '长视频播放与详情页交互偏好',
+        keywords: ['详情页', '详情', '大图', '播放页', '长视频', '两侧', '左右', '边缘', '区域', '点击切换', '切换作品', '上一个', '下一个', 'edge_nav_enabled', 'detail', 'long_video'] },
     ],
   },
   {
@@ -63,8 +66,8 @@ const STATIC_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
         keywords: ['大模型', '语言模型', 'LLM', 'AI 模型', 'AI模型', '全局模型', 'API', 'api_base', 'api_key', 'key', 'model', 'openai', '思考深度'] },
       { id: 'nl_search', label: '搜图设置', icon: 'search', subtitle: '底部搜索框模型快切入口与自然语言搜图专用模型',
         keywords: ['搜图', '搜图设置', '搜索模型', '自然语言', '找图', 'nl_search', '模型', '切换', '关闭搜索框切换模型', '隐藏', '搜索框', 'hide_search_dock_model_switcher', 'model', 'extra_body', '扩展参数', 'ollama', 'llama.cpp', 'vllm', 'tool calling'] },
-      { id: 'ai_tagging', label: '本地 AI 打标', icon: 'target', subtitle: '运行环境、模型下载、分级与标签阈值',
-        keywords: ['打标', 'WD14', '人脸', 'ONNX', '阈值', '分级', '重算', '历史分级', '0 GPU', 'recompute', 'GPU', '模型', '下载', 'tagger', 'face', 'rating'] },
+      { id: 'ai_tagging', label: '本地 AI 标注', icon: 'target', subtitle: '运行环境、模型下载、分级与标签阈值',
+        keywords: ['标注', 'WD14', 'ONNX', '阈值', '分级', '重算', '历史分级', '0 GPU', 'recompute', 'GPU', '模型', '下载', 'tagger', 'rating'] },
     ],
   },
   {

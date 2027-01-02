@@ -111,7 +111,7 @@ def _broadcast_plugin_updated(srv: Any, plugin: Any) -> None:
     pass
 
 async def _cancel_folder_background_jobs(srv: Any, source: str, creator_id: int) -> None:
-  """自动中止该文件夹正在进行的 AI 打标与自动关联任务。"""
+  """自动中止该文件夹正在进行的 AI 标注与自动关联任务。"""
   for attr in ("ai_job_manager", "series_job_manager"):
     jm = getattr(srv, attr, None)
     if jm is None:

@@ -1,5 +1,5 @@
-# @role: 图像/长条漫/视频预处理、2 线程预取与多切片 Tagger/Face 引擎单元测试
-"""Phase 3 预处理、长条漫切片、损坏图容错、2 线程预取及 Tagger/Face 推理单测。"""
+# @role: 图像/长条漫/视频预处理、2 线程预取与多切片 Tagger 引擎单元测试
+"""Phase 3 预处理、长条漫切片、损坏图容错、2 线程预取及 Tagger 推理单测。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from unittest import mock
 import numpy as np
 from PIL import Image
 
-from core.tagger.engines.face import (OnnxFaceEngine, decode_scrfd_outputs, nms_boxes)
 from core.tagger.engines.preprocess import (PreparedMedia, compute_long_strip_boxes, extract_animated_image_frames,
   format_image_for_profile, iter_prefetched_media, prepare_media_inputs, shutdown_prefetch_pool)
 from core.tagger.engines.tagger import OnnxTaggerEngine, TagLabelSpec
@@ -179,45 +178,6 @@ class TestAiPreprocessAndEngines(unittest.TestCase):
     res = engine.predict_tensors([np.zeros((3, 224, 224), dtype=np.float32)])
     self.assertEqual([t.name for t in res.tags], ["cat"])
     self.assertGreater(res.tags[0].score, 0.9)
-
-  def test_face_detection_nms_and_scrfd_decode(self) -> None:
-    # 1. NMS 过滤重叠框
-    boxes = np.array([[10, 10, 110, 110], [12, 12, 112, 112], [200, 200, 300, 300]], dtype=np.float32)
-    scores = np.array([0.95, 0.80, 0.90], dtype=np.float32)
-    self.assertEqual(nms_boxes(boxes, scores, iou_threshold=0.4), [0, 2])
-
-    img = Image.new("RGB", (640, 640), (180, 140, 120))
-
-    # 2. SCRFD 9 路解码与 OnnxFaceEngine.detect_faces
-    strides = (8, 16, 32)
-    det_outputs: list[np.ndarray] = []
-    counts = [(640 // s) * (640 // s) * 2 for s in strides]
-    for idx, cnt in enumerate(counts):
-      sc = np.zeros((cnt, 1), dtype=np.float32)
-      if idx == 2:
-        sc[10, 0] = 0.92
-      det_outputs.append(sc)
-    for idx, cnt in enumerate(counts):
-      bb = np.zeros((cnt, 4), dtype=np.float32)
-      if idx == 2:
-        bb[10] = [2.0, 2.0, 2.0, 2.0]  # *32 => 128x128 框
-      det_outputs.append(bb)
-    for idx, cnt in enumerate(counts):
-      kp = np.zeros((cnt, 10), dtype=np.float32)
-      if idx == 2:
-        kp[10] = [-0.6, -0.5, 0.6, -0.5, 0.0, 0.0, -0.5, 0.6, 0.5, 0.6]
-      det_outputs.append(kp)
-
-    dets = decode_scrfd_outputs(det_outputs, input_size=(640, 640), scale=1.0, score_thresh=0.5)
-    self.assertEqual(len(dets), 1)
-    self.assertAlmostEqual(dets[0].score, 0.92, places=4)
-
-    face_profile = get_model_profile("buffalo_l")
-    det_sess = _FakeSession(lambda _f: det_outputs)
-    face_engine = OnnxFaceEngine(face_profile, detector_session=det_sess)
-    res = face_engine.detect_faces(img)
-    self.assertEqual(len(res), 1)
-    self.assertAlmostEqual(res[0].score, 0.92, places=4)
 
   def test_prefetch_reuses_persistent_threads_and_preserves_order(self) -> None:
     profile = get_model_profile("wd-swinv2-tagger-v3")

@@ -9,6 +9,7 @@
     "build": "vite build",
     "test:theme": "node --test src/theme/__tests__/engine.test.ts",
     "test:strip": "node --test src/composables/__tests__/stripLayout.test.ts src/composables/__tests__/stripReadingProgress.test.ts",
+    "test:longvideo": "node --test src/composables/detail/__tests__/longVideo.test.ts",
     "test:spatial-rail": "node --test src/composables/spatial/__tests__/spatialRailLayout.test.ts",
     "test:rail-drag": "node --test src/composables/spatial/__tests__/railDragScroll.test.ts"
   },

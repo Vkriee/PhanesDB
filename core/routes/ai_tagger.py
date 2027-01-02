@@ -1,5 +1,5 @@
-# @role: 本地 AI 打标控制面与模型管理 REST API 路由
-"""本地 AI 打标控制面与模型管理 REST API 路由。"""
+# @role: 本地 AI 标注控制面与模型管理 REST API 路由
+"""本地 AI 标注控制面与模型管理 REST API 路由。"""
 
 from __future__ import annotations
 
@@ -19,7 +19,9 @@ from ..tagger.job_manager import AiTaggingConflictError
 from ..tagger.models import (ModelChecksumError, ModelDownloadCancelled, download_model_profile, get_model_profile,
   list_model_profiles)
 from ..tagger.pipeline import TaggingJobOptions
+from ..tagger.runtime_env import VALID_BACKENDS, detect_installed_ort_metadata
 from ..tagger.worker_client import resolve_ai_python_executable
+from .ai_tagger_deps import build_deps_summary_sync, handle_ai_tagger_deps_routes, is_ai_deps_busy
 from .ai_tagger_library import handle_ai_tagger_library_routes
 from .context import RequestContext
 _RE_JOB_ID = re.compile(r"^/api/ai-tag/jobs/([A-Za-z0-9_-]+)$")
@@ -193,9 +195,7 @@ def _collect_coverage_sync(srv: Any, settings: dict[str, Any]) -> dict[str, Any]
   total_works = 0
   total_media = 0
   tagged_works = 0
-  faced_works = 0
   wd_agg: dict[str, dict[str, int]] = {}
-  face_agg: dict[str, dict[str, int]] = {}
   wd_prec_agg: dict[tuple[str, str], dict[str, int]] = {}
 
   for src, db in srv.db.all_dbs():
@@ -205,13 +205,11 @@ def _collect_coverage_sync(srv: Any, settings: dict[str, Any]) -> dict[str, Any]
     total_works += int(st["total_works"])
     total_media += int(st["total_media"])
     tagged_works += int(st["tagged_works"])
-    faced_works += int(st["faced_works"])
 
-    for bucket, target in ((st["wd_models"], wd_agg), (st["face_models"], face_agg)):
-      for slug, counts in bucket.items():
-        cur = target.setdefault(slug, {"works": 0, "media": 0})
-        cur["works"] += int(counts.get("works") or 0)
-        cur["media"] += int(counts.get("media") or 0)
+    for slug, counts in st["wd_models"].items():
+      cur = wd_agg.setdefault(slug, {"works": 0, "media": 0})
+      cur["works"] += int(counts.get("works") or 0)
+      cur["media"] += int(counts.get("media") or 0)
 
     for item in st.get("wd_model_precisions") or ():
       key = (str(item.get("model_id") or ""), "fp16" if item.get("precision") == "fp16" else "fp32")
@@ -223,66 +221,13 @@ def _collect_coverage_sync(srv: Any, settings: dict[str, Any]) -> dict[str, Any]
   wd_model_precisions = [
     {"model_id": mid, "precision": prec, "works": cnt["works"], "media": cnt["media"]} for (mid, prec),
     cnt in sorted(wd_prec_agg.items()) if cnt["media"] > 0]
-  buckets = [{"family": "wd", **item} for item in wd_model_precisions] + [{"family": "face", "model_id": slug, "precision": None, "works": cnt["works"], "media": cnt["media"]} for slug,
-    cnt in sorted(face_agg.items()) if cnt["media"] > 0]
+  buckets = [{"family": "wd", **item} for item in wd_model_precisions]
 
   active_wd = str((ai_cfg or {}).get("active_wd_model") or "")
-  active_face = str((ai_cfg or {}).get("active_face_model") or "")
   profiles = [p.to_dict(models_root=models_root) for p in list_model_profiles()]
-  return {"active": {"active_wd_model": active_wd, "active_face_model": active_face},
-    "global": {"total_works": total_works, "total_media": total_media, "tagged_works": tagged_works, "faced_works": faced_works, "wd_models": wd_agg, "face_models": face_agg, "wd_model_precisions": wd_model_precisions, "buckets": buckets},
+  return {"active": {"active_wd_model": active_wd},
+    "global": {"total_works": total_works, "total_media": total_media, "tagged_works": tagged_works, "wd_models": wd_agg, "wd_model_precisions": wd_model_precisions, "buckets": buckets},
     "profiles": profiles, "sources": per_source}
-
-def _query_faces_sync(srv: Any, *, source: str | None, work_id: int | None, media_id: int | None,
-  creator_id: int | None, limit: int) -> list[dict[str, Any]]:
-  dbs = [(source, srv.db.get_db(source))] if source else list(srv.db.all_dbs())
-  items: list[dict[str, Any]] = []
-  for src, db in dbs:
-    conn = db._get_conn()
-    where = ["w.trashed_at = 0"]
-    params: list[Any] = []
-    if work_id is not None:
-      where.append("f.work_id = ?")
-      params.append(work_id)
-    if media_id is not None:
-      where.append("f.media_id = ?")
-      params.append(media_id)
-    if creator_id is not None:
-      where.append("w.creator_id = ?")
-      params.append(creator_id)
-    rows = conn.execute(
-      f"""
-            SELECT
-                f.id, f.media_id, f.work_id, f.face_index,
-                f.bbox_json, f.score, f.model_name, f.person_id, f.created_at,
-                mf.rel_path, mf.media_index, w.creator_id
-            FROM media_faces f
-            JOIN works w ON w.id = f.work_id
-            LEFT JOIN media_files mf ON mf.id = f.media_id
-            WHERE {' AND '.join(where)}
-            ORDER BY f.score DESC, f.id DESC
-            LIMIT ?
-            """,
-      [*params, limit],
-    ).fetchall()
-    for r in rows:
-      bbox: list[Any] = []
-      try:
-        parsed = json.loads(str(r["bbox_json"] or "[]"))
-        if isinstance(parsed, list):
-          bbox = parsed
-      except Exception:
-        bbox = []
-      items.append(
-        {"id": int(r["id"]), "source": src, "media_id": int(r["media_id"]), "work_id": int(r["work_id"]),
-          "creator_id": int(r["creator_id"] or 0), "media_index": int(r["media_index"] or 0),
-          "rel_path": str(r["rel_path"] or ""), "face_index": int(r["face_index"] or 0), "bbox": bbox,
-          "score": round(float(r["score"] or 0.0), 4), "model_name": str(r["model_name"] or ""),
-          "person_id": int(r["person_id"]) if r["person_id"] is not None else None,
-          "created_at": int(r["created_at"] or 0)}
-      )
-  items.sort(key=lambda x: (-x["score"], -x["id"]))
-  return items[:limit]
 
 async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
   """分发 `/api/ai-tag/*` 路由。"""
@@ -291,6 +236,8 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
     return False
 
   srv, method = ctx.server, ctx.method
+  if await handle_ai_tagger_deps_routes(ctx, method, path):
+    return True
   if await handle_ai_tagger_library_routes(ctx, method, path):
     return True
   # ---------------- 1. 运行态 ----------------
@@ -300,13 +247,15 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
     models_root = _resolve_models_dir(settings)
     ai_python = resolve_ai_python_executable(ai_cfg.get("ai_venv_path"), project_root=PROJECT_ROOT)
     hw = await asyncio.to_thread(detect_hardware)
+    deps_info = await asyncio.to_thread(build_deps_summary_sync, srv, ai_cfg, hw, ai_python)
+    ai_venv_ready = os.path.isfile(ai_python) and bool(deps_info.get("ready"))
     profiles = [p.to_dict(models_root=models_root) for p in list_model_profiles()]
     downloads = {k: _serialize_download_state(v) for k, v in _get_downloads_registry(srv).items()}
     active_jobs = [j for j in srv.ai_job_manager.list_jobs(limit=20) if j.get("status") in ("queued", "running")]
     await ctx.send_json(
       {"ai_venv_path": ai_cfg.get("ai_venv_path", ".venv"), "ai_python": ai_python,
-        "ai_venv_ready": os.path.isfile(ai_python), "models_dir": models_root, "hardware": hw.to_dict(),
-        "config": ai_cfg, "profiles": profiles, "active_jobs_count": len(active_jobs), "downloads": downloads}
+        "ai_venv_ready": ai_venv_ready, "models_dir": models_root, "hardware": hw.to_dict(),
+        "deps": deps_info, "config": ai_cfg, "profiles": profiles, "active_jobs_count": len(active_jobs), "downloads": downloads}
     )
     return True
 
@@ -357,7 +306,7 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
       return True
 
     ai_patch: dict[str, Any] = {}
-    model_checks = (("active_wd_model", "tagger_danbooru"), ("active_face_model", "face_detector"))
+    model_checks = (("active_wd_model", "tagger_danbooru"),)
     for field_name, expected_family in model_checks:
       if field_name in payload and payload[field_name] is not None:
         mid = str(payload[field_name]).strip()
@@ -380,12 +329,21 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
         await ctx.send_json({"ok": False, "error": "fp16_enabled 必须为布尔值"}, status=400)
         return True
       ai_patch["fp16_enabled"] = payload["fp16_enabled"]
+    if "hardware_backend" in payload and payload["hardware_backend"] is not None:
+      if is_ai_deps_busy(srv):
+        await ctx.send_json({"ok": False, "error": "正在变更本地 AI 标注依赖，请等待完成后再切换硬件模式"}, status=409)
+        return True
+      be = str(payload["hardware_backend"]).strip().lower()
+      if be not in VALID_BACKENDS:
+        await ctx.send_json({"ok": False, "error": "hardware_backend 仅支持 auto / cpu / nvidia / amd"}, status=400)
+        return True
+      ai_patch["hardware_backend"] = be
 
     updated_settings = await asyncio.to_thread(update_app_settings, {"ai_tagging": ai_patch})
     srv.settings = updated_settings
     new_ai = updated_settings["ai_tagging"]
-    if ("pacing_mode" in ai_patch or "fp16_enabled" in ai_patch) and hasattr(getattr(srv, "ai_worker_client", None), "update_runtime_config"):
-      await srv.ai_worker_client.update_runtime_config(**{k: new_ai.get(k) for k in ("pacing_mode", "fp16_enabled") if k in ai_patch})
+    if any(k in ai_patch for k in ("pacing_mode", "fp16_enabled", "hardware_backend")) and hasattr(getattr(srv, "ai_worker_client", None), "update_runtime_config"):
+      await srv.ai_worker_client.update_runtime_config(**{k: new_ai.get(k) for k in ("pacing_mode", "fp16_enabled", "hardware_backend") if k in ai_patch})
 
     if hasattr(srv, "broadcast_sync"):
       srv.broadcast_sync({"type": "ai_tagging_updated", "data": {"config": new_ai}})
@@ -393,7 +351,7 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
     await ctx.send_json({"ok": True, "config": new_ai})
     return True
 
-  # ---------------- 3. 文件夹打标任务与标签/分级/人脸管理 ----------------
+  # ---------------- 3. 文件夹标注任务与标签/分级管理 ----------------
   if path == "/api/ai-tag/folder-stats" and method == "GET":
     source = ctx.q_str("source", "").strip().lower()
     creator_id = _parse_optional_int(ctx.q_str("creator_id", ""))
@@ -415,18 +373,26 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
     source = str(payload.get("source") or "").strip().lower()
     creator_id = _parse_optional_int(payload.get("creator_id"))
     if not source or creator_id is None:
-      await ctx.send_json({"ok": False, "error": "必须指定 source 与 creator_id（禁止全库打标）"}, status=400)
+      await ctx.send_json({"ok": False, "error": "必须指定 source 与 creator_id（禁止全库标注）"}, status=400)
       return True
     try:
       srv.db.get_db(source)
     except KeyError:
       await ctx.send_json({"ok": False, "error": f"未知数据源: {source}"}, status=404)
       return True
+    if is_ai_deps_busy(srv):
+      await ctx.send_json({"ok": False, "error": "正在安装或卸载本地 AI 标注依赖，请等待完成后再开始标注"}, status=409)
+      return True
+    ai_cfg = (load_app_settings().get("ai_tagging") or {})
+    ai_py = resolve_ai_python_executable(ai_cfg.get("ai_venv_path"), project_root=PROJECT_ROOT)
+    ort_info = await asyncio.to_thread(detect_installed_ort_metadata, ai_py)
+    if not (os.path.isfile(ai_py) and ort_info.ready):
+      await ctx.send_json({"ok": False, "error": "尚未安装本地 AI 标注推理依赖，请前往「设置 → 本地 AI 标注」下载安装。"}, status=503)
+      return True
     try:
       opts = TaggingJobOptions(source=source, creator_id=creator_id, work_ids=_parse_int_list(payload.get("work_ids")),
         enable_wd14=_parse_bool(payload.get("enable_wd14"), True),
         enable_rating=_parse_bool(payload.get("enable_rating"), True),
-        enable_face_extract=_parse_bool(payload.get("enable_face_extract"), False),
         gallery_sampling=str(payload.get("gallery_sampling") or "adaptive"),
         sample_k=_parse_optional_int(payload.get("sample_k")),
         include_video_keyframes=_parse_bool(payload.get("include_video_keyframes"), True),
@@ -558,26 +524,6 @@ async def handle_ai_tagger_routes(ctx: RequestContext) -> bool:
         "data": {"source": source, "work_ids": [work_id], "action": "rating_updated", **res}}
     )
     await ctx.send_json({"ok": True, "source": source, **res})
-    return True
-
-  if path == "/api/ai-tag/faces" and method == "GET":
-    source = ctx.q_str("source", "").strip().lower() or None
-    work_id = _parse_optional_int(ctx.q_str("work_id", ""))
-    media_id = _parse_optional_int(ctx.q_str("media_id", ""))
-    creator_id = _parse_optional_int(ctx.q_str("creator_id", ""))
-    if (work_id is not None or media_id is not None or creator_id is not None) and not source:
-      await ctx.send_json({"error": "指定 work_id、media_id 或 creator_id 时必须同时指定 source"}, status=400)
-      return True
-    limit = max(1, min(500, ctx.q_int("limit", 100)))
-    if source:
-      try:
-        srv.db.get_db(source)
-      except KeyError:
-        await ctx.send_json({"error": f"未知数据源: {source}"}, status=404)
-        return True
-    items = await asyncio.to_thread(_query_faces_sync, srv, source=source, work_id=work_id, media_id=media_id,
-      creator_id=creator_id, limit=limit)
-    await ctx.send_json({"items": items, "total": len(items)})
     return True
 
   return False

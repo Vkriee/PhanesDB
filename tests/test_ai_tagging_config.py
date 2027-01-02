@@ -61,7 +61,7 @@ class TestAiTaggingConfig(unittest.TestCase):
   def test_legacy_config_missing_new_fields(self) -> None:
     legacy_payload = {
       "ai_tagging": {"ai_venv_path": ".venv", "models_dir": "data/ai_models", "pacing_mode": "fast",
-        "active_wd_model": "wd-eva02-large-v3", "active_face_model": "buffalo_l",
+        "active_wd_model": "wd-eva02-large-v3",
         "tag_thresholds": {"general": 0.4, "character": 0.8}, "questionable_as_r18": True}
     }
     with tempfile.TemporaryDirectory() as tmpdir:

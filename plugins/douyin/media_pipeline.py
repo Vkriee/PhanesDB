@@ -263,7 +263,7 @@ def _get_scoped_excluded_ids(spider: Any, *, creator_handle: str, creator_group_
 async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_handle: str, creator_display_name: str,
   subpath: str, folder_rel_path: str, library_root: str, emit_fn: Callable[[str, dict[str, Any]], None],
   creator_group_name: str = "", creator_group_type: str = "", creator_favcat_name: str = "",
-  skip_aweme_ids: set[str] | None = None) -> dict[str, int]:
+  skip_aweme_ids: set[str] | None = None, mark_local_fav_uncollect: bool = False) -> dict[str, int]:
   """批量规划视觉媒体与伴随音频下载/复用：仅将已落盘媒体立即入库，待下载项随落盘一并入库。"""
   os.makedirs(subpath, exist_ok=True)
   blacklisted = _get_scoped_excluded_ids(spider, creator_handle=creator_handle, creator_group_type=creator_group_type)
@@ -272,7 +272,7 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
   work_plans: list[dict[str, Any]] = []
   plan_by_key: dict[tuple[str, str], dict[str, Any]] = {}
   pending_copies: list[tuple[str, str, str, str, tuple[str, str], DouyinMediaItem | None]] = []
-  processed_count = non_top_total = non_top_with_new = new_queued = copied_count = 0
+  processed_count = non_top_total = non_top_with_new = new_queued = copied_count = local_fav_queued = 0
 
   for work in works:
     wid = work.aweme_id
@@ -315,6 +315,7 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
 
     ready_media: list[tuple[DouyinMediaItem, int]] = []
     visual_requests: list[tuple[str, dict[str, Any]]] = []
+    incomplete = False
     for item in work.media_items:
       fname = f"{wid}-{item.index}.{item.ext}"
       fullpath = os.path.join(subpath, fname)
@@ -329,6 +330,7 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
           continue
       if fname in spider._queued:
         spider.stats["skipped"] += 1
+        incomplete = True
         continue
       existing_path = Library.exists(fname)
       if existing_path is not None and os.path.isfile(existing_path):
@@ -337,6 +339,7 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
         work_had_new = True
         continue
       if not item.urls:
+        incomplete = True
         continue
       spider._queued.add(fname)
       spider.stats["queued"] += 1
@@ -349,7 +352,7 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
     plan = {"work": work, "work_key": work_key,
       "base_payload": serialize_work_for_db(work, creator_handle=creator_handle, creator_display_name=creator_display_name, folder_rel_path=folder_rel_path, library_root=library_root, creator_group_name=creator_group_name, creator_group_type=creator_group_type, creator_favcat_name=creator_favcat_name, media_items=[]),
       "ready_media": ready_media, "visual_requests": visual_requests, "audio_info": audio_info,
-      "audio_needs_download": audio_needs_download}
+      "audio_needs_download": audio_needs_download, "incomplete": incomplete}
     work_plans.append(plan)
     plan_by_key[work_key] = plan
     if not work.is_top and work_had_new:
@@ -359,18 +362,24 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
     results = await asyncio.gather(*(Library.reuse_file_async(src, dst) for _, _, src, dst, _, _ in pending_copies),
       return_exceptions=False)
     for (kind, fname, _, dst, work_key, m_item), ok in zip(pending_copies, results):
+      plan = plan_by_key.get(work_key)
       if not ok or not os.path.isfile(dst):
+        if plan is not None:
+          plan["incomplete"] = True
         continue
       try:
         fsize = os.path.getsize(dst)
       except OSError:
+        if plan is not None:
+          plan["incomplete"] = True
         continue
       if fsize <= 0:
+        if plan is not None:
+          plan["incomplete"] = True
         continue
       copied_count += 1
       spider.stats["copied"] += 1
       Library.register_file(subpath, fname, dst)
-      plan = plan_by_key.get(work_key)
       if plan is None:
         continue
       if kind == "audio":
@@ -392,7 +401,12 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
       and (has_persisted_visual or bool(visual_requests))
     )
     state = _ms.PendingWorkState(base_payload=plan["base_payload"], has_persisted_visual=has_persisted_visual,
-      pending_visual_count=len(visual_requests), pending_audio=should_download_audio, audio_info=plan["audio_info"])
+      pending_visual_count=len(visual_requests), pending_audio=should_download_audio, audio_info=plan["audio_info"],
+      mark_local_fav_uncollect=mark_local_fav_uncollect, aweme_type=work.aweme_type,
+      had_failure=bool(plan["incomplete"]))
+    if mark_local_fav_uncollect and not visual_requests and not should_download_audio and has_persisted_visual and not plan["incomplete"]:
+      _ms.record_local_fav_candidate(spider, work.aweme_id, work.aweme_type)
+      local_fav_queued += 1
     if ready_media:
       ready_payloads = [
         _ms.serialize_media_item_for_db(work, m_item, folder_rel_path=folder_rel_path, file_size=fsize) for m_item,
@@ -413,4 +427,4 @@ async def process_works_batch(spider: Any, works: list[DouyinWork], *, creator_h
     emit_fn("works_batch", {"items": db_batch})
 
   return {"processed": processed_count, "new_queued": new_queued, "copied": copied_count,
-    "non_top_total": non_top_total, "non_top_with_new": non_top_with_new}
+    "non_top_total": non_top_total, "non_top_with_new": non_top_with_new, "local_fav_queued": local_fav_queued}

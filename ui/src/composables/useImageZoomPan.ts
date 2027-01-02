@@ -8,7 +8,8 @@ const DBLCLICK_WINDOW_MS = 360
 const DBLCLICK_MAX_DIST_PX = 16
 
 const HOTZONE_EXCLUDED_SELECTOR = ['button', 'a', 'input', 'textarea', 'select', 'label', '[role="button"]',
-  '.vid-progress-hit', '.multi-seg-bar', '.thumb-strip-wrap', '.sh-ava', '.sh-name', '.sh-pill', '.selectable-text',
+  '.vid-progress-hit', '.long-video-controls', '.long-video-popover', '.multi-seg-bar', '.thumb-strip-wrap',
+  '.sh-ava', '.sh-name', '.sh-pill', '.selectable-text',
   '.url-chip', '.eh-tag-pill', '.t-item', '.dual-attr'].join(', ')
 
 export type StageClickOutcome = 'ignored' | 'edge' | 'dblclick' | 'center'
@@ -19,6 +20,7 @@ interface UseImageZoomPanDeps {
   currentMedia: ComputedRef<MediaFileItem | undefined>
   zoom: WritableComputedRef<number>
   baseHeightMultiplier?: ComputedRef<number>
+  edgeNavEnabled?: ComputedRef<boolean>
   canGoPrev: ComputedRef<boolean>
   canGoNext: ComputedRef<boolean>
   onGoPrev: () => void
@@ -32,6 +34,7 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
     currentMedia,
     zoom,
     baseHeightMultiplier,
+    edgeNavEnabled,
     canGoPrev,
     canGoNext,
     onGoPrev,
@@ -108,8 +111,11 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
   const canPanImage = computed(
     () => scaledImageBox.value.w > paneWidth.value + 2 || scaledImageBox.value.h > stageViewportHeight.value + 2)
 
+  const isEdgeNavEnabled = computed(() => (edgeNavEnabled ? edgeNavEnabled.value : true))
+
   const isHoveringActiveEdge = computed(
     () =>
+      isEdgeNavEnabled.value &&
       !pageHoverBlocked.value &&
       ((stageHoverZone.value === 'prev' && canGoPrev.value) || (stageHoverZone.value === 'next' && canGoNext.value)),
   )
@@ -195,6 +201,10 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
   function updateHoverState(ev: MouseEvent) {
     const blocked = isHotzoneBlockedTarget(ev.target)
     pageHoverBlocked.value = blocked
+    if (!isEdgeNavEnabled.value) {
+      stageHoverZone.value = 'center'
+      return
+    }
     const relX = getPageRelX(ev)
     if (blocked || relX === null) {
       stageHoverZone.value = 'center'
@@ -224,6 +234,7 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
       didDragMove = false
       return
     }
+    if (!isEdgeNavEnabled.value) return
     if (ev.button !== 0) return
     if (window.getSelection()?.toString()) return
     if (isHotzoneBlockedTarget(ev.target)) return
@@ -264,15 +275,17 @@ export function useImageZoomPan(deps: UseImageZoomPanDeps) {
     if (isHotzoneBlockedTarget(ev.target)) return 'ignored'
     const relX = getPageRelX(ev)
     if (relX === null) return 'ignored'
-    if (relX < 0.2) {
-      resetClickPair()
-      if (canGoPrev.value) onGoPrev()
-      return 'edge'
-    }
-    if (relX > 0.8) {
-      resetClickPair()
-      if (canGoNext.value) onGoNext()
-      return 'edge'
+    if (isEdgeNavEnabled.value) {
+      if (relX < 0.2) {
+        resetClickPair()
+        if (canGoPrev.value) onGoPrev()
+        return 'edge'
+      }
+      if (relX > 0.8) {
+        resetClickPair()
+        if (canGoNext.value) onGoNext()
+        return 'edge'
+      }
     }
     if (checkRapidCenterDblClick(ev)) {
       zoomInStep(0.25)

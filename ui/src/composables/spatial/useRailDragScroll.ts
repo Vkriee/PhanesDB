@@ -322,7 +322,7 @@ export function useRailDragScroll(options: UseRailDragScrollOptions) {
 
     if (!canDrag.value) return
     if (ev.button !== 0 || ev.pointerType === 'touch') return
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return
     if (activePointerId !== null) return
     if (!isDraggableTarget(ev.target)) return
     if (!scrollEl.value) return

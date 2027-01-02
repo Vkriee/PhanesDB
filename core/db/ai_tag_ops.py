@@ -1,5 +1,5 @@
 # @role: 分库 AI 状态、版本感知标签读写与微批 FTS 刷新
-"""分库本地 AI 打标与轻元数据读写层（严禁触碰原站 work_tags / works.tags_json）。"""
+"""分库本地 AI 标注与轻元数据读写层（严禁触碰原站 work_tags / works.tags_json）。"""
 
 from __future__ import annotations
 
@@ -91,8 +91,8 @@ def _upsert_media_state_row(conn: sqlite3.Connection, item: dict[str, Any], ex: 
     wd_err_at = int(ex["wd_error_at"] or 0) if (ex is not None and "wd_error_at" in ex.keys()) else 0
 
   conn.execute(
-    "INSERT INTO media_ai_state " "(media_id, work_id, wd_done, wd_model, wd_precision, wd14_rating_json, " "face_done, face_model, rating_level, rating_scores_json, wd_error, wd_error_at, updated_at) " "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " "ON CONFLICT(media_id) DO UPDATE SET " "work_id=excluded.work_id, wd_done=excluded.wd_done, wd_model=excluded.wd_model, " "wd_precision=excluded.wd_precision, wd14_rating_json=excluded.wd14_rating_json, " "face_done=excluded.face_done, face_model=excluded.face_model, " "rating_level=excluded.rating_level, rating_scores_json=excluded.rating_scores_json, " "wd_error=excluded.wd_error, wd_error_at=excluded.wd_error_at, updated_at=excluded.updated_at",
-    (int(item["media_id"]), int(item["work_id"]), _int_f("wd_done"), _str_f("wd_model"), wd_prec, _json_f("wd14_rating_json", "wd14_rating"), _int_f("face_done"), _str_f("face_model"), _str_f("rating_level").lower(), _json_f("rating_scores_json", "rating_scores"), wd_err, wd_err_at, ts))
+    "INSERT INTO media_ai_state " "(media_id, work_id, wd_done, wd_model, wd_precision, wd14_rating_json, " "rating_level, rating_scores_json, wd_error, wd_error_at, updated_at) " "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " "ON CONFLICT(media_id) DO UPDATE SET " "work_id=excluded.work_id, wd_done=excluded.wd_done, wd_model=excluded.wd_model, " "wd_precision=excluded.wd_precision, wd14_rating_json=excluded.wd14_rating_json, " "rating_level=excluded.rating_level, rating_scores_json=excluded.rating_scores_json, " "wd_error=excluded.wd_error, wd_error_at=excluded.wd_error_at, updated_at=excluded.updated_at",
+    (int(item["media_id"]), int(item["work_id"]), _int_f("wd_done"), _str_f("wd_model"), wd_prec, _json_f("wd14_rating_json", "wd14_rating"), _str_f("rating_level").lower(), _json_f("rating_scores_json", "rating_scores"), wd_err, wd_err_at, ts))
 
 def _upsert_media_children(conn: sqlite3.Connection, item: dict[str, Any], ts: int) -> None:
   mid, wid = int(item["media_id"]), int(item["work_id"])
@@ -109,16 +109,6 @@ def _upsert_media_children(conn: sqlite3.Connection, item: dict[str, Any], ts: i
     if dedup:
       conn.executemany("INSERT INTO ai_media_tags (media_id, work_id, tag_name, score) VALUES (?, ?, ?, ?)",
         [(mid, wid, tn, sc) for tn, sc in dedup.values()])
-
-  if item.get("faces") is not None:
-    conn.execute("DELETE FROM media_faces WHERE media_id = ?", (mid,))
-    face_rows = [
-      (mid, wid, int(fc.get("face_index", idx)), _to_json_str(fc["bbox_json"] if "bbox_json" in fc else fc.get("bbox"), "[]"), float(fc.get("score") or 0.0), str(fc.get("model_name") or item.get("face_model") or "").strip(), int(fc["person_id"]) if fc.get("person_id") is not None else None, ts) for idx,
-      fc in enumerate(item["faces"]) if isinstance(fc, dict)]
-    if face_rows:
-      conn.executemany(
-        "INSERT INTO media_faces (media_id, work_id, face_index, bbox_json, score, model_name, person_id, created_at) " "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        face_rows)
 
 def _apply_rating_floor_local(current: str, floor: str | None) -> str:
   cur = str(current or "").strip().lower()
@@ -141,18 +131,16 @@ def _refresh_work_summaries(conn: sqlite3.Connection, sorted_wids: list[int], w_
     ex_rating = str(ex["rating_level"] or "") if ex is not None else ""
     ws_ov = w_sums.get(wid)
 
-    st_rows = conn.execute("SELECT wd_done, face_done, rating_level FROM media_ai_state WHERE work_id = ?",
+    st_rows = conn.execute("SELECT wd_done, rating_level FROM media_ai_state WHERE work_id = ?",
       (wid,)).fetchall()
-    d_tagged = sum(1 for r in st_rows if int(r["wd_done"] or 0) or int(r["face_done"] or 0))
+    d_tagged = sum(1 for r in st_rows if int(r["wd_done"] or 0))
     d_rating = _pick_work_rating([str(r["rating_level"] or "") for r in st_rows])
-    d_faces = int(conn.execute("SELECT COUNT(*) FROM media_faces WHERE work_id = ?", (wid,)).fetchone()[0] or 0)
 
     if ws_ov is not None:
-      f_faces = int(ws_ov["face_count"]) if ws_ov.get("face_count") is not None else d_faces
       f_tagged = int(ws_ov["tagged_media_count"]) if ws_ov.get("tagged_media_count") is not None else d_tagged
       cand_rating = str(ws_ov["rating_level"]).strip().lower() if ws_ov.get("rating_level") is not None else d_rating
     else:
-      f_faces, f_tagged, cand_rating = d_faces, d_tagged, d_rating or ex_rating
+      f_tagged, cand_rating = d_tagged, d_rating or ex_rating
 
     if ex_locked == 1:
       f_rating, f_locked = ex_rating, 1
@@ -160,8 +148,8 @@ def _refresh_work_summaries(conn: sqlite3.Connection, sorted_wids: list[int], w_
       f_rating = _apply_rating_floor_local(cand_rating, floors.get(wid))
       f_locked = 0
     conn.execute(
-      "INSERT INTO work_ai_summary (work_id, rating_level, rating_locked, face_count, tagged_media_count, updated_at) " "VALUES (?, ?, ?, ?, ?, ?) " "ON CONFLICT(work_id) DO UPDATE SET " "rating_level=excluded.rating_level, rating_locked=excluded.rating_locked, " "face_count=excluded.face_count, tagged_media_count=excluded.tagged_media_count, updated_at=excluded.updated_at",
-      (wid, f_rating, f_locked, f_faces, f_tagged, ts))
+      "INSERT INTO work_ai_summary (work_id, rating_level, rating_locked, tagged_media_count, updated_at) " "VALUES (?, ?, ?, ?, ?) " "ON CONFLICT(work_id) DO UPDATE SET " "rating_level=excluded.rating_level, rating_locked=excluded.rating_locked, " "tagged_media_count=excluded.tagged_media_count, updated_at=excluded.updated_at",
+      (wid, f_rating, f_locked, f_tagged, ts))
 
 def _collect_auto_meta(m_items: list[dict[str, Any]],
   w_tags: list[dict[str, Any]] | None) -> tuple[dict[int, str], dict[tuple[int, str], dict[str, tuple[str, str]]]]:
@@ -191,7 +179,7 @@ def upsert_media_ai_batch(db: MediaDatabase, media_items: list[dict[str, Any]], 
   replace_tag_sources: dict[int, list[str]] | list[str] | tuple[str, ...] | None = None,
   prune_stale_media_tags: tuple[list[int], str] | None = None, rating_floors: dict[int, str] | None = None,
   now_ts: int | None = None) -> dict[str, Any]:
-  """单事务 < 30ms 微批写入 AI 状态、标签、人脸与汇总；重跑原子替换旧 tag_source，保护 rating_locked=1。"""
+  """单事务 < 30ms 微批写入 AI 状态、标签与汇总；重跑原子替换旧 tag_source，保护 rating_locked=1。"""
   t0, ts = time.perf_counter(), _now_ts(now_ts)
   m_items = [it for it in (media_items or []) if isinstance(it, dict)]
   w_tags = [wt for wt in (work_tags or []) if isinstance(wt, dict)] if work_tags is not None else None
@@ -334,7 +322,7 @@ def clear_folder_ai_data(db: MediaDatabase, creator_id: int, work_ids: list[int]
       conn = db._get_conn()
       conn.execute("BEGIN IMMEDIATE;")
       try:
-        for tbl in ("media_faces", "ai_media_tags", "ai_work_tags", "media_ai_state", "work_ai_summary"):
+        for tbl in ("ai_media_tags", "ai_work_tags", "media_ai_state", "work_ai_summary"):
           conn.execute(f"DELETE FROM {tbl} WHERE work_id IN (SELECT value FROM json_each(?))", (ids_json,))
         conn.commit()
       except Exception:
@@ -366,7 +354,7 @@ def set_work_rating_locked(db: MediaDatabase, work_id: int, rating_level: str, *
   return {"work_id": wid, "rating_level": lv, "rating_locked": bool(locked), "updated_at": ts}
 
 def get_model_coverage_stats(db: MediaDatabase) -> dict[str, Any]:
-  """统计当前分库各 wd_model / face_model 覆盖的作品数与媒体数。"""
+  """统计当前分库各 wd_model 覆盖的作品数与媒体数。"""
   conn = db._get_conn()
   total_works = int(conn.execute("SELECT COUNT(*) FROM works WHERE trashed_at = 0").fetchone()[0] or 0)
   total_media = int(
@@ -374,24 +362,21 @@ def get_model_coverage_stats(db: MediaDatabase) -> dict[str, Any]:
   )
 
   cov_row = conn.execute(
-    "SELECT COUNT(DISTINCT CASE WHEN mas.wd_done = 1 THEN mas.work_id END), "
-    "COUNT(DISTINCT CASE WHEN mas.face_done = 1 THEN mas.work_id END) "
+    "SELECT COUNT(DISTINCT CASE WHEN mas.wd_done = 1 THEN mas.work_id END) "
     "FROM media_ai_state mas JOIN works w ON w.id = mas.work_id WHERE w.trashed_at = 0"
   ).fetchone()
-  tagged_works, faced_works = int(cov_row[0] or 0), int(cov_row[1] or 0)
+  tagged_works = int(cov_row[0] or 0)
 
-  def _agg_models(done_col: str, model_col: str) -> dict[str, dict[str, int]]:
-    rows = conn.execute(
-      f"SELECT mas.{model_col} AS model, COUNT(DISTINCT mas.work_id) AS works, COUNT(DISTINCT mas.media_id) AS media "
-      f"FROM media_ai_state mas JOIN works w ON w.id = mas.work_id "
-      f"WHERE w.trashed_at = 0 AND mas.{done_col} = 1 AND mas.{model_col} != '' "
-      f"GROUP BY mas.{model_col} ORDER BY works DESC, model ASC"
-    ).fetchall()
-    return {str(r["model"]): {"works": int(r["works"] or 0), "media": int(r["media"] or 0)} for r in rows}
-
-  wd_models = _agg_models("wd_done", "wd_model") if tagged_works > 0 else {}
+  wd_models: dict[str, dict[str, int]] = {}
   wd_model_precisions: list[dict[str, Any]] = []
   if tagged_works > 0:
+    rows = conn.execute(
+      "SELECT mas.wd_model AS model, COUNT(DISTINCT mas.work_id) AS works, COUNT(DISTINCT mas.media_id) AS media "
+      "FROM media_ai_state mas JOIN works w ON w.id = mas.work_id "
+      "WHERE w.trashed_at = 0 AND mas.wd_done = 1 AND mas.wd_model != '' "
+      "GROUP BY mas.wd_model ORDER BY works DESC, model ASC"
+    ).fetchall()
+    wd_models = {str(r["model"]): {"works": int(r["works"] or 0), "media": int(r["media"] or 0)} for r in rows}
     prec_rows = conn.execute(
       "SELECT mas.wd_model AS model_id, "
       "CASE WHEN mas.wd_precision = 'fp16' THEN 'fp16' ELSE 'fp32' END AS precision, "
@@ -405,7 +390,5 @@ def get_model_coverage_stats(db: MediaDatabase) -> dict[str, Any]:
       {"model_id": str(r["model_id"]), "precision": str(r["precision"]), "works": int(r["works"] or 0), "media": int(r["media"] or 0)}
       for r in prec_rows
     ]
-  face_models = _agg_models("face_done", "face_model") if faced_works > 0 else {}
   return {"total_works": total_works, "total_media": total_media, "tagged_works": tagged_works,
-    "faced_works": faced_works, "wd_models": wd_models, "face_models": face_models,
-    "wd_model_precisions": wd_model_precisions}
+    "wd_models": wd_models, "wd_model_precisions": wd_model_precisions}

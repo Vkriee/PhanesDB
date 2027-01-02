@@ -13,6 +13,8 @@ from .ai_detail_enrich import attach_work_ai_detail
 from .move_fs import _cleanup_empty_work_dirs
 from .queries_audio import (has_companion_audio, is_path_within_root, remove_work_disk_files, resolve_audio_from_row,
   resolve_trashed_folder_audio_path)
+from .sidecars import (extract_sidecar_cover_override, extract_sidecar_rel_path, merge_stats_extra,
+  remove_work_video_sidecars, resolve_sidecar_abs_path, sanitize_stats_extra)
 from .trash_folder_queries import (get_trashed_folder_record_for_work, remap_path_if_exists)
 from .trash_ops import get_trash_info_for_work
 from .rating_filter import is_rating_allowed
@@ -384,8 +386,104 @@ class _WorkDetailMixin:
           return remapped
     return audio_info
 
+  def resolve_thumb_source_by_work(self, work_row_id: int, media_index: int = 0) -> dict[str, Any] | None:
+    """解析缩略图源：第 0 项优先使用合法磁盘伴随封面，缺失且启用伴随资产时标记 sidecar_cover_missing。"""
+    midx = int(media_index)
+    info = self.resolve_media_path_by_work(work_row_id, midx)
+    if midx != 0:
+      return info
+    allowed_snap = getattr(self, "_allowed_ratings", None)
+    if allowed_snap is not None and not allowed_snap:
+      return None
+    conn = self._get_conn()
+    rf_join = "LEFT JOIN work_ai_summary was ON was.work_id = w.id" if allowed_snap is not None else ""
+    rf_col = ", was.rating_level AS _rf_rating_level" if allowed_snap is not None else ""
+    row = conn.execute(
+      f"""
+      SELECT w.source, w.extra_metadata_json,
+             tf.folder_rel_path AS tf_orig, tf.trashed_rel_path AS tf_trash{rf_col}
+      FROM works w
+      JOIN creators c ON c.id = w.creator_id
+      LEFT JOIN trash_folders tf ON tf.creator_id = c.id AND c.trashed_at > 0 AND tf.trashed_rel_path != ''
+      {rf_join}
+      WHERE w.id = ?
+      LIMIT 1
+      """,
+      (work_row_id,),
+    ).fetchone()
+    if row is None or (allowed_snap is not None and not is_rating_allowed(row["_rf_rating_level"], allowed_snap)):
+      return None
+    try:
+      extra = json.loads(row["extra_metadata_json"] or "{}")
+    except Exception:
+      extra = {}
+    cover = extract_sidecar_cover_override(extra, self.get_library_root(),
+      folder_rel_path=str(row["tf_orig"] or ""), trash_folder_rel=str(row["tf_trash"] or ""))
+    if cover is not None:
+      return {**cover, "id": info["id"] if info is not None else int(work_row_id), "work_id": int(work_row_id)}
+    if self.get_capabilities(row["source"]).supports_video_sidecars:
+      if info is None:
+        first_mf = conn.execute(
+          "SELECT media_index FROM media_files WHERE work_id = ? ORDER BY media_index ASC LIMIT 1",
+          (work_row_id,),
+        ).fetchone()
+        if first_mf is not None:
+          info = self.resolve_media_path_by_work(work_row_id, int(first_mf["media_index"]))
+      return {**info, "sidecar_cover_missing": True} if info is not None else None
+    return info
+
+  def resolve_sidecar_file_by_work(self, work_row_id: int, kind: str, *, media_index: int = 0,
+    lan: str = "") -> dict[str, Any] | None:
+    """解析弹幕/字幕/评论伴随文件绝对路径（含分级过滤、路径穿越校验与回收站重映射）。"""
+    allowed_snap = getattr(self, "_allowed_ratings", None)
+    if allowed_snap is not None and not allowed_snap:
+      return None
+    conn = self._get_conn()
+    rf_join = "LEFT JOIN work_ai_summary was ON was.work_id = w.id" if allowed_snap is not None else ""
+    rf_col = ", was.rating_level AS _rf_rating_level" if allowed_snap is not None else ""
+    row = conn.execute(
+      f"""
+      SELECT w.source, w.work_id, w.extra_metadata_json,
+             tf.folder_rel_path AS tf_orig, tf.trashed_rel_path AS tf_trash{rf_col}
+      FROM works w
+      JOIN creators c ON c.id = w.creator_id
+      LEFT JOIN trash_folders tf ON tf.creator_id = c.id AND c.trashed_at > 0 AND tf.trashed_rel_path != ''
+      {rf_join}
+      WHERE w.id = ?
+      LIMIT 1
+      """,
+      (work_row_id,),
+    ).fetchone()
+    if row is None or (allowed_snap is not None and not is_rating_allowed(row["_rf_rating_level"], allowed_snap)):
+      return None
+    try:
+      extra = json.loads(row["extra_metadata_json"] or "{}")
+    except Exception:
+      extra = {}
+    rel_raw = extract_sidecar_rel_path(extra, kind, media_index=media_index, lan=lan)
+    lib_root = self.get_library_root()
+    full_path = resolve_sidecar_abs_path(lib_root, rel_raw,
+      folder_rel_path=str(row["tf_orig"] or ""), trash_folder_rel=str(row["tf_trash"] or ""))
+    if full_path is None:
+      return None
+    eff_rel = os.path.relpath(full_path, os.path.abspath(lib_root)).replace("\\", "/")
+    return {"full_path": full_path, "rel_path": eff_rel, "work_id": str(row["work_id"]), "source": str(row["source"])}
+
   def _remove_work_disk_files(self, detail: dict[str, Any]) -> tuple[int, set[str]]:
-    return remove_work_disk_files(detail, library_root=self.get_library_root(), join_fn=self._join_library_path)
+    lib_root = self.get_library_root()
+    removed, removed_dirs = remove_work_disk_files(detail, library_root=lib_root, join_fn=self._join_library_path)
+    allowed_dirs_norm: set[str] = set()
+    folder_rel = str(detail.get("creator_folder_rel_path") or "").strip()
+    if folder_rel:
+      f_abs = self._join_library_path(folder_rel)
+      if f_abs:
+        allowed_dirs_norm.add(os.path.normcase(os.path.abspath(f_abs)))
+    for mf in detail.get("media_files", []):
+      fp = mf.get("full_path")
+      if fp:
+        allowed_dirs_norm.add(os.path.normcase(os.path.abspath(os.path.dirname(fp))))
+    removed += remove_work_video_sidecars(detail, library_root=lib_root, allowed_dirs_norm=allowed_dirs_norm)
+    return removed, removed_dirs
 
   def _collect_work_cleanup_dirs(self, detail: dict[str, Any],
     removed_dirs: set[str]) -> tuple[list[tuple[str, int]], set[str]]:
@@ -445,7 +543,7 @@ class _WorkDetailMixin:
       return cur
 
   def patch_work_metrics(self, work_row_id: int, metrics: dict[str, int], *,
-    synced_at: int | None = None) -> dict[str, Any]:
+    synced_at: int | None = None, stats_extra: dict[str, int] | None = None) -> dict[str, Any]:
     """原子更新单条作品互动计数并记录 metrics_synced_at 避免重复请求。"""
     allowed_cols = ("like_count", "bookmark_count", "view_count", "reply_count", "retweet_count")
     updates: list[str] = []
@@ -470,15 +568,20 @@ class _WorkDetailMixin:
           extra = {}
       except Exception:
         extra = {}
-      if synced_at is not None:
-        extra["metrics_synced_at"] = int(synced_at)
+      applied_extra = sanitize_stats_extra(stats_extra) if stats_extra else {}
+      merged_se = merge_stats_extra(extra.get("stats_extra"), stats_extra)
+      if synced_at is not None or applied_extra:
+        if synced_at is not None:
+          extra["metrics_synced_at"] = int(synced_at)
+        if applied_extra:
+          extra["stats_extra"] = merged_se
         updates.append("extra_metadata_json = ?")
         params.append(json.dumps(extra, ensure_ascii=False))
       if updates:
         params.append(work_row_id)
         conn.execute(f"UPDATE works SET {', '.join(updates)} WHERE id = ?", params)
         conn.commit()
-      return {"metrics": applied, "extra_metadata": extra}
+      return {"metrics": applied, "stats_extra": merged_se, "extra_metadata": extra}
 
   def blacklist_works(self, work_row_ids: list[int], *, delete_disk_files: bool = True,
     reason: str = "") -> dict[str, Any]:

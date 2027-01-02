@@ -52,7 +52,6 @@ class HardwareRecommendation:
   tier: str
   safe_batch_size: int
   recommended_wd_model: str
-  recommended_face_model: str
   vram_gb: float
   cpu_count: int
 
@@ -61,8 +60,7 @@ class HardwareRecommendation:
       "gpus": [g.to_dict() for g in self.gpus], "filtered_adapters": list(self.filtered_adapters),
       "provider": self.provider, "provider_order": list(self.provider_order), "tier": self.tier,
       "safe_batch_size": int(self.safe_batch_size), "recommended_wd_model": self.recommended_wd_model,
-      "recommended_face_model": self.recommended_face_model, "vram_gb": float(self.vram_gb),
-      "cpu_count": int(self.cpu_count)}
+      "vram_gb": float(self.vram_gb), "cpu_count": int(self.cpu_count)}
 
 def is_virtual_display_adapter(name: str) -> bool:
   """判断显卡名称是否命中虚拟显示器/远程桌面驱动黑名单。"""
@@ -310,8 +308,7 @@ def recommend_hardware(gpus: Sequence[GpuAdapterInfo], *, filtered_adapters: Seq
 
   return HardwareRecommendation(selected_gpu=selected, gpus=tuple(ordered), filtered_adapters=tuple(filtered_adapters),
     provider=provider, provider_order=provider_order, tier=tier,
-    safe_batch_size=_safe_batch_for_hardware(provider, vram_gb), recommended_wd_model=wd_model,
-    recommended_face_model="buffalo_l", vram_gb=vram_gb,
+    safe_batch_size=_safe_batch_for_hardware(provider, vram_gb), recommended_wd_model=wd_model, vram_gb=vram_gb,
     cpu_count=max(1, int(cpu_count if cpu_count is not None else (os.cpu_count() or 1))))
 
 def detect_hardware(*, available_providers: Sequence[str] | None = None,
@@ -322,3 +319,21 @@ def detect_hardware(*, available_providers: Sequence[str] | None = None,
   merged = merge_detected_gpus(nv_gpus, reg_gpus)
   filtered = list(dict.fromkeys([*nv_filtered, *reg_filtered]))
   return recommend_hardware(merged, filtered_adapters=filtered, available_providers=available_providers)
+
+
+def detect_hardware_for_backend(preferred_backend: str = "auto", *,
+  available_providers: Sequence[str] | None = None,
+  nvidia_runner: Callable[..., Any] | None = None) -> HardwareRecommendation:
+  """按用户选定的硬件档位（auto / cpu / nvidia / amd）返回对应推荐与目标 GPU。"""
+  key = str(preferred_backend or "auto").strip().lower()
+  base = detect_hardware(available_providers=available_providers, nvidia_runner=nvidia_runner)
+  if key == "auto":
+    return base
+  if key == "cpu":
+    return recommend_hardware([], filtered_adapters=base.filtered_adapters,
+      available_providers=("CPUExecutionProvider",), cpu_count=base.cpu_count)
+  if key in ("nvidia", "amd"):
+    vendor_gpus = [g for g in base.gpus if g.vendor == key]
+    return recommend_hardware(vendor_gpus, filtered_adapters=base.filtered_adapters,
+      available_providers=available_providers, cpu_count=base.cpu_count)
+  return base

@@ -109,7 +109,7 @@ class MediaDatabase(_ScannerMixin, _IngestMixin, _GalleryQueryMixin, _WorksQuery
       new_display_name=new_display_name, new_favcat_name=new_favcat_name, external_id=external_id,
       extra_metadata_updates=extra_metadata_updates)
 
-  # ---------------- 本地 AI 打标与轻元数据操作 ----------------
+  # ---------------- 本地 AI 标注与轻元数据操作 ----------------
   def get_ai_tag_thresholds(self) -> dict[str, float]:
     return _ai_tag_ops.resolve_ai_tag_thresholds(self)
 

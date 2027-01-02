@@ -209,6 +209,26 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
         return info
     return None
 
+  def resolve_thumb_source_by_work(self, work_row_id: int, media_index: int = 0, *,
+    source: str | None = None) -> dict[str, Any] | None:
+    if source:
+      return self.get_db(source).resolve_thumb_source_by_work(work_row_id, media_index)
+    for _, db in self.all_dbs():
+      info = db.resolve_thumb_source_by_work(work_row_id, media_index)
+      if info is not None:
+        return info
+    return None
+
+  def resolve_sidecar_file_by_work(self, work_row_id: int, kind: str, *, media_index: int = 0, lan: str = "",
+    source: str | None = None) -> dict[str, Any] | None:
+    if source:
+      return self.get_db(source).resolve_sidecar_file_by_work(work_row_id, kind, media_index=media_index, lan=lan)
+    for _, db in self.all_dbs():
+      info = db.resolve_sidecar_file_by_work(work_row_id, kind, media_index=media_index, lan=lan)
+      if info is not None:
+        return info
+    return None
+
   def delete_work(self, work_row_id: int, *, delete_disk_files: bool = False,
     source: str | None = None) -> dict[str, Any]:
     db = self._resolve_db_for_work(work_row_id, source)
@@ -347,7 +367,7 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
       res["favorite_count"] = self.get_favorite_works_count()
     return res
 
-  # ---------------- 本地 AI 打标与轻元数据联邦操作 ----------------
+  # ---------------- 本地 AI 标注与轻元数据联邦操作 ----------------
   def set_ai_tag_thresholds(self, thresholds: dict[str, float] | None) -> dict[str, float]:
     res: dict[str, float] = {}
     for _, db in self.all_dbs():
@@ -376,19 +396,17 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
   def get_model_coverage_stats(self, *, source: str | None = None) -> dict[str, Any]:
     if source:
       return self.get_db(source).get_model_coverage_stats()
-    totals: dict[str, Any] = {"total_works": 0, "total_media": 0, "tagged_works": 0, "faced_works": 0, "wd_models": {},
-      "face_models": {}, "by_source": {}}
+    totals: dict[str, Any] = {"total_works": 0, "total_media": 0, "tagged_works": 0, "wd_models": {}, "by_source": {}}
     for src, db in self.all_dbs():
       sub = db.get_model_coverage_stats()
       totals["by_source"][src] = sub
-      for k in ("total_works", "total_media", "tagged_works", "faced_works"):
+      for k in ("total_works", "total_media", "tagged_works"):
         totals[k] += int(sub.get(k) or 0)
-      for mkey in ("wd_models", "face_models"):
-        agg = totals[mkey]
-        for model_name, counts in (sub.get(mkey) or {}).items():
-          cur = agg.setdefault(model_name, {"works": 0, "media": 0})
-          cur["works"] += int(counts.get("works") or 0)
-          cur["media"] += int(counts.get("media") or 0)
+      agg = totals["wd_models"]
+      for model_name, counts in (sub.get("wd_models") or {}).items():
+        cur = agg.setdefault(model_name, {"works": 0, "media": 0})
+        cur["works"] += int(counts.get("works") or 0)
+        cur["media"] += int(counts.get("media") or 0)
     return totals
 
   # ---------------- 聚合查询操作 ----------------
@@ -460,8 +478,7 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
   def query_works_stream(self, *, creator_id: int | None = None, favorites_only: bool = False,
     source: str | None = None, media_type: str = "all", query: str = "", author_handle: str | None = None,
     sort_by: str = "published_desc", offset: int = 0, limit: int = 3000, rating_level: str | None = None,
-    has_faces: bool | None = None, ai_thresholds: dict[str, float] | None = None,
-    work_kind: str = "all", exclude_author: bool = False) -> dict[str, Any]:
+    ai_thresholds: dict[str, float] | None = None, work_kind: str = "all", exclude_author: bool = False) -> dict[str, Any]:
     kind = normalize_work_kind(work_kind)
     if source:
       db = self.get_db(source)
@@ -469,8 +486,7 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
         return merge_works_stream_results([], total=0, sort_by=sort_by, offset=offset, limit=limit, query=query, t0=time.perf_counter())
       return db.query_works_stream(creator_id=creator_id, favorites_only=favorites_only, source=source,
         media_type=media_type, query=query, author_handle=author_handle, sort_by=sort_by, offset=offset, limit=limit,
-        rating_level=rating_level, has_faces=has_faces, ai_thresholds=ai_thresholds, work_kind=kind,
-        exclude_author=exclude_author)
+        rating_level=rating_level, ai_thresholds=ai_thresholds, work_kind=kind, exclude_author=exclude_author)
     if creator_id is not None:
       db = self._resolve_db_for_creator(creator_id, None)
       src = next((s for s, d in self.all_dbs() if d is db), "")
@@ -478,8 +494,7 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
         return merge_works_stream_results([], total=0, sort_by=sort_by, offset=offset, limit=limit, query=query, t0=time.perf_counter())
       return db.query_works_stream(creator_id=creator_id, favorites_only=favorites_only, media_type=media_type,
         query=query, author_handle=author_handle, sort_by=sort_by, offset=offset, limit=limit,
-        rating_level=rating_level, has_faces=has_faces, ai_thresholds=ai_thresholds, work_kind=kind,
-        exclude_author=exclude_author)
+        rating_level=rating_level, ai_thresholds=ai_thresholds, work_kind=kind, exclude_author=exclude_author)
 
     t0 = time.perf_counter()
     parsed_q = parse_search_query(query)
@@ -494,13 +509,12 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
     if len(dbs) == 1:
       return dbs[0][1].query_works_stream(creator_id=None, favorites_only=favorites_only, source=dbs[0][0],
         media_type=media_type, query=query, author_handle=author_handle, sort_by=sort_by, offset=offset, limit=limit,
-        rating_level=rating_level, has_faces=has_faces, ai_thresholds=ai_thresholds, work_kind=kind,
-        exclude_author=exclude_author)
+        rating_level=rating_level, ai_thresholds=ai_thresholds, work_kind=kind, exclude_author=exclude_author)
 
     merged_items: list[dict[str, Any]] = []
     total = 0
     futs = [
-      self._pool.submit(db.query_works_stream, creator_id=None, favorites_only=favorites_only, source=src, media_type=media_type, query=query, author_handle=author_handle, sort_by=sort_by, offset=0, limit=offset + limit, rating_level=rating_level, has_faces=has_faces, ai_thresholds=ai_thresholds, work_kind=kind, exclude_author=exclude_author) for src,
+      self._pool.submit(db.query_works_stream, creator_id=None, favorites_only=favorites_only, source=src, media_type=media_type, query=query, author_handle=author_handle, sort_by=sort_by, offset=0, limit=offset + limit, rating_level=rating_level, ai_thresholds=ai_thresholds, work_kind=kind, exclude_author=exclude_author) for src,
       db in dbs]
     for fut in futs:
       sub = fut.result()
@@ -561,8 +575,10 @@ class MultiSourceDatabaseHub(TrashFolderHubMixin):
     return self._resolve_db_for_work(work_row_id, source).patch_work_extra_metadata(work_row_id, patch)
 
   def patch_work_metrics(self, work_row_id: int, metrics: dict[str, int], *,
-    synced_at: int | None = None, source: str | None = None) -> dict[str, Any]:
-    return self._resolve_db_for_work(work_row_id, source).patch_work_metrics(work_row_id, metrics, synced_at=synced_at)
+    synced_at: int | None = None, stats_extra: dict[str, int] | None = None,
+    source: str | None = None) -> dict[str, Any]:
+    return self._resolve_db_for_work(work_row_id, source).patch_work_metrics(
+      work_row_id, metrics, synced_at=synced_at, stats_extra=stats_extra)
 
   def hydrate_works_by_keys(self, keys: list[tuple[str, int]]) -> dict[tuple[str, int], dict[str, Any]]:
     """跨源按 (source, work_id) 批量回表补全单页 WorkItem 卡片。"""

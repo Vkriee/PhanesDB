@@ -13,7 +13,6 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from core.tagger.engines.face import FaceDetection
 from core.tagger.engines.tagger import TagPrediction, TaggerResult
 from core.tagger.worker_client import TaggerWorkerClient, WorkerProcessError, resolve_ai_python_executable
 from core.tagger.worker_proc import (DEFAULT_UI_BUSY_PACING_MS, PACING_MODE_MS, PACING_PROFILES, InferenceWorkerServer)
@@ -27,16 +26,6 @@ class _FakeTaggerEngine:
       tags=[TagPrediction(name=f"tag_{self.model_id}", namespace="general", score=0.91), TagPrediction(name="heroine", namespace="character", score=0.88)],
       rating_probs={"general": 0.9, "sensitive": 0.08, "questionable": 0.01, "explicit": 0.01},
       slice_count=len(prepared.tensors))
-
-class _FakeFaceEngine:
-  def __init__(self, model_id: str) -> None:
-    self.model_id = model_id
-
-  def detect_faces(self, image, *, score_thresh=0.5, iou_thresh=0.4, max_faces=16):
-    return [
-      FaceDetection(bbox=(10.0, 20.0, 110.0, 120.0), score=0.95,
-        landmarks=np.array([[30.0, 40.0], [70.0, 40.0], [50.0, 60.0], [35.0, 80.0], [65.0, 80.0]], dtype=np.float32))
-    ]
 
 class TestInferenceWorkerServerUnit(unittest.TestCase):
   def setUp(self) -> None:
@@ -54,9 +43,7 @@ class TestInferenceWorkerServerUnit(unittest.TestCase):
 
     def fake_factory(profile, **kwargs):
       created_models.append(profile.model_id)
-      if profile.family in ("tagger", "tagger_danbooru"):
-        return _FakeTaggerEngine(profile.model_id)
-      return _FakeFaceEngine(profile.model_id)
+      return _FakeTaggerEngine(profile.model_id)
 
     srv = InferenceWorkerServer(models_root=self.tmpdir.name, pacing_mode="fast",
       sleep_fn=lambda s: sleeps.append(round(s * 1000.0, 2)), clock_fn=lambda: now[0], engine_factory=fake_factory)
@@ -72,7 +59,7 @@ class TestInferenceWorkerServerUnit(unittest.TestCase):
     self.assertEqual(r2["loaded_models"]["tagger"], "wd-eva02-large-v3")
     self.assertEqual(created_models, ["wd-swinv2-tagger-v3", "wd-eva02-large-v3"])
 
-    # 2. 正常批打标 pacing = 5ms (fast)
+    # 2. 正常批标注 pacing = 5ms (fast)
     tag_res = srv.handle_command("run_batch_tagger",
       {"model_id": "wd-eva02-large-v3", "provider": "CPUExecutionProvider", "items": [{"media_id": 1, "path": self.img_path}]})
     self.assertTrue(tag_res["results"][0]["ok"])
@@ -90,18 +77,9 @@ class TestInferenceWorkerServerUnit(unittest.TestCase):
     self.assertAlmostEqual(sum(sleeps), 60.0, places=2)
     self.assertTrue(all(s <= 25.0 for s in sleeps))
 
-    now[0] += 3.0  # TTL 过期
-    sleeps.clear()
-    face_res = srv.handle_command("run_batch_face",
-      {"model_id": "buffalo_l", "provider": "CPUExecutionProvider", "items": [{"media_id": 1, "path": self.img_path}]})
-    self.assertTrue(face_res["results"][0]["ok"])
-    self.assertEqual(len(face_res["results"][0]["faces"]), 1)
-    self.assertNotIn("embedding", face_res["results"][0]["faces"][0])
-    self.assertEqual(sleeps[-1], 5.0)
-
     # 4. 卸载与关机
-    un = srv.handle_command("unload_models", {"family": "face"})
-    self.assertNotIn("face", un["loaded_models"])
+    un = srv.handle_command("unload_models", {"family": "tagger"})
+    self.assertNotIn("tagger", un["loaded_models"])
     sd = srv.handle_command("shutdown")
     self.assertTrue(sd["shutdown"])
     self.assertTrue(srv.shutdown_requested)

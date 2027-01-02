@@ -35,9 +35,17 @@ function handleCreditClick(memberId: string) {
 function handleCollapseLetter() { clearCelebrateTimer(); celebrating.value = false; easterEggState.value = resetCreditsEasterEgg() }
 onBeforeUnmount(clearCelebrateTimer)
 
+const isReleaseMode = computed(() => props.updateStatus?.update_mode === 'release')
+const hasUpdateSource = computed(() => Boolean(props.updateStatus && (props.updateStatus.update_mode === 'release' || props.updateStatus.is_git_repo)))
+const canApplyUpdate = computed(() => Boolean(props.updateStatus && (props.updateStatus.can_update ?? props.updateStatus.is_git_repo)))
+const needsFullPackage = computed(() => Boolean(isReleaseMode.value && props.updateStatus?.has_update && props.updateStatus?.requires_full_package))
+
 const versionText = computed(() => {
   const status = props.updateStatus
   if (!status) return '本地版本'
+  if (status.update_mode === 'release') {
+    return status.local_tag || (status.local_version ? `v${status.local_version}` : '正式版')
+  }
   const shortCommit = status.local_commit ? status.local_commit.slice(0, 7) : ''
   if (status.branch && shortCommit) return `${status.branch} · ${shortCommit}`
   if (status.branch) return status.branch
@@ -49,10 +57,13 @@ const statusBadge = computed<{ text: string; tone: 'info' | 'success' | 'warning
   const status = props.updateStatus
   if (!status) return null
   if (status.has_update) {
+    if (status.update_mode === 'release') {
+      return { text: status.requires_full_package ? '需下载完整包' : `新版 ${status.remote_tag || status.remote_version || ''}`.trim(), tone: 'info' }
+    }
     return { text: status.behind_count > 0 ? `有 ${status.behind_count} 项新更新` : '有更新', tone: 'info' }
   }
   if (status.dirty) return { text: '工作区有改动', tone: 'warning' }
-  if (status.is_git_repo && !status.error && status.checked_at) {
+  if (hasUpdateSource.value && !status.error && status.checked_at) {
     return { text: '已是最新', tone: 'success' }
   }
   return null
@@ -61,12 +72,15 @@ const statusBadge = computed<{ text: string; tone: 'info' | 'success' | 'warning
 const versionSubtext = computed(() => {
   const status = props.updateStatus
   if (!status) return '点击检查更新以获取远端版本状态'
-  if (!status.is_git_repo) return '当前文件夹未检测到更新源（缺少 Git 环境或未关联仓库）'
+  if (!hasUpdateSource.value) return '当前文件夹未检测到可用更新源'
   if (status.error) return status.error
   if (status.has_update) {
+    if (status.update_mode === 'release' && status.requires_full_package) {
+      return `发现新版本 ${status.remote_tag || status.remote_version || ''}，本次升级需重新下载完整安装包`
+    }
     if (status.latest_subject) return `最新更新：${status.latest_subject}`
     return status.behind_count > 0
-      ? `发现 ${status.behind_count} 个新提交可更新`
+      ? `发现 ${status.behind_count} 个新更新可安装`
       : '发现新版本可更新'
   }
   if (status.checked_at) {
@@ -74,7 +88,7 @@ const versionSubtext = computed(() => {
       ? `当前已是最新版本 · ${status.local_subject}`
       : '当前已是最新版本'
   }
-  return status.local_subject || '当前已是最新本地提交'
+  return status.local_subject || (status.update_mode === 'release' ? '当前为正式发布版' : '当前已是最新本地提交')
 })
 
 const pendingCommits = computed(() => {
@@ -141,17 +155,17 @@ const checkedAtText = computed(() => {
               @click="emit('checkUpdate')">
               {{ checkingUpdate ? '检查中…' : '检查更新' }}
             </button>
-            <button v-if="updateStatus?.is_git_repo" type="button" class="sap-btn"
+            <button v-if="hasUpdateSource && (canApplyUpdate || needsFullPackage)" type="button" class="sap-btn"
               :class="{ 'sap-btn-accent': Boolean(updateStatus?.has_update) }"
               :disabled="Boolean(applyingUpdate || checkingUpdate)" @click="emit('applyUpdate')">
-              {{ applyingUpdate ? '更新中…' : '一键更新' }}
+              {{ needsFullPackage ? '下载完整包' : (applyingUpdate ? '更新中…' : '一键更新') }}
             </button>
           </div>
         </div>
 
         <div v-if="showCommits && updateStatus?.has_update && pendingCommits.length > 0" class="sap-commits">
-          <div v-for="c in pendingCommits" :key="c.hash" class="sap-commit-row">
-            <span class="sap-commit-hash">{{ c.hash.slice(0, 7) }}</span>
+          <div v-for="(c, idx) in pendingCommits" :key="`${c.hash}-${idx}`" class="sap-commit-row">
+            <span v-if="!isReleaseMode" class="sap-commit-hash">{{ c.hash.slice(0, 7) }}</span>
             <span class="sap-commit-subj">{{ c.subject }}</span>
           </div>
         </div>

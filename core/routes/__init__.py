@@ -15,6 +15,7 @@ from .series import handle_series_routes
 from .system import handle_system_routes
 from .theme import handle_theme_routes
 from .trash import handle_trash_routes
+from .video_sidecars import dispatch_video_sidecars_route
 from .wallpaper import handle_wallpaper_routes
 
 _UI_BUSY_PREFIXES = ("/api/thumb/", "/api/media/", "/api/works", "/api/gallery", "/api/creators/")
@@ -31,8 +32,8 @@ async def dispatch_api_request(ctx: RequestContext) -> bool:
         pass
   for handler in (handle_internal_routes, handle_hunter_routes, handle_system_routes, handle_wallpaper_routes,
     handle_theme_routes, handle_trash_routes, handle_series_routes, handle_ai_tagger_routes,
-    handle_local_folders_routes, handle_library_routes, handle_media_routes, handle_plugin_jobs_routes,
-    handle_plugin_routes):
+    handle_local_folders_routes, handle_library_routes, handle_media_routes, dispatch_video_sidecars_route,
+    handle_plugin_jobs_routes, handle_plugin_routes):
     if await handler(ctx):
       return True
   return False

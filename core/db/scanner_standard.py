@@ -12,6 +12,7 @@ from ..media_probe import classify_media_ext
 from .helpers import build_short_fts_grams
 from .ingest_helpers import resolve_inherited_favorite
 from .scanner_probe import _scan_standard_disk_tree
+from .sidecars import SIDECARS_DIR_NAME, reconcile_work_video_sidecars
 
 class _StandardScannerMixin:
   def scan_library_folder(self, source: str, library_root: str, *, probe_dimensions: bool = True,
@@ -60,6 +61,7 @@ class _StandardScannerMixin:
           group_name = str(bucket.get("group_name") or "")
           group_type = str(bucket.get("group_type") or "")
           favcat_name = str(bucket.get("favcat_name") or "")
+          ext_id = str(bucket.get("external_id") or "").strip()
 
           crow = None
           if group_type == "favorites":
@@ -75,11 +77,11 @@ class _StandardScannerMixin:
             cur = conn.execute(
               """
                             INSERT INTO creators(
-                                source, handle, display_name, folder_rel_path,
+                                source, external_id, handle, display_name, folder_rel_path,
                                 group_name, group_type, favcat_name, updated_at
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-              (source, handle, display_name, folder_name, group_name, group_type, favcat_name, now_ts),
+              (source, ext_id, handle, display_name, folder_name, group_name, group_type, favcat_name, now_ts),
             )
             creator_id = int(cur.lastrowid)
           else:
@@ -93,13 +95,14 @@ class _StandardScannerMixin:
                             UPDATE creators
                             SET display_name = ?,
                                 folder_rel_path = ?,
+                                external_id = CASE WHEN ? != '' THEN ? ELSE external_id END,
                                 group_name = CASE WHEN ? != '' THEN ? ELSE group_name END,
                                 group_type = CASE WHEN ? != '' THEN ? ELSE group_type END,
                                 favcat_name = CASE WHEN ? != '' THEN ? ELSE favcat_name END
                             WHERE id = ?
                             """,
-              (best_disp, folder_name, group_name, group_name, group_type, group_type, favcat_name, favcat_name,
-                creator_id),
+              (best_disp, folder_name, ext_id, ext_id, group_name, group_name, group_type, group_type, favcat_name,
+                favcat_name, creator_id),
             )
           seen_creator_ids.add(creator_id)
 
@@ -167,7 +170,19 @@ class _StandardScannerMixin:
               existing_works[work_id] = w_row_id
               new_works_for_fts.append(w_row_id)
 
-            for seq_idx, (_, rel_path, fsize, fmtime) in enumerate(mlist):
+            if caps.supports_video_sidecars:
+              used_indices: set[int] = set()
+              indexed_mlist: list[tuple[int, tuple[int, str, int, int]]] = []
+              for entry in mlist:
+                idx = max(0, int(entry[0]))
+                while idx in used_indices:
+                  idx += 1
+                used_indices.add(idx)
+                indexed_mlist.append((idx, entry))
+            else:
+              indexed_mlist = list(enumerate(mlist))
+
+            for seq_idx, (_, rel_path, fsize, fmtime) in indexed_mlist:
               em = existing_medias_by_rel.get(rel_path)
               if em is not None and em[1] == w_row_id and em[2] == seq_idx and em[3] == fsize:
                 seen_media_ids_for_creator.add(em[0])
@@ -262,6 +277,26 @@ class _StandardScannerMixin:
                 extra.pop("audio", None)
                 conn.execute("UPDATE works SET extra_metadata_json = ? WHERE id = ?",
                   (json.dumps(extra, ensure_ascii=False), int(wmr["id"])))
+
+          # 通用视频伴随资产对账：目录含 .sidecars 或站点声明 supports_video_sidecars 时同步 cover/parts/comments
+          folder_abs = self._join_library_path(folder_name)
+          if folder_abs and (caps.supports_video_sidecars or os.path.isdir(os.path.join(folder_abs, SIDECARS_DIR_NAME))):
+            w_sc_rows = conn.execute(
+              "SELECT id, work_id, extra_metadata_json FROM works WHERE source = ? AND creator_id = ?",
+              (source, creator_id)).fetchall()
+            for wmr in w_sc_rows:
+              wid_str = str(wmr["work_id"] or "")
+              try:
+                extra = json.loads(wmr["extra_metadata_json"] or "{}")
+                if not isinstance(extra, dict):
+                  extra = {}
+              except Exception:
+                extra = {}
+              reconciled = reconcile_work_video_sidecars(folder_abs, abs_root, wid_str, extra)
+              if reconciled != extra:
+                conn.execute("UPDATE works SET extra_metadata_json = ? WHERE id = ?",
+                  (json.dumps(reconciled, ensure_ascii=False), int(wmr["id"])))
+                touched_works_cover.add(int(wmr["id"]))
 
         for wid in touched_works_cover:
           self._refresh_work_cover_and_counts(conn, wid)

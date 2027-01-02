@@ -200,8 +200,33 @@ def _run_update_pipeline(
   hide_windows: bool = False,
   echo_stdout: bool = True,
 ) -> str:
-  """执行完整 6 步更新流程，返回更新后的短版本号。"""
+  """执行完整 6 步更新流程（自动识别正式发布版或 Git 开发版），返回更新后的版本号。"""
   _reset_log_file(log_file)
+  if root not in sys.path:
+    sys.path.insert(0, root)
+  try:
+    from core.release_meta import is_release_install
+
+    if is_release_install(root):
+      from tools.apply_release_update import run_release_update_pipeline
+
+      return run_release_update_pipeline(
+        root,
+        wait_pid,
+        log_file,
+        reporter=reporter,
+        hide_windows=hide_windows,
+        echo_stdout=echo_stdout,
+        wait_for_exit_fn=_wait_for_exit,
+        emit_log_fn=lambda msg: _log(
+          msg,
+          log_file,
+          emit_cb=(reporter.log if reporter is not None else None),
+          echo_stdout=echo_stdout,
+        ),
+      )
+  except ImportError:
+    pass
   current_stage = "wait_exit"
 
   def emit_log(msg: str) -> None:
@@ -414,7 +439,11 @@ def main(argv: list[str] | None = None) -> int:
     return _run_cli_mode(root, args.wait_pid, args.branch, log_file, no_relaunch=args.no_relaunch)
 
   try:
+    from core.release_meta import is_release_install
     from tools.update_window import run_updater_gui
+    from tools.update_window_model import DEFAULT_STAGE_DEFS, RELEASE_STAGE_DEFS
+
+    stage_defs = RELEASE_STAGE_DEFS if is_release_install(root) else DEFAULT_STAGE_DEFS
 
     def _worker(reporter: Any) -> None:
       try:
@@ -430,6 +459,7 @@ def main(argv: list[str] | None = None) -> int:
       relaunch_fn=(None if args.no_relaunch else (
         lambda: _relaunch_app(root, log_file=log_file, log_cb=lambda m: _log(m, log_file, echo_stdout=False)))),
       auto_relaunch=not args.no_relaunch,
+      stage_defs=stage_defs,
     )
   except Exception as ex:
     _log(f"图形更新窗口不可用，自动回退命令行模式：{ex}", log_file)

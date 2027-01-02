@@ -1,4 +1,4 @@
-<!-- @role: 设置页本地 AI 打标失败作品横向缩略图条（保比例、悬停原因 Tooltip 与点击跳文件夹） -->
+<!-- @role: 设置页本地 AI 标注失败作品横向缩略图条（保比例、悬停原因 Tooltip 与点击跳文件夹） -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatNumber, thumbUrl } from '../../api'
@@ -127,10 +127,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="ai-failed-section" aria-label="打标失败作品">
+  <section class="ai-failed-section" aria-label="标注失败作品">
     <div class="ai-failed-head">
       <div class="ai-failed-title">
-        <span>打标失败作品</span>
+        <span>标注失败作品</span>
         <span class="ai-failed-count">{{ formatNumber(total) }}</span>
       </div>
       <div class="ai-failed-actions">

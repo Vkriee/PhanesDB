@@ -66,6 +66,20 @@ class PendingWorkState:
   downloaded_audio_path: str = ""
   downloaded_audio_subpath: str = ""
   downloaded_audio_name: str = ""
+  mark_local_fav_uncollect: bool = False
+  aweme_type: int = 0
+  had_failure: bool = False
+
+def record_local_fav_candidate(spider: Any, aweme_id: str, aweme_type: int = 0) -> None:
+  """登记下载完成、待抓取结束后统一取消收藏的本地收藏夹作品（按 aweme_id 去重）。"""
+  aid = str(aweme_id or "").strip()
+  if not aid:
+    return
+  store = getattr(spider, "_local_fav_uncollect_candidates", None)
+  if not isinstance(store, dict):
+    store = {}
+    setattr(spider, "_local_fav_uncollect_candidates", store)
+  store[aid] = int(aweme_type or 0)
 
 def get_pending_works_store(spider: Any) -> dict[tuple[str, str], PendingWorkState]:
   store = getattr(spider, "_pending_works", None)
@@ -97,15 +111,19 @@ def finalize_work_state_if_done(spider: Any, work_key: tuple[str, str], state: P
   if state.pending_visual_count <= 0 and not state.pending_audio:
     if not state.has_persisted_visual:
       cleanup_orphan_downloaded_audio(state, library_cls)
+    elif state.mark_local_fav_uncollect and not state.had_failure:
+      record_local_fav_candidate(spider, work_key[1], state.aweme_type)
     get_pending_works_store(spider).pop(work_key, None)
 
-def settle_failed_media(spider: Any, meta: dict[str, Any], library_cls: Any) -> None:
+def settle_failed_media(spider: Any, meta: dict[str, Any], library_cls: Any, *, failed: bool = True) -> None:
   work_key = meta.get("work_key")
   if not isinstance(work_key, tuple) or len(work_key) != 2:
     return
   state = get_pending_works_store(spider).get(work_key)
   if state is None:
     return
+  if failed:
+    state.had_failure = True
   if meta.get("is_audio"):
     state.pending_audio = False
   else:
@@ -121,6 +139,10 @@ def register_pending_work_state(spider: Any, work_key: tuple[str, str], state: P
     prev.has_persisted_visual = prev.has_persisted_visual or state.has_persisted_visual
     prev.pending_visual_count += state.pending_visual_count
     prev.pending_audio = prev.pending_audio or state.pending_audio
+    prev.mark_local_fav_uncollect = prev.mark_local_fav_uncollect or state.mark_local_fav_uncollect
+    prev.had_failure = prev.had_failure or state.had_failure
+    if state.aweme_type:
+      prev.aweme_type = state.aweme_type
     if state.audio_info and not prev.audio_info:
       prev.audio_info = state.audio_info
   else:

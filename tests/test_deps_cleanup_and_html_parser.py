@@ -129,13 +129,27 @@ class TestBootstrapNoDepsAndPrune(unittest.TestCase):
     normal_names = {s.split("[", 1)[0].split(">=", 1)[0].strip().lower() for s in normal}
     self.assertNotIn("aiofiles", normal_names)
     self.assertNotIn("lxml", normal_names)
-    self.assertEqual(len(normal), 7)
+    self.assertNotIn("numpy", normal_names)
+    self.assertNotIn("onnxruntime-directml", normal_names)
+    self.assertEqual(len(normal), 6)
     self.assertIn("curl-cffi", normal_names)
     self.assertIn("pycryptodome", normal_names)
-    self.assertIn("numpy", normal_names)
     self.assertIn("jmcomic", normal_names)
-    self.assertEqual(len(no_deps), 1)
-    self.assertTrue(no_deps[0].lower().startswith("onnxruntime-directml"))
+    self.assertEqual(len(no_deps), 0)
+    for pkg in ("sympy", "mpmath", "protobuf", "packaging", "flatbuffers"):
+      self.assertNotIn(pkg, bootstrap.RETIRED_PACKAGES)
+    self.assertIn("aiofiles", bootstrap.RETIRED_PACKAGES)
+    self.assertIn("lxml", bootstrap.RETIRED_PACKAGES)
+
+  def test_ai_tagging_hardware_backend_config_normalization(self) -> None:
+    from core.app_config import _FALLBACK_APP_SETTINGS, _normalize_ai_tagging
+
+    self.assertEqual(_FALLBACK_APP_SETTINGS["ai_tagging"]["hardware_backend"], "auto")
+    self.assertEqual(_normalize_ai_tagging({})["hardware_backend"], "auto")
+    for valid in ("auto", "cpu", "nvidia", "amd"):
+      self.assertEqual(_normalize_ai_tagging({"hardware_backend": valid})["hardware_backend"], valid)
+    self.assertEqual(_normalize_ai_tagging({"hardware_backend": "NVIDIA"})["hardware_backend"], "nvidia")
+    self.assertEqual(_normalize_ai_tagging({"hardware_backend": "rocm"})["hardware_backend"], "auto")
 
   def test_parse_requirements_edge_cases(self) -> None:
     with tempfile.TemporaryDirectory() as td:

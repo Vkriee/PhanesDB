@@ -12,6 +12,7 @@ import copy
 import json
 import math
 import os
+import re
 import threading
 from typing import Any
 
@@ -30,6 +31,25 @@ _LEGACY_STORAGE_SUFFIXES: dict[str, tuple[str, ...]] = {
   "db_path": ("plugins/twitter/data/twitter.db", "data/mediahub.db"), "thumbs_db_path": ("data/thumbs_cache.db",),
   "thumbs_dir": ("data/thumbs",), "avatars_dir": ("data/avatars",)}
 
+DEFAULT_LONG_VIDEO_CONFIG: dict[str, Any] = {
+  "volume": 0.85,
+  "muted": False,
+  "playback_rate": 1.0,
+  "loop": False,
+  "danmaku_enabled": True,
+  "danmaku_opacity": 0.85,
+  "danmaku_font_size": 22,
+  "danmaku_area": 0.5,
+  "danmaku_speed": 1.0,
+  "danmaku_block_top": False,
+  "danmaku_block_bottom": False,
+  "danmaku_block_scroll": False,
+  "danmaku_block_color": False,
+  "subtitle_enabled": True,
+  "subtitle_preferred_lan": "zh-CN",
+  "edge_nav_enabled": False,
+}
+
 _FALLBACK_APP_SETTINGS: dict[str, Any] = {
   "preferences": {
     "theme": "dark",
@@ -47,7 +67,7 @@ _FALLBACK_APP_SETTINGS: dict[str, Any] = {
     "cats_plugin_order": [],
     "detail_strip_mode": False,  # 大图页条漫滚动阅读（仅图集模式生效）
     "hide_search_dock_model_switcher": False,  # 隐藏主页底部搜索框的模型快切按钮
-    "teen_mode": False,  # 青少年模式：开启时仅展示 all_ages 已打标作品（排除 r15）
+    "teen_mode": False,  # 青少年模式：开启时仅展示 all_ages 已标注作品（排除 r15）
     "content_filter_ratings": ["all_ages", "r15", "r18", "r18g", "unrated"],  # 5 级内容过滤允许集合
     "ui_layout": "spatial",  # 界面布局：spatial（空间悬浮）| classic（经典边框）
     "mind_map_panel_height": 840,  # 图库导图站点文件夹列表默认高度（原 560px 的 150%）
@@ -68,6 +88,7 @@ _FALLBACK_APP_SETTINGS: dict[str, Any] = {
     "wallpaper": {"enabled": True, "mode": "aurora", "media_path": "", "media_kind": "image", "dim_opacity": 0.45,
       "blur_px": 0, "playback_rate": 1.0, "muted": True, "pause_when_hidden": True, "home_favorites_opacity": 0.88,
       "home_favorites_edges": [], "home_favorites_edge_span": 0.42},
+    "long_video": copy.deepcopy(DEFAULT_LONG_VIDEO_CONFIG),
   },
   "plugins_global": {"hidden_plugins": [], "paths": {"library_root": ""},
     "chrome": {"chrome_debug_addr": "127.0.0.1:9222", "chrome_profile": "", "stub_browser_images": True, "block_browser_videos": True},
@@ -76,8 +97,9 @@ _FALLBACK_APP_SETTINGS: dict[str, Any] = {
     "nl_search": {"api_base": "", "api_key": "", "model": "", "timeout_sec": None, "reasoning_effort": "", "use_system_proxy": None, "proxy": None, "extra_body": ""}},
   "storage": dict(DEFAULT_STORAGE_REL),
   "ai_tagging": {"ai_venv_path": ".venv", "models_dir": "data/ai_models", "pacing_mode": "balanced",
+    "hardware_backend": "auto",
     "tag_language": "zh", "auto_tag_on_ingest": False, "active_wd_model": "wd-eva02-large-v3",
-    "active_face_model": "buffalo_l", "tag_thresholds": {"general": 0.45, "character": 0.85},
+    "tag_thresholds": {"general": 0.45, "character": 0.85},
     "questionable_as_r18": False, "fp16_enabled": False},
   "ui_state": {
     "active_view": "gallery",  # "gallery" | "favorites" | "trash" | "cats_global" | "cat" | "hunter_session" | "artist" | "work_folder" | "settings" | "search"
@@ -265,6 +287,7 @@ def _normalize_preferences(prefs: Any) -> dict[str, Any]:
   out["folder_cluster_zoom"] = normalize_folder_cluster_zoom(out.get("folder_cluster_zoom"))
   out["spatial_rail"] = normalize_spatial_rail_config(out.get("spatial_rail"))
   out["wallpaper"] = normalize_wallpaper_config(out.get("wallpaper"))
+  out["long_video"] = normalize_long_video_config(out.get("long_video"))
   return out
 
 WALLPAPER_IMAGE_EXTS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"})
@@ -341,6 +364,56 @@ def normalize_wallpaper_config(raw: Any) -> dict[str, Any]:
     "home_favorites_opacity": _clamp_float(d.get("home_favorites_opacity"), 0.88, 0.0, 1.0),
     "home_favorites_edges": _normalize_wallpaper_edges(d.get("home_favorites_edges")),
     "home_favorites_edge_span": _clamp_float(d.get("home_favorites_edge_span"), 0.42, 0.25, 0.65)}
+
+_LONG_VIDEO_PLAYBACK_RATES: tuple[float, ...] = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
+_LONG_VIDEO_DANMAKU_AREAS: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0)
+_VALID_SUBTITLE_LAN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
+def _normalize_float_choice(val: Any, default: float, allowed: tuple[float, ...]) -> float:
+  if isinstance(val, bool):
+    return default
+  try:
+    num = float(val)
+  except (TypeError, ValueError, OverflowError):
+    return default
+  if not math.isfinite(num):
+    return default
+  for opt in allowed:
+    if abs(num - opt) < 1e-6:
+      return opt
+  return default
+
+def normalize_long_video_config(raw: Any) -> dict[str, Any]:
+  """规范化长视频播放器与弹幕/字幕偏好配置，对枚举、数值区间与语言标识执行安全回落。"""
+  d = raw if isinstance(raw, dict) else {}
+  raw_font_size = d.get("danmaku_font_size")
+  font_size = (
+    int(DEFAULT_LONG_VIDEO_CONFIG["danmaku_font_size"])
+    if isinstance(raw_font_size, bool)
+    else _clamp_int(raw_font_size, int(DEFAULT_LONG_VIDEO_CONFIG["danmaku_font_size"]), 14, 32)
+  )
+  raw_lan = d.get("subtitle_preferred_lan")
+  lan = raw_lan.strip() if isinstance(raw_lan, str) else ""
+  if not _VALID_SUBTITLE_LAN_RE.fullmatch(lan):
+    lan = str(DEFAULT_LONG_VIDEO_CONFIG["subtitle_preferred_lan"])
+  return {
+    "volume": _clamp_float(d.get("volume"), float(DEFAULT_LONG_VIDEO_CONFIG["volume"]), 0.0, 1.0),
+    "muted": _normalize_bool_flag(d.get("muted"), bool(DEFAULT_LONG_VIDEO_CONFIG["muted"])),
+    "playback_rate": _normalize_float_choice(d.get("playback_rate"), float(DEFAULT_LONG_VIDEO_CONFIG["playback_rate"]), _LONG_VIDEO_PLAYBACK_RATES),
+    "loop": _normalize_bool_flag(d.get("loop"), bool(DEFAULT_LONG_VIDEO_CONFIG["loop"])),
+    "danmaku_enabled": _normalize_bool_flag(d.get("danmaku_enabled"), bool(DEFAULT_LONG_VIDEO_CONFIG["danmaku_enabled"])),
+    "danmaku_opacity": _clamp_float(d.get("danmaku_opacity"), float(DEFAULT_LONG_VIDEO_CONFIG["danmaku_opacity"]), 0.2, 1.0),
+    "danmaku_font_size": font_size,
+    "danmaku_area": _normalize_float_choice(d.get("danmaku_area"), float(DEFAULT_LONG_VIDEO_CONFIG["danmaku_area"]), _LONG_VIDEO_DANMAKU_AREAS),
+    "danmaku_speed": _clamp_float(d.get("danmaku_speed"), float(DEFAULT_LONG_VIDEO_CONFIG["danmaku_speed"]), 0.75, 1.5),
+    "danmaku_block_top": _normalize_bool_flag(d.get("danmaku_block_top"), bool(DEFAULT_LONG_VIDEO_CONFIG["danmaku_block_top"])),
+    "danmaku_block_bottom": _normalize_bool_flag(d.get("danmaku_block_bottom"), bool(DEFAULT_LONG_VIDEO_CONFIG["danmaku_block_bottom"])),
+    "danmaku_block_scroll": _normalize_bool_flag(d.get("danmaku_block_scroll"), bool(DEFAULT_LONG_VIDEO_CONFIG["danmaku_block_scroll"])),
+    "danmaku_block_color": _normalize_bool_flag(d.get("danmaku_block_color"), bool(DEFAULT_LONG_VIDEO_CONFIG["danmaku_block_color"])),
+    "subtitle_enabled": _normalize_bool_flag(d.get("subtitle_enabled"), bool(DEFAULT_LONG_VIDEO_CONFIG["subtitle_enabled"])),
+    "subtitle_preferred_lan": lan,
+    "edge_nav_enabled": _normalize_bool_flag(d.get("edge_nav_enabled"), bool(DEFAULT_LONG_VIDEO_CONFIG["edge_nav_enabled"])),
+  }
 
 def _clamp_float(val: Any, default: float, lo: float, hi: float) -> float:
   if isinstance(val, bool):
@@ -438,6 +511,9 @@ def _normalize_ai_tagging(raw: Any) -> dict[str, Any]:
   lang_raw = str(src.get("tag_language") or "").strip().lower()
   tag_language = lang_raw if lang_raw in ("zh", "en") else "zh"
 
+  backend_raw = str(src.get("hardware_backend") or "").strip().lower()
+  hardware_backend = backend_raw if backend_raw in ("auto", "cpu", "nvidia", "amd") else "auto"
+
   th_raw = src.get("tag_thresholds") if isinstance(src.get("tag_thresholds"), dict) else {}
   thresholds: dict[str, float] = {"general": _clamp_float(th_raw.get("general"), 0.45, 0.05, 0.99),
     "character": _clamp_float(th_raw.get("character"), 0.85, 0.05, 0.99)}
@@ -454,10 +530,10 @@ def _normalize_ai_tagging(raw: Any) -> dict[str, Any]:
     raw_venv = ".venv"
 
   return {"ai_venv_path": raw_venv, "models_dir": str(src.get("models_dir") or "").strip() or "data/ai_models",
-    "pacing_mode": pacing_mode, "tag_language": tag_language,
+    "pacing_mode": pacing_mode, "hardware_backend": hardware_backend, "tag_language": tag_language,
     "auto_tag_on_ingest": _normalize_bool_flag(src.get("auto_tag_on_ingest"), False),
     "active_wd_model": str(src.get("active_wd_model") or "").strip() or "wd-eva02-large-v3",
-    "active_face_model": str(src.get("active_face_model") or "").strip() or "buffalo_l", "tag_thresholds": thresholds,
+    "tag_thresholds": thresholds,
     "questionable_as_r18": _normalize_bool_flag(src.get("questionable_as_r18"), False),
     "fp16_enabled": _normalize_bool_flag(src.get("fp16_enabled"), False)}
 

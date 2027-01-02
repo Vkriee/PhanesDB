@@ -114,8 +114,7 @@ class _WorksQueryMixin(_SearchQueryMixin, _WorkDetailMixin):
   def query_works_stream(self, *, creator_id: int | None = None, favorites_only: bool = False,
     source: str | None = None, media_type: str = "all", query: str = "", author_handle: str | None = None,
     sort_by: str = "published_desc", offset: int = 0, limit: int = 3000, rating_level: str | None = None,
-    has_faces: bool | None = None, ai_thresholds: dict[str, float] | None = None,
-    work_kind: str = "all", exclude_author: bool = False) -> dict[str, Any]:
+    ai_thresholds: dict[str, float] | None = None, work_kind: str = "all", exclude_author: bool = False) -> dict[str, Any]:
     """
         Screen 2『收藏夹』、Screen 3『具体画师文件夹』与顶栏『搜索结果』统一高性能不规则流查询。
         同时返回右侧年份/月份时间轴锚点 (timeline_buckets) 与检索耗时。
@@ -170,7 +169,6 @@ class _WorksQueryMixin(_SearchQueryMixin, _WorkDetailMixin):
 
     has_ai_tags: bool | None = None
     has_ai_sum: bool | None = None
-    has_faces_tbl: bool | None = None
 
     def _ensure_has_ai_tags() -> bool:
       nonlocal has_ai_tags
@@ -184,13 +182,6 @@ class _WorksQueryMixin(_SearchQueryMixin, _WorkDetailMixin):
         has_ai_sum = conn.execute("SELECT 1 FROM work_ai_summary LIMIT 1").fetchone() is not None
       return has_ai_sum
 
-    def _ensure_has_faces_tbl() -> bool:
-      nonlocal has_faces_tbl
-      if has_faces_tbl is None:
-        has_faces_tbl = (
-          _ensure_has_ai_sum() or conn.execute("SELECT 1 FROM media_faces LIMIT 1").fetchone() is not None)
-      return has_faces_tbl
-
     def _compile_rating_atom(level: str) -> tuple[str, list[Any]]:
       if level == "unrated":
         if _ensure_has_ai_sum():
@@ -202,14 +193,7 @@ class _WorksQueryMixin(_SearchQueryMixin, _WorkDetailMixin):
         return ("FALSE", [])
       return ("EXISTS (SELECT 1 FROM work_ai_summary was WHERE was.work_id = w.id AND was.rating_level = ?)", [level])
 
-    def _compile_has_face_atom() -> tuple[str, list[Any]]:
-      if not _ensure_has_faces_tbl():
-        return ("FALSE", [])
-      return (
-        "(EXISTS (SELECT 1 FROM work_ai_summary was WHERE was.work_id = w.id AND was.face_count > 0)" " OR EXISTS (SELECT 1 FROM media_faces mf WHERE mf.work_id = w.id))",
-        [])
-
-    # 显式外部参数 rating_level / has_faces 过滤
+    # 显式外部参数 rating_level 过滤
     ext_rating = (rating_level or "").strip().lower() or None
     if ext_rating in VALID_RATING_LEVELS:
       rsql, rparams = _compile_rating_atom(ext_rating)
@@ -218,13 +202,6 @@ class _WorksQueryMixin(_SearchQueryMixin, _WorkDetailMixin):
       if rsql != "TRUE":
         where.append(rsql)
         params.extend(rparams)
-    if has_faces:
-      fsql, fparams = _compile_has_face_atom()
-      if fsql == "FALSE":
-        return _empty_stream_result()
-      if fsql != "TRUE":
-        where.append(fsql)
-        params.extend(fparams)
 
     use_series_folding = self.has_any_series()
     if use_series_folding and creator_id is not None:
@@ -401,9 +378,6 @@ class _WorksQueryMixin(_SearchQueryMixin, _WorkDetailMixin):
             return ("w.is_favorite = 1", [], None)
           if kind == "rating":
             sql, cparams = _compile_rating_atom(str(node["value"]))
-            return (sql, cparams, None)
-          if kind == "has_face":
-            sql, cparams = _compile_has_face_atom()
             return (sql, cparams, None)
           return ("FALSE", [], None)
 

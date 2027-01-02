@@ -1,5 +1,5 @@
 """
-迁移 030：升级各插件独立媒体库至 Schema v11（新增本地 AI 自动打标与轻元数据表
+迁移 030：升级各插件独立媒体库至 Schema v11（新增本地 AI 自动标注与轻元数据表
 media_ai_state、ai_work_tags、ai_media_tags、work_ai_summary、media_faces 及相关索引）。
 
 特性：
@@ -55,7 +55,7 @@ def _migrate_single_db(db_path: str, progress_cb: Callable[[str], None] | None =
     conn.execute("PRAGMA foreign_keys = ON;")
 
     if progress_cb:
-      progress_cb(f"[{label}] 正在升级本地 AI 打标 Schema v11...")
+      progress_cb(f"[{label}] 正在升级本地 AI 标注 Schema v11...")
 
     conn.execute(
       """
@@ -163,7 +163,7 @@ def migrate(project_root: str, progress_cb: Callable[[str], None] | None = None)
 
   if not pending_dbs:
     if progress_cb:
-      progress_cb("各插件数据库已符合本地 AI 打标 Schema v11，跳过迁移。")
+      progress_cb("各插件数据库已符合本地 AI 标注 Schema v11，跳过迁移。")
     return {"databases": [], "skipped": True}
 
   from tools.migrations.runner import create_migration_backup

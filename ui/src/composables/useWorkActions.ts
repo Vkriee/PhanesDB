@@ -556,10 +556,16 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
     try {
       const st = await api.checkUpdate()
       updateStatus.value = st
-      if (!st.is_git_repo) {
-        showToast('当前目录未关联 Git 仓库')
+      const isRelease = st.update_mode === 'release'
+      const hasSource = isRelease || st.is_git_repo
+      if (!hasSource) {
+        showToast('当前目录未检测到可用更新源')
       } else if (st.error) {
         showToast(`检查更新失败: ${st.error}`)
+      } else if (st.has_update && isRelease && st.requires_full_package) {
+        showToast(`发现新版本 ${st.remote_tag || st.remote_version || ''}（需下载完整包升级）`)
+      } else if (st.has_update && isRelease) {
+        showToast(`发现新版本 ${st.remote_tag || st.remote_version || ''}，可一键更新`)
       } else if (st.has_update) {
         showToast(`发现 ${st.behind_count} 个新提交，可一键更新`)
       } else {
@@ -574,6 +580,12 @@ export function useWorkActions(deps: UseWorkActionsDeps) {
 
   function onRequestApplyUpdate() {
     if (applyingUpdate.value) return
+    const st = updateStatus.value
+    if (st?.update_mode === 'release' && st.requires_full_package && st.release_url) {
+      api.systemOpen('url', st.release_url)
+      showToast('当前新版升级了运行环境，已为你打开完整包下载页面')
+      return
+    }
     pendingUpdateConfirm.value = true
   }
 

@@ -170,6 +170,8 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
     conn = db._get_conn()
     conn.execute("DROP INDEX IF EXISTS idx_media_ai_state_wd_model_precision")
     conn.execute("ALTER TABLE media_ai_state DROP COLUMN wd_precision")
+    conn.execute("ALTER TABLE media_ai_state ADD COLUMN face_done INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE media_ai_state ADD COLUMN face_model TEXT NOT NULL DEFAULT ''")
     conn.execute(
       "INSERT INTO media_ai_state (media_id, work_id, wd_done, wd_model, face_done, face_model) " "VALUES (?, ?, 1, 'wd-eva02-large-v3', 0, '')",
       (mids[0], wid))
@@ -332,7 +334,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
         for r in conn.execute("SELECT media_id, wd_precision FROM media_ai_state").fetchall()
       }
       self.assertEqual(rows[mids[0]], "fp32")
-      self.assertEqual(rows[mids[1]], "")
+      self.assertNotIn(mids[1], rows)
       self.assertIsNotNone(
         conn.execute(
           "SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_media_ai_state_wd_model_precision'").fetchone()
@@ -416,10 +418,10 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       _, wid, mids = _seed_work(db, source="alpha", work_id="w_switch",
         tags=[{"name": "OrigTag", "translated_name": "原站标签", "namespace": "general"}], media_count=2)
 
-      # 旧模型打标：wd14
+      # 旧模型标注：wd14
       db.upsert_media_ai_batch(
         [
-          {"media_id": mids[0], "work_id": wid, "wd_done": 1, "wd_model": "wd-swinv2-tagger-v3", "face_done": 1, "face_model": "buffalo_l", "rating_level": "all_ages", "media_tags": [{"tag_name": "old_false_pos", "score": 0.72}, {"tag_name": "long_hair", "score": 0.85}]},
+          {"media_id": mids[0], "work_id": wid, "wd_done": 1, "wd_model": "wd-swinv2-tagger-v3", "rating_level": "all_ages", "media_tags": [{"tag_name": "old_false_pos", "score": 0.72}, {"tag_name": "long_hair", "score": 0.85}]},
           {"media_id": mids[1], "work_id": wid, "wd_done": 1, "wd_model": "wd-swinv2-tagger-v3", "rating_level": "r15", "media_tags": [{"tag_name": "long_hair", "score": 0.91}]}],
         work_tags=[{"work_id": wid, "tag_name": "old_false_pos", "tag_source": "wd14", "score": 0.72, "hit_pages": 1},
           {"work_id": wid, "tag_name": "long_hair", "tag_source": "wd14", "score": 0.91, "hit_pages": 2}],
@@ -449,11 +451,11 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       ).fetchall()
       self.assertEqual([r["name"] for r in orig_rows], ["OrigTag"])
 
-      # 覆盖率统计保留已跑过的 face_model 并更新 wd_model
+      # 覆盖率统计仅更新 wd_model
       stats = db.get_model_coverage_stats()
       self.assertEqual(stats["tagged_works"], 1)
       self.assertEqual(stats["wd_models"], {"wd-eva02-large-v3": {"works": 1, "media": 2}})
-      self.assertEqual(stats["face_models"], {"buffalo_l": {"works": 1, "media": 1}})
+      self.assertNotIn("face_models", stats)
     finally:
       db.close_all()
 
@@ -548,12 +550,16 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
     finally:
       db.close_all()
 
-  def test_search_syntax_rating_and_has_face_filters_and_fast_path(self) -> None:
-    parsed = parse_search_query("rating:R18 has:face #cat starry")
+  def test_search_syntax_rating_filter_and_fast_path(self) -> None:
+    parsed = parse_search_query("rating:R18 #cat starry")
     self.assertEqual(parsed["rating_level"], "r18")
-    self.assertTrue(parsed["has_faces"])
+    self.assertNotIn("has_faces", parsed)
     self.assertEqual(parsed["tags"], ["cat"])
     self.assertEqual(parsed["or_groups"], [["starry"]])
+
+    parsed_has_removed = parse_search_query("has:face")
+    self.assertEqual(parsed_has_removed["ast"], {"op": "atom", "kind": "text", "value": "has:face"})
+    self.assertEqual(parsed_has_removed["errors"], [])
 
     parsed_bad = parse_search_query("rating:invalid_lv")
     self.assertIsNone(parsed_bad["rating_level"])
@@ -569,12 +575,11 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       # 无 AI 数据零开销快路径
       self.assertEqual(db.query_works_stream(query="rating:unrated")["total"], 3)
       self.assertEqual(db.query_works_stream(query="rating:r18")["total"], 0)
-      self.assertEqual(db.query_works_stream(query="has:face")["total"], 0)
 
       db.upsert_media_ai_batch(
         [
-          {"media_id": m1[0], "work_id": w1, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r18", "face_done": 1, "face_model": "scrfd", "faces": [{"face_index": 0, "bbox": [10, 20, 80, 90], "score": 0.96}]},
-          {"media_id": m2[0], "work_id": w2, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "all_ages", "face_done": 1, "face_model": "scrfd", "faces": []}]
+          {"media_id": m1[0], "work_id": w1, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r18"},
+          {"media_id": m2[0], "work_id": w2, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "all_ages"}]
       )
 
       r18_res = db.query_works_stream(query="rating:r18")
@@ -585,9 +590,6 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
 
       unrated_res = db.query_works_stream(query="rating:unrated")
       self.assertEqual([it["id"] for it in unrated_res["items"]], [w3])
-
-      face_res = db.query_works_stream(query="has:face")
-      self.assertEqual([it["id"] for it in face_res["items"]], [w1])
     finally:
       db.close_all()
 
@@ -597,7 +599,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       _, wid, mids = _seed_work(db, source="alpha", work_id="w_cas", media_count=2)
       db.upsert_media_ai_batch(
         [
-          {"media_id": mids[0], "work_id": wid, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r15", "media_tags": [{"tag_name": "sky", "score": 0.9}], "faces": [{"face_index": 0, "bbox": [1, 2, 3, 4], "score": 0.9}]},
+          {"media_id": mids[0], "work_id": wid, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r15", "media_tags": [{"tag_name": "sky", "score": 0.9}]},
           {"media_id": mids[1], "work_id": wid, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r15", "media_tags": [{"tag_name": "cloud", "score": 0.8}]}]
       )
 
@@ -617,11 +619,10 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       conn.commit()
       self.assertIsNone(conn.execute("SELECT 1 FROM media_ai_state WHERE media_id = ?", (mids[0],)).fetchone())
       self.assertIsNone(conn.execute("SELECT 1 FROM ai_media_tags WHERE media_id = ?", (mids[0],)).fetchone())
-      self.assertIsNone(conn.execute("SELECT 1 FROM media_faces WHERE media_id = ?", (mids[0],)).fetchone())
 
-      # 删除整个 work 触发 5 表全部零残留级联清理
+      # 删除整个 work 触发 4 表全部零残留级联清理
       db.delete_work(wid, delete_disk_files=False)
-      for tbl in ("media_ai_state", "ai_work_tags", "ai_media_tags", "work_ai_summary", "media_faces"):
+      for tbl in ("media_ai_state", "ai_work_tags", "ai_media_tags", "work_ai_summary"):
         cnt = int(conn.execute(f"SELECT COUNT(*) FROM {tbl} WHERE work_id = ?", (wid,)).fetchone()[0])
         self.assertEqual(cnt, 0, f"{tbl} should have 0 rows after work deletion")
     finally:
@@ -640,7 +641,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       self.assertEqual(w_b, 1)
 
       hub.upsert_media_ai_batch(
-        [{"media_id": m_a[0], "work_id": w_a, "wd_done": 1, "wd_model": "wd-a", "rating_level": "r18", "face_done": 1, "face_model": "scrfd", "faces": [{"face_index": 0, "bbox": [0, 0, 50, 50], "score": 0.95}]}],
+        [{"media_id": m_a[0], "work_id": w_a, "wd_done": 1, "wd_model": "wd-a", "rating_level": "r18"}],
         source="src_a", work_tags=[{"work_id": w_a, "tag_name": "alpha_only_tag", "score": 0.90}])
       hub.upsert_media_ai_batch(
         [{"media_id": m_b[0], "work_id": w_b, "wd_done": 1, "wd_model": "wd-b", "rating_level": "all_ages"}],
@@ -659,9 +660,6 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       r18_stream = hub.query_works_stream(query="rating:r18")
       self.assertEqual([(it["source"], it["id"]) for it in r18_stream["items"]], [("src_a", w_a)])
 
-      face_stream = hub.query_works_stream(query="has:face")
-      self.assertEqual([(it["source"], it["id"]) for it in face_stream["items"]], [("src_a", w_a)])
-
       beta_stream = hub.query_works_stream(query="#beta_only_tag")
       self.assertEqual([(it["source"], it["id"]) for it in beta_stream["items"]], [("src_b", w_b)])
 
@@ -678,12 +676,12 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       hub.close_all()
 
   def test_p0_ai_tag_and_rating_queries_use_indexes(self) -> None:
-    """P0 回归：验证 ai_work_tags 精确/前缀查询命中覆盖索引，rating/has:face 使用 EXISTS 不拉全表。"""
+    """P0 回归：验证 ai_work_tags 精确/前缀查询命中覆盖索引，rating 使用 EXISTS 不拉全表。"""
     db = MediaDatabase(os.path.join(self.root, "idx_plan.db"))
     try:
       _, w1, m1 = _seed_work(db, source="alpha", work_id="wi_1")
       db.upsert_media_ai_batch(
-        [{"media_id": m1[0], "work_id": w1, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r18", "face_done": 1, "face_model": "scrfd", "faces": [{"face_index": 0, "bbox": [1, 2, 30, 40], "score": 0.95}]}],
+        [{"media_id": m1[0], "work_id": w1, "wd_done": 1, "wd_model": "wd-v3", "rating_level": "r18"}],
         work_tags=[{"work_id": w1, "tag_name": "silver_hair", "score": 0.92}])
       conn = db._get_conn()
       plan_exact = " | ".join(
@@ -715,7 +713,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       self.assertEqual(db.query_works_stream(query="#silver_hair")["total"], 1)
       self.assertEqual(db.query_works_stream(query="#silver")["total"], 0)
       self.assertEqual(db.query_works_stream(query="silver")["total"], 1)
-      self.assertEqual(db.query_works_stream(query="rating:r18 has:face")["total"], 1)
+      self.assertEqual(db.query_works_stream(query="rating:r18")["total"], 1)
       sug = db.query_search_suggestions("silver")
       self.assertIn("silver_hair", [t["name"] for t in sug["tags"]])
     finally:
@@ -775,24 +773,18 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
         conn.set_trace_callback(None)
 
       self.assertEqual(stats,
-        {"total_works": 0, "total_media": 0, "tagged_works": 0, "faced_works": 0, "wd_models": {}, "face_models": {}, "wd_model_precisions": []})
+        {"total_works": 0, "total_media": 0, "tagged_works": 0, "wd_models": {}, "wd_model_precisions": []})
       group_by_mas = [sql for sql in traced_sql if "media_ai_state" in sql.lower() and "group by" in sql.lower()]
       self.assertEqual(group_by_mas, [], f"unexpected GROUP BY queries: {group_by_mas}")
 
-      # 仅有 wd_done 时，仅跳过 face_model 的 GROUP BY
+      # 仅有 wd_done 时正常统计 wd_models
       _, wid, mids = _seed_work(db, source="alpha", work_id="wd_only", media_count=1)
       db.upsert_media_ai_batch(
         [{"media_id": mids[0], "work_id": wid, "wd_done": 1, "wd_model": "wd-v3", "wd_precision": "fp16"}])
-      traced_sql.clear()
-      conn.set_trace_callback(traced_sql.append)
-      try:
-        stats_wd = get_model_coverage_stats(db)
-      finally:
-        conn.set_trace_callback(None)
+      stats_wd = get_model_coverage_stats(db)
       self.assertEqual(stats_wd["tagged_works"], 1)
-      self.assertEqual(stats_wd["faced_works"], 0)
-      self.assertEqual(stats_wd["face_models"], {})
-      self.assertFalse(any("face_model" in sql.lower() and "group by" in sql.lower() for sql in traced_sql))
+      self.assertNotIn("faced_works", stats_wd)
+      self.assertNotIn("face_models", stats_wd)
     finally:
       db.close_all()
 
@@ -811,7 +803,7 @@ class TestAiTaggerDbPhase1(unittest.TestCase):
       self.assertEqual(stats["total_works"], 1)
       self.assertEqual(stats["total_media"], 2)
       self.assertEqual(stats["tagged_works"], 1)
-      self.assertEqual(stats["faced_works"], 0)
+      self.assertNotIn("faced_works", stats)
       self.assertEqual(stats["wd_models"], {"wd-eva02": {"works": 1, "media": 2}})
       self.assertEqual(stats["wd_model_precisions"],
         [{"model_id": "wd-eva02", "precision": "fp16", "works": 1, "media": 1}, {"model_id": "wd-eva02", "precision": "fp32", "works": 1, "media": 1}])

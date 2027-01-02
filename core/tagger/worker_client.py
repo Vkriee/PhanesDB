@@ -104,6 +104,7 @@ class TaggerWorkerClient:
     project_root: str | None = None, models_root: str | None = None, worker_module: str = "core.tagger.worker_proc",
     worker_args: list[str] | None = None, extra_env: dict[str, str] | None = None, idle_timeout_s: float = 300.0,
     request_timeout_s: float = 120.0, pacing_mode: str = "balanced", fp16_enabled: bool = False,
+    hardware_backend: str = "auto",
     ui_busy_pacing_ms: float = DEFAULT_UI_BUSY_PACING_MS, ui_busy_ttl_s: float = 2.5,
     on_restart: Callable[[int, str], None] | None = None, max_restart_retries: int = 2,
     restart_backoff_s: tuple[float, ...] | list[float] = DEFAULT_BACKOFF_SCHEDULE_S, max_consecutive_crashes: int = 5,
@@ -121,6 +122,8 @@ class TaggerWorkerClient:
     self._pacing_seq: int = 0
     self._fp16_enabled: bool = bool(fp16_enabled)
     self._fp16_warmup_pending: bool = bool(fp16_enabled)
+    be_key = str(hardware_backend or "auto").strip().lower()
+    self._hardware_backend: str = be_key if be_key in ("auto", "cpu", "nvidia", "amd") else "auto"
     self._cold_load_grace_pending: bool = False
     self._stderr_drain_timeout_s: float = max(0.05, float(stderr_drain_timeout_s))
     self._ui_busy_pacing_ms = float(ui_busy_pacing_ms)
@@ -148,6 +151,8 @@ class TaggerWorkerClient:
     self._restart_count: int = 0
     self._start_count: int = 0
     self._closed: bool = False
+    self._suspended: bool = False
+    self._suspend_reason: str = ""
 
     _ensure_atexit_hook()
     with _LIVE_CLIENTS_LOCK:
@@ -178,6 +183,24 @@ class TaggerWorkerClient:
   @property
   def fp16_enabled(self) -> bool:
     return self._fp16_enabled
+
+  @property
+  def hardware_backend(self) -> str:
+    return self._hardware_backend
+
+  @property
+  def is_suspended(self) -> bool:
+    return self._suspended
+
+  def suspend(self, reason: str = "正在变更本地 AI 标注依赖，已暂停推理") -> None:
+    """维护期间暂停推理子进程拉起与崩溃自动重试。"""
+    self._suspended = True
+    self._suspend_reason = str(reason or "正在变更本地 AI 标注依赖，已暂停推理")
+
+  def resume(self) -> None:
+    """解除维护暂停状态，允许后续推理任务正常启动子进程。"""
+    self._suspended = False
+    self._suspend_reason = ""
 
   @staticmethod
   def _make_error(message: str, code: str = "WorkerError", crashed: bool = False) -> WorkerProcessError:
@@ -243,6 +266,8 @@ class TaggerWorkerClient:
   async def _spawn_locked(self) -> tuple[asyncio.subprocess.Process, int, float]:
     if self._closed:
       raise WorkerProcessError("TaggerWorkerClient 已关闭", code="ClientClosed")
+    if self._suspended:
+      raise WorkerProcessError(self._suspend_reason or "推理服务已暂停", code="Cancelled", crashed=False)
     if self._proc is not None and self._proc.returncode is None and self._dispatcher is not None:
       return self._proc, self._proc_epoch, 0.0
     await self._reap_proc_locked()
@@ -254,6 +279,7 @@ class TaggerWorkerClient:
     env["PHANES_AI_MODELS_ROOT"] = self._models_root
     env["PHANES_AI_PACING_MODE"] = self._pacing_mode
     env["PHANES_AI_FP16"] = "1" if self._fp16_enabled else "0"
+    env["PHANES_AI_BACKEND"] = self._hardware_backend
     existing_pp = env.get("PYTHONPATH", "")
     if self._project_root not in existing_pp.split(os.pathsep):
       env["PYTHONPATH"] = f"{self._project_root}{os.pathsep}{existing_pp}" if existing_pp else self._project_root
@@ -423,12 +449,14 @@ class TaggerWorkerClient:
     try:
       while True:
         if self._closed: raise WorkerProcessError("TaggerWorkerClient 已关闭", code="ClientClosed")
+        if self._suspended: raise WorkerProcessError(self._suspend_reason or "推理服务已暂停", code="Cancelled", crashed=False)
         if not self.is_running and self._restart_policy.circuit_open:
           raise WorkerProcessError(f"推理子进程连续崩溃已达熔断上限（{self._restart_policy.consecutive_crashes}/{self._restart_policy.max_consecutive_crashes}）", code="CircuitOpen", crashed=True)
         wait_s = 0.0 if self.is_running else self._restart_policy.remaining_backoff()
         if wait_s > 0.0:
           await asyncio.sleep(wait_s)
           if self._closed: raise WorkerProcessError("TaggerWorkerClient 已关闭", code="ClientClosed")
+          if self._suspended: raise WorkerProcessError(self._suspend_reason or "推理服务已暂停", code="Cancelled", crashed=False)
         async with spawn_lock: proc, epoch, busy_ttl = await self._spawn_locked()
         if busy_ttl > 0.0:
           try: await self._send_on_proc(proc, epoch, "set_pacing", {"pacing_mode": self._pacing_mode, "ui_busy_ms": self._ui_busy_pacing_ms, "ui_busy_ttl_s": busy_ttl, "fp16_enabled": self._fp16_enabled, "pacing_seq": self._pacing_seq}, timeout=5.0)
@@ -437,7 +465,7 @@ class TaggerWorkerClient:
         cmd_req_id = uuid.uuid4().hex[:12]
         try: res = await self._send_on_proc(proc, epoch, cmd, params, timeout=eff_timeout, req_id=cmd_req_id)
         except WorkerProcessError as exc:
-          if not (retry_on_crash and exc.crashed) or self._closed or cmd == "shutdown" or exc.code == "Cancelled": raise
+          if self._suspended or not (retry_on_crash and exc.crashed) or self._closed or cmd == "shutdown" or exc.code == "Cancelled": raise
           is_col = self._restart_policy.is_collateral_exc(epoch, exc, req_id=cmd_req_id)
           async with spawn_lock:
             if not is_col: await self._reap_proc_locked(expected_proc=proc, expected_epoch=epoch, exc=exc)
@@ -454,9 +482,9 @@ class TaggerWorkerClient:
           if dec.delay_s > 0.0: await asyncio.sleep(dec.delay_s)
           continue
         if cmd != "shutdown": self._restart_policy.record_success()
-        if cmd in ("run_batch_tagger", "run_batch_face"):
+        if cmd == "run_batch_tagger":
           self._cold_load_grace_pending = False
-          if cmd == "run_batch_tagger" and self._fp16_warmup_pending and (timeout is None or eff_timeout >= self._restart_policy.fp16_warmup_timeout_s):
+          if self._fp16_warmup_pending and (timeout is None or eff_timeout >= self._restart_policy.fp16_warmup_timeout_s):
             self._fp16_warmup_pending = False
         return res
     finally:
@@ -492,13 +520,6 @@ class TaggerWorkerClient:
     res = await self.call("run_batch_tagger", params, timeout=eff_timeout, retry_on_crash=retry_on_crash)
     if use_grace: self._fp16_warmup_pending = False
     return res
-
-  async def run_batch_face(self, *, model_id: str, items: list[dict[str, Any]], score_thresh: float = 0.5,
-    iou_thresh: float = 0.4, max_faces: int = 16, provider: str | None = None,
-    retry_on_crash: bool = True) -> dict[str, Any]:
-    return await self.call("run_batch_face",
-      {"model_id": model_id, "models_root": self._models_root, "items": items, "score_thresh": score_thresh, "iou_thresh": iou_thresh, "max_faces": max_faces, "provider": provider},
-      retry_on_crash=retry_on_crash)
 
   async def set_pacing(self, *, pacing_mode: str | None = None, pacing_ms: float | None = None,
     ui_busy_ms: float | None = None, ui_busy_ttl_s: float | None = None,
@@ -553,9 +574,14 @@ class TaggerWorkerClient:
     return await self.call("unload_models", {"family": family} if family else {}, timeout=15.0, retry_on_crash=False)
 
   async def update_runtime_config(self, *, ai_venv_path: str | None = None, models_root: str | None = None,
-    pacing_mode: str | None = None, fp16_enabled: bool | None = None) -> bool:
-    """热更新子进程配置（环境/目录变更或 worker 不支持热切 fp16 时安全重启）。"""
+    pacing_mode: str | None = None, fp16_enabled: bool | None = None, hardware_backend: str | None = None) -> bool:
+    """热更新子进程配置（环境/目录/硬件后端变更或 worker 不支持热切 fp16 时安全重启）。"""
     need_restart = False
+    if hardware_backend is not None:
+      be_key = str(hardware_backend or "auto").strip().lower()
+      new_be = be_key if be_key in ("auto", "cpu", "nvidia", "amd") else "auto"
+      if new_be != self._hardware_backend:
+        self._hardware_backend, need_restart = new_be, True
     if ai_venv_path is not None:
       new_venv = str(ai_venv_path or ".venv").strip() or ".venv"
       if new_venv != self._ai_venv_path:
@@ -590,19 +616,24 @@ class TaggerWorkerClient:
       return True
     return need_restart
 
-  async def shutdown(self) -> None:
+  async def shutdown(self, *, cancel_in_flight: bool = False) -> None:
     """优雅关闭子进程释放显存；超时或失败则强杀回收。"""
     spawn_lock, _ = self._get_locks()
     async with spawn_lock:
       proc, epoch = self._proc, self._proc_epoch
       if proc is None: return
+      cancel_exc = (
+        WorkerProcessError(self._suspend_reason or "推理子进程已按请求取消关闭", code="Cancelled", crashed=False)
+        if (cancel_in_flight or self._suspended)
+        else None
+      )
       try:
         if proc.returncode is None:
           await self._send_on_proc(proc, epoch, "shutdown", {}, timeout=5.0, reap_on_cancel=False)
           await asyncio.wait_for(proc.wait(), timeout=3.0)
       except Exception: pass
       finally:
-        await self._reap_proc_locked(expected_proc=proc, expected_epoch=epoch)
+        await self._reap_proc_locked(expected_proc=proc, expected_epoch=epoch, exc=cancel_exc)
 
   async def close(self) -> None:
     self._closed = True

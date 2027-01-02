@@ -246,6 +246,7 @@ export interface PluginUrlTemplates {
   work_url?: string
   work_url_by_kind?: Record<string, string>
   author_url?: string
+  author_prefix?: string
   author_id_field?: 'handle' | 'external_id'
   author_numeric_only?: boolean
   author_reject_numeric?: boolean
@@ -278,6 +279,19 @@ export interface PluginTargetUi {
 
 export type PluginBadgeTone = 'accent' | 'info' | 'warning' | 'danger' | 'purple'
 
+export interface PluginMetricExtraDef {
+  key: string
+  label: string
+}
+
+export interface PluginMetricsUiConfig {
+  view_label?: string
+  retweet_label?: string
+  reply_label?: string
+  bookmark_label?: string
+  extra_metrics?: PluginMetricExtraDef[]
+}
+
 export interface PluginManifest {
   id: string
   source: string
@@ -299,9 +313,12 @@ export interface PluginManifest {
   supports_online_unfavorite?: boolean
   supports_move_favorite?: boolean
   supports_work_metrics_refresh?: boolean
+  supports_video_sidecars?: boolean
+  supports_long_video_ui?: boolean
   work_as_folder?: boolean
   supports_subnav?: boolean
   hide_generic_controls?: boolean
+  metrics_ui?: PluginMetricsUiConfig
   urls?: PluginUrlTemplates
   online_unfav_ui?: PluginOnlineUnfavUi
   target_ui?: PluginTargetUi

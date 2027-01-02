@@ -10,6 +10,7 @@ from .creator_stats import (backfill_creators_latest_timestamps, ensure_creator_
 from .helpers import CURRENT_SCHEMA_VERSION, build_short_fts_grams
 from .rating_filter import resolve_effective_allowed_ratings
 from .schema_sql import SCHEMA_SQL
+from .sidecars import _is_safe_rel_path, _safe_int
 
 class _WriteTrackingRLock:
   """包装 threading.RLock，在最外层退出写锁时触发轻量统计缓存失效。"""
@@ -324,8 +325,6 @@ class _MediaDatabaseBase:
                     wd_model TEXT NOT NULL DEFAULT '',
                     wd_precision TEXT NOT NULL DEFAULT '',
                     wd14_rating_json TEXT NOT NULL DEFAULT '{}',
-                    face_done INTEGER NOT NULL DEFAULT 0,
-                    face_model TEXT NOT NULL DEFAULT '',
                     rating_level TEXT NOT NULL DEFAULT '',
                     rating_scores_json TEXT NOT NULL DEFAULT '{}',
                     wd_error TEXT NOT NULL DEFAULT '',
@@ -336,12 +335,15 @@ class _MediaDatabaseBase:
       )
       conn.execute("CREATE INDEX IF NOT EXISTS idx_media_ai_state_work ON media_ai_state(work_id)")
       mas_cols = {r["name"] for r in conn.execute("PRAGMA table_info(media_ai_state)").fetchall()}
-      if any(c in mas_cols for c in ("embed_done", "embed_model", "domain_type")):
+      if "face_done" in mas_cols:
+        conn.execute("DELETE FROM media_ai_state WHERE COALESCE(wd_done, 0) = 0 AND COALESCE(wd_error, '') = ''")
+      legacy_mas_cols = ("embed_done", "embed_model", "domain_type", "face_done", "face_model")
+      if any(c in mas_cols for c in legacy_mas_cols):
         conn.execute("DROP INDEX IF EXISTS idx_media_ai_state_models")
-        for legacy_col in ("embed_done", "embed_model", "domain_type"):
+        for legacy_col in legacy_mas_cols:
           if legacy_col in mas_cols:
             conn.execute(f"ALTER TABLE media_ai_state DROP COLUMN {legacy_col}")
-      conn.execute("CREATE INDEX IF NOT EXISTS idx_media_ai_state_models ON media_ai_state(wd_model, face_model)")
+      conn.execute("DROP INDEX IF EXISTS idx_media_ai_state_models")
       conn.execute("CREATE INDEX IF NOT EXISTS idx_media_ai_state_wd_model_precision ON media_ai_state(wd_model, wd_precision)")
       ensure_media_ai_error_schema(conn, create_index=True)
       conn.execute(
@@ -383,36 +385,22 @@ class _MediaDatabaseBase:
                     work_id INTEGER PRIMARY KEY REFERENCES works(id) ON DELETE CASCADE,
                     rating_level TEXT NOT NULL DEFAULT '',
                     rating_locked INTEGER NOT NULL DEFAULT 0,
-                    face_count INTEGER NOT NULL DEFAULT 0,
                     tagged_media_count INTEGER NOT NULL DEFAULT 0,
                     updated_at INTEGER NOT NULL DEFAULT 0
                 )
                 """
       )
       was_cols = {r["name"] for r in conn.execute("PRAGMA table_info(work_ai_summary)").fetchall()}
-      if "domain_type" in was_cols:
-        conn.execute("ALTER TABLE work_ai_summary DROP COLUMN domain_type")
+      for legacy_was_col in ("domain_type", "face_count"):
+        if legacy_was_col in was_cols:
+          conn.execute(f"ALTER TABLE work_ai_summary DROP COLUMN {legacy_was_col}")
       conn.execute("CREATE INDEX IF NOT EXISTS idx_work_ai_summary_rating ON work_ai_summary(rating_level, work_id)")
       conn.execute("CREATE INDEX IF NOT EXISTS idx_work_ai_summary_rating_work ON work_ai_summary(rating_level, work_id)")
       if cur_ver < 12:
         conn.execute("DELETE FROM ai_work_tags WHERE tag_source = 'custom'")
-      conn.execute(
-        """
-                CREATE TABLE IF NOT EXISTS media_faces (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    media_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
-                    work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,
-                    face_index INTEGER NOT NULL DEFAULT 0,
-                    bbox_json TEXT NOT NULL DEFAULT '[]',
-                    score REAL NOT NULL DEFAULT 0.0,
-                    model_name TEXT NOT NULL DEFAULT '',
-                    person_id INTEGER DEFAULT NULL,
-                    created_at INTEGER NOT NULL DEFAULT 0
-                )
-                """
-      )
-      conn.execute("CREATE INDEX IF NOT EXISTS idx_media_faces_work ON media_faces(work_id)")
-      conn.execute("CREATE INDEX IF NOT EXISTS idx_media_faces_media ON media_faces(media_id)")
+      conn.execute("DROP INDEX IF EXISTS idx_media_faces_work")
+      conn.execute("DROP INDEX IF EXISTS idx_media_faces_media")
+      conn.execute("DROP TABLE IF EXISTS media_faces")
       if "library_root" in c_cols:
         conn.execute("ALTER TABLE creators DROP COLUMN library_root")
       if "cover_library_root" in w_cols:
@@ -576,10 +564,35 @@ class _MediaDatabaseBase:
       return
     first = medias[0]
     has_video = 1 if any(m["media_type"] == "video" for m in medias) else 0
-    best_video_dur = 0
-    for m in medias:
-      if int(m["duration_ms"] or 0) > best_video_dur:
-        best_video_dur = int(m["duration_ms"] or 0)
+    cover_rel = first["rel_path"]
+    cover_type = first["media_type"]
+    cover_w = first["width"] if first["width"] > 0 else 1000
+    cover_h = first["height"] if first["height"] > 0 else 1000
+    best_video_dur = max((int(m["duration_ms"] or 0) for m in medias), default=0)
+    wrow = conn.execute("SELECT source, extra_metadata_json FROM works WHERE id = ?", (work_row_id,)).fetchone()
+    if wrow is not None:
+      try:
+        extra = json.loads(wrow["extra_metadata_json"] or "{}")
+        if not isinstance(extra, dict):
+          extra = {}
+      except Exception:
+        extra = {}
+      cov = extra.get("cover")
+      if isinstance(cov, dict):
+        cov_rel = _is_safe_rel_path(str(cov.get("rel_path") or "").strip())
+        cov_w = _safe_int(cov.get("width"))
+        cov_h = _safe_int(cov.get("height"))
+        if cov_rel and cov_w > 0 and cov_h > 0:
+          cover_rel = cov_rel
+          cover_type = "image"
+          cover_w = cov_w
+          cover_h = cov_h
+      if self.get_capabilities(wrow["source"]).supports_video_sidecars:
+        summed_dur = sum(int(m["duration_ms"] or 0) for m in medias)
+        if summed_dur > 0:
+          best_video_dur = summed_dur
+        elif int(extra.get("total_duration_ms") or 0) > 0:
+          best_video_dur = int(extra["total_duration_ms"])
     conn.execute(
       """
             UPDATE works
@@ -593,8 +606,8 @@ class _MediaDatabaseBase:
                 cover_file_size = ?
             WHERE id = ?
             """,
-      (len(medias), has_video, first["rel_path"], first["media_type"], first["width"] if first["width"] > 0 else 1000,
-        first["height"] if first["height"] > 0 else 1000, best_video_dur, first["file_size"], work_row_id),
+      (len(medias), has_video, cover_rel, cover_type, cover_w, cover_h, best_video_dur, first["file_size"],
+        work_row_id),
     )
 
   def _refresh_creator_stats(self, conn: sqlite3.Connection, creator_id: int) -> None:

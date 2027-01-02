@@ -18,7 +18,7 @@ import { clearActiveTrashFolder } from '../../composables/useTrashLoader'
 import type { WorkChapterGroup, WorkFolderSortBy } from '../../composables/useWorkFolderLoader'
 import type {
   AppSettings, ArtistMediaFilter, CacheStats, CdpHubStatus, CreatorItem, DetailContext,
-  FavoriteSyncEvent, HuntCandidateItem, HuntChatDeltaEvent, HuntSessionItem,
+  FavoriteSyncEvent, HuntCandidateItem, HuntChatDeltaEvent, HuntSessionItem, LongVideoPreferences,
   NlTagGroup, PluginItem, SummaryCounts, UpdateStatus, WallpaperPreferences, WorkItem,
 } from '../../types'
 import SpatialPluginOrbs from './SpatialPluginOrbs.vue'
@@ -92,6 +92,7 @@ const emit = defineEmits<{
   (e: 'updatePref', key: keyof AppSettings['preferences'], value: any): void
   (e: 'updateGalleryPrefs', patch: SpatialGalleryPrefsPatch): void
   (e: 'updateWallpaper', patch: Partial<WallpaperPreferences>): void
+  (e: 'updateLongVideoPref', patch: Partial<LongVideoPreferences>): void
   (e: 'updatePluginsGlobal', patch: Record<string, any>): void; (e: 'refreshSettingsData'): void
   (e: 'triggerScan'): void; (e: 'checkUpdate'): void
   (e: 'applyUpdate'): void; (e: 'resetSettings'): void; (e: 'notify', msg: string, action?: ToastAction): void
@@ -498,8 +499,10 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
       <Transition :name="settings.preferences.enable_animations_and_tooltips ? 'pane-fade' : ''">
         <DetailView v-if="detailContext" key="spatial-detail" :context="detailContext" :zoom="detailZoom"
           :strip-pref="Boolean(settings.preferences.detail_strip_mode) && !reopenTrashAfterDetail" :spatial-mode="true"
-          :shortcuts-paused="hasActiveOverlay || mindMapOpen" @update:zoom="emit('update:detailZoom', $event)"
+          :shortcuts-paused="hasActiveOverlay || mindMapOpen" :long-video-prefs="settings.preferences?.long_video"
+          @update:zoom="emit('update:detailZoom', $event)"
           @toggle-strip="emit('toggleStrip', $event)" @switch-chapter="emit('switchChapter', $event)"
+          @update-long-video-pref="emit('updateLongVideoPref', $event)"
           @notify="emit('notify', $event)" @close-detail="onDetailClose"
           @change-index="(idx, mIdx) => emit('changeDetailIndex', idx, mIdx)"
           @change-media-index="emit('changeDetailMediaIndex', $event)" @search-tag="onLeaveDetailSearchTag"
@@ -531,6 +534,7 @@ defineExpose({ openSettings, closeAllCenteredOverlays, resetToHome, handleBackAc
         :cdp-hub-status="cdpHubStatus" :scanning="scanning" :refresh-tick="refreshTick" :update-status="updateStatus"
         :checking-update="checkingUpdate" :applying-update="applyingUpdate" @close="settingsOpen = false"
         @update-pref="(k, v) => emit('updatePref', k, v)" @update-wallpaper="emit('updateWallpaper', $event)"
+        @update-long-video-pref="emit('updateLongVideoPref', $event)"
         @update-plugins-global="emit('updatePluginsGlobal', $event)"
         @update:cdp-hub-status="emit('update:cdpHubStatus', $event)" @reorder-plugins="emit('reorderPlugins', $event)"
         @plugin-updated="emit('pluginUpdated', $event)" @refresh-plugins="emit('refreshPlugins')"

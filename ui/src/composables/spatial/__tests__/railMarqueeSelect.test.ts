@@ -1,4 +1,4 @@
-// @role: 沉浸空间横向画廊无框矩形框选与 Ctrl 反选纯函数单元测试（node --test）
+// @role: 沉浸空间横向画廊 Shift+左键无框矩形框选与 Ctrl+Shift 反选纯函数单元测试（node --test）
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -11,6 +11,7 @@ import {
   MARQUEE_SCROLL_MAX_SPEED_PX_S,
   normalizeMarqueeRect,
   rectsIntersectInclusive,
+  resolveMarqueeTriggerMode,
   shouldActivateMarqueeDrag,
   type MarqueeCardBox,
 } from '../railMarqueeSelectCore.ts'
@@ -121,4 +122,15 @@ test('isMarqueeIgnoredElement checks closest selector safely', () => {
   assert.equal(isMarqueeIgnoredElement(ignored), true)
   assert.equal(isMarqueeIgnoredElement(card), false)
   assert.equal(isMarqueeIgnoredElement(null), false)
+})
+
+test('resolveMarqueeTriggerMode requires Shift+left drag and maps Ctrl/Meta+Shift to invert', () => {
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'mouse' }), null)
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'mouse', ctrlKey: true }), null)
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'mouse', shiftKey: true }), 'add')
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'mouse', shiftKey: true, ctrlKey: true }), 'invert')
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'mouse', shiftKey: true, metaKey: true }), 'invert')
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'mouse', shiftKey: true, altKey: true }), null)
+  assert.equal(resolveMarqueeTriggerMode({ button: 2, pointerType: 'mouse', shiftKey: true }), null)
+  assert.equal(resolveMarqueeTriggerMode({ button: 0, pointerType: 'touch', shiftKey: true }), null)
 })

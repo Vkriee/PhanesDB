@@ -32,7 +32,7 @@
 - **内存与句柄有界**：长驻内存缓存（LRU、去重索引、日志缓冲）必须有容量上限或淘汰策略；定时器、事件监听器、文件/网络句柄必须成对清理。
 - **警惕隐性复杂度**：批量处理万级条目时检查是否存在 $O(N^2)$ 字符串/数组拼接、重复正则编译或逐条开事务提交。
 - **接口层**：必须支持区间查询、分页或游标拉取，禁止无上限返回全量列表。
-- **UI 强相关可预计耗时操作必须方案前置应对**：评审方案时须显式代入「百万行大库 + 冷盘首次启动 + 后台重 I/O 并发（如 AI 打标/扫盘）」三类最坏场景，提前落实磁盘快照 + SWR、覆盖索引、独立并发池、分阶段耗时埋点或异步解耦，禁止先上线再打补丁。
+- **UI 强相关可预计耗时操作必须方案前置应对**：评审方案时须显式代入「百万行大库 + 冷盘首次启动 + 后台重 I/O 并发（如 AI 标注/扫盘）」三类最坏场景，提前落实磁盘快照 + SWR、覆盖索引、独立并发池、分阶段耗时埋点或异步解耦，禁止先上线再打补丁。
 
 ---
 
@@ -107,15 +107,15 @@
 - **根因教训**：靠人工 Review 极易出现旧色回流、`var(--typo)` 拼写错误静默无色、或 `tokens.css` 与设置面板注册表脱节；局部动态序列化器（如 `` `rgba(${r},...)` `` 与 `Color.FromArgb(255, r, g, b)`）及同文件动态布局变量（如 `--prog`）须由解析器精准区分，严禁通过加业务文件白名单绕过门禁。
 - **验证要点**：`tests/test_lint_arch.py` 故障注入覆盖 6 类违规注入、零基线全仓拦截（历史基线已于阶段 4 清零移除）与 `tokens.css` ↔ `tokenRegistry.ts` 不同步阻断。
 
-### 2. 本地 AI 打标子系统：推理隔离与统一 `.venv`
-- **触发场景**：修改 `core/tagger/{worker_proc,worker_client,job_manager,pipeline}.py`、新增推理引擎或批打标阶段时。
+### 2. 本地 AI 标注子系统：推理隔离与统一 `.venv`
+- **触发场景**：修改 `core/tagger/{worker_proc,worker_client,job_manager,pipeline}.py`、新增推理引擎或批标注阶段时。
 - **硬约束**：ONNX 推理必须跑在隔离推理子进程（NDJSON-RPC，默认复用项目 `.venv` 解释器，统一安装于 `requirements.txt`），主进程内严禁 `import onnxruntime` 做批推理；子进程启动即 `lower_process_priority`（BELOW_NORMAL + 低 I/O），降级未生效必须写 stderr 告警并经 `status.priority` 暴露，禁止静默吞掉；批间 pacing 让步，UI 忙时加大让步；SQLite 微批事务与 WS 进度（`job_manager` 0.6s 合并）必须节流，禁止逐条广播。
 - **根因教训**：抢占 WebView2/DWM 的 GPU 与磁盘会直接表现为 UI 卡顿；吞异常会让 P0 护栏悄悄失效；拆分独立 `.ai_venv` 易导致 `pip install -r` 与运行配置错位。
 - **验证要点**：`tests/test_ai_tagger_worker.py`、`tests/test_ai_models_and_jobs.py`、`tests/test_ai_tagger_pipeline.py`；故障注入覆盖子进程崩溃、取消、模型缺失与旧 `.ai_venv` 回退。
 
 ### 3. 模型切换增量升级口径一致
 - **触发场景**：修改模型切换、覆盖率统计或 `wd_model` 增量升级判定时。
-- **硬约束**：待升级口径必须全局一致（`wd_done == 0 OR wd_model != active_wd_model`，空 `wd_model` 同样视为待升级），统计接口与批打标管线不得各写各的。
+- **硬约束**：待升级口径必须全局一致（`wd_done == 0 OR wd_model != active_wd_model`，空 `wd_model` 同样视为待升级），统计接口与批标注管线不得各写各的。
 - **根因教训**：统计与执行口径不一致会让文件夹统计与实际重打数量对不上。
 - **验证要点**：`tests/test_ai_model_switching.py`。
 
@@ -131,23 +131,23 @@
 ### 5. ONNX 动态 batch 推理与静态 `batch=1` 自动降级护栏
 - **触发场景**：修改 `core/tagger/worker_proc.py`、`core/tagger/engines/tagger.py` 或新增 `max` 档位 / 新 ONNX 模型推理路径时。
 - **硬约束**：`max` 档位使用 0ms 让步、绕过 `ui_busy` 并优先批量调用 `predict_batch`；必须校验输出长度与输入 chunk 一致，捕获 shape/batch 异常后将对应 `model_id` 记入 `_static_batch_one_models` 降级集合，并对当前 chunk 逐张回退 `predict_media`，严禁直接报错丢图或整批失败。
-- **根因教训**：部分导出的 WD14/ONNX 模型输入第 0 维固定为静态 `batch=1`，无降级护栏时切到 `max` 批量推理会触发运行时 shape mismatch 导致整微批打标失败。
+- **根因教训**：部分导出的 WD14/ONNX 模型输入第 0 维固定为静态 `batch=1`，无降级护栏时切到 `max` 批量推理会触发运行时 shape mismatch 导致整微批标注失败。
 - **验证要点**：对静态 `batch=1` 模型/mock 抛 shape 异常时，确认当批结果零丢失且后续批次自动跳过 `predict_batch` 走逐张推理。
 
-### 6. 新入库自动打标必须等待单作品全部媒体落盘完成
+### 6. 新入库自动标注必须等待单作品全部媒体落盘完成
 - **触发场景**：修改 `core/tagger/auto_tagger.py`、爬虫入库事件联动或任何基于 `works_batch` / `file_saved` 触发后台 AI 推理的逻辑时。
-- **硬约束**：触发打标前必须通过 `is_work_download_complete()` 全部四重校验——① `extra_metadata_json.download_completed` 不得显式为 `False`；② `media_files` 记录数不得少于 `works.media_count`；③ 所有目标磁盘文件必须真实存在且字节数 `> 0`；④ 不得存在 `.part` / `.tmp` 临时未完成文件。严禁边下载边打标。
+- **硬约束**：触发标注前必须通过 `is_work_download_complete()` 全部四重校验——① `extra_metadata_json.download_completed` 不得显式为 `False`；② `media_files` 记录数不得少于 `works.media_count`；③ 所有目标磁盘文件必须真实存在且字节数 `> 0`；④ 不得存在 `.part` / `.tmp` 临时未完成文件。严禁边下载边标注。
 - **根因教训**：边下边标会造成多图作品只标部分分页、误读截断/半成品临时文件或触发无效推理重试，污染覆盖率统计与标签一致性。
 - **验证要点**：回归覆盖 `download_completed=False`、缺页、0 字节文件与 `.part`/`.tmp` 临时文件场景，确认均被暂缓重试而不会提前进入推理队列。
 
-### 7. AI 打标运行中热切档、预取拷贝、DirectML 长条漫切片与全库快照节流
-- **触发场景**：修改打标调度/Pacing 热切换、推理预取与图像预处理、DirectML 长条漫切片推理或全库任务状态刷新逻辑时。
+### 7. AI 标注运行中热切档、预取拷贝、DirectML 长条漫切片与全库快照节流
+- **触发场景**：修改标注调度/Pacing 热切换、推理预取与图像预处理、DirectML 长条漫切片推理或全库任务状态刷新逻辑时。
 - **硬约束**：
   1. 运行中 Pacing 不得被启动快照冻结，热切档须携带单调递增 `pacing_seq` 并在消费/回写侧丢弃过期序号，防旧响应回滚新档位。
   2. 预取线程池须长驻复用，严禁每批重建销毁；静态图预处理避免多余全图拷贝。
   3. DirectML 长条漫切片须限制单次切片张量数上限，双缓冲流水线遇取消须完成帧同步收口后释放资源。
   4. 全库任务严禁每 chunk 重刷全量快照，切档等控制操作不得误刷覆盖率统计。
-- **根因教训**：上述任一违例都会导致热切档失效或状态回弹、吞吐抖动与内存拷贝飙升、DirectML 张量超限/取消悬空引用，以及全库批打标期间主线程与 DB/WS 被高频重刷拖垮。
+- **根因教训**：上述任一违例都会导致热切档失效或状态回弹、吞吐抖动与内存拷贝飙升、DirectML 张量超限/取消悬空引用，以及全库批标注期间主线程与 DB/WS 被高频重刷拖垮。
 - **验证要点**：回归覆盖 Pacing 乱序 `pacing_seq` 拦截、长驻预取池复用、长条漫切片上限与取消同步、以及 chunk 期间快照节流与切档不误刷覆盖率。
 
 ### 8. ONNX FP16 混精度校验降级与 2 深度跨 RPC 预取取消语义
@@ -163,7 +163,7 @@
 
 ### 9. 按模型/精度删标保护与建索引前幂等补列
 - **触发场景**：修改 `core/db/ai_tag_purge.py`、`core/db/schema.py`、`core/routes/ai_tagger_library.py` 或迁移 `035_ai_wd_precision.py` 时。
-- **硬约束**：删标仅清空目标族字段，须保护同行另一族 Face/WD 状态与 `rating_locked=1`；混页作品有剩余 `wd_done=1` 页时须重聚合 `ai_work_tags` 并刷新 FTS；接口须与打标/阈值刷新任务互斥返回 `409`；`executescript(SCHEMA_SQL)` 建新列索引前须先幂等 `ALTER TABLE` 补列（旧库 `wd_done=1` 回填 `'fp32'`）。
+- **硬约束**：删标仅清空目标模型与精度行并保护 `rating_locked=1`；混页作品有剩余 `wd_done=1` 页时须重聚合 `ai_work_tags` 并刷新 FTS；接口须与标注/阈值刷新任务互斥返回 `409`；`executescript(SCHEMA_SQL)` 建新列索引前须先幂等 `ALTER TABLE` 补列（旧库 `wd_done=1` 回填 `'fp32'`）。
 - **验证要点**：`tests/test_ai_tag_purge.py` 与 `tests/test_ai_tagger_db.py`（覆盖跨族/锁保护、混页重聚合、互斥 `409` 与旧库幂等迁移）。
 
 ### 10. 批量 FTS5 同步、集合化删标与无环 DAG
@@ -177,7 +177,7 @@
 ### 11. 前端强相关可预计耗时操作的前置策略与跨重启快照护栏
 - **触发场景**：设计或改造任何与前端 UI 体验强相关的可预计耗时操作（冷启首次交互、全库聚合/词库构建、全文检索、目录切换、批量操作、重解码或外部模型/API 请求）时。
 - **硬约束**：方案阶段必须量化最坏耗时并前置落地组合护栏——① 持久化磁盘快照 + SWR 实现跨重启零 SQL 水合（如 AI 词库 `nl_vocab_snapshot.json` 将冷启查询 `38.6s` 降至 `0~2ms`），热路径只读内存/快照；② 为高频聚合与过滤配齐覆盖索引，冷启动 15s 窗口后优先补建缺失索引；③ 校验 SQLite 变更戳时须防空 `-wal`（0 字节）`mtime` 抖动误判失效；④ 重建/重算任务放入独立有界线程池并后台错峰执行，脱离默认线程池与 UI 请求通路；⑤ 关键阶段内置分阶段耗时埋点，便于线上定位退化点。
-- **根因教训**：以小库秒返假设上线会在百万级大库、冷盘首次启动及后台 AI 打标/扫盘并发 I/O 下暴露数十秒阻塞；空 `-wal` 的 `mtime` 刷新会误触发全量缓存重建，未隔离线程池则会拖垮其他 API 与界面交互。
+- **根因教训**：以小库秒返假设上线会在百万级大库、冷盘首次启动及后台 AI 标注/扫盘并发 I/O 下暴露数十秒阻塞；空 `-wal` 的 `mtime` 刷新会误触发全量缓存重建，未隔离线程池则会拖垮其他 API 与界面交互。
 - **验证要点**：回归覆盖跨重启冷启直接命中磁盘快照（零重 SQL）、空 `-wal` 不误触发失效重建、并发重 I/O 下独立池隔离不饿死主通路，以及覆盖索引与分阶段耗时日志生效。
 
 ### 12. 横向画廊数据集重置锚点（防头部 prepend 闪屏弹回）
@@ -189,7 +189,7 @@
 ### 13. 后台实时推送与总览刷新的签名门禁（防 UI 闪烁与计数截断）
 - **触发场景**：处理 WS `work_ai_updated`、`overview_snapshot`、`library_updated` 或调用 `scheduleRefreshOverview` / `refreshOverview` 时。
 - **硬约束**：禁止无条件 `refreshTick++` 触发全站视图硬重载；总览与创作者树须先比较结构签名（`summarySignature` / `creatorsTreeSignature`）有实质变化才替换引用与递增 `refreshTick`，`work_ai_updated` 走局部标签补丁更新（仅在内容分级过滤激活时节流静默刷新总览）；静默 SWR 刷新须保留原请求耗时展示与已加载分页长度，禁止闪回空态或截断至首屏页长。
-- **根因教训**：后台自动打标或重复 `scheduleRefreshOverview` 无差别递增 `refreshTick`，会令搜索流反复重置 `elapsedMs`、闪现加载骨架并把已下拉展开的作品列表截回首页。
+- **根因教训**：后台自动标注或重复 `scheduleRefreshOverview` 无差别递增 `refreshTick`，会令搜索流反复重置 `elapsedMs`、闪现加载骨架并把已下拉展开的作品列表截回首页。
 - **验证要点**：核对 `useRealtimeSync.ts`、`useAppBootstrapAndNav.ts` 与 `useWorksStreamLoader.ts` 在无统计变化的推送下不触发 `refreshTick++`，且静默刷新保持原 `elapsedMs` 与已加载条目数。
 
 ### 14. 懒加载浮层须配一次性黏性 `v-if` 门控

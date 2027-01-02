@@ -1,5 +1,5 @@
-# @role: 文件夹级 WD14 打标、分级与人脸检测增量编排器
-"""文件夹级低扰动 AI 打标编排流水线（WD14 标签 + 分级下限 + 自适应补扫 + 可选人脸）。"""
+# @role: 文件夹级 WD14 标注与分级增量编排器
+"""文件夹级低扰动 AI 标注编排流水线（WD14 标签 + 分级下限 + 自适应补扫）。"""
 
 from __future__ import annotations
 
@@ -41,14 +41,13 @@ __all__ = ["DEFAULT_BATCH_SIZE", "MAX_WORK_TAGS_STORED", "VALID_GALLERY_SAMPLING
 
 @dataclass
 class TaggingJobOptions:
-  """单次文件夹或全库/指定作品打标任务的参数契约。"""
+  """单次文件夹或全库/指定作品标注任务的参数契约。"""
 
   source: str = ""
   creator_id: int | None = None
   work_ids: list[int] | None = None
   enable_wd14: bool = True
   enable_rating: bool = True
-  enable_face_extract: bool = False
   gallery_sampling: str = "adaptive"
   sample_k: int | None = None
   include_video_keyframes: bool = True
@@ -63,7 +62,7 @@ class TaggingJobOptions:
       if self.creator_id <= 0:
         raise ValueError("TaggingJobOptions.creator_id 必须为正整数（全库模式请显式传 None）")
       if not self.source:
-        raise ValueError("TaggingJobOptions.source 不能为空（禁止无作用域全库打标）")
+        raise ValueError("TaggingJobOptions.source 不能为空（禁止无作用域全库标注）")
     if self.work_ids is not None:
       self.work_ids = sorted({int(w) for w in self.work_ids if int(w) > 0})
     raw_sampling = str(self.gallery_sampling or "adaptive").strip().lower()
@@ -79,7 +78,7 @@ class TaggingJobOptions:
   def to_dict(self) -> dict[str, Any]:
     return {"source": self.source, "creator_id": self.creator_id,
       "work_ids": list(self.work_ids) if self.work_ids is not None else None, "enable_wd14": bool(self.enable_wd14),
-      "enable_rating": bool(self.enable_rating), "enable_face_extract": bool(self.enable_face_extract),
+      "enable_rating": bool(self.enable_rating),
       "gallery_sampling": self.gallery_sampling, "sample_k": self.sample_k,
       "include_video_keyframes": bool(self.include_video_keyframes), "force_recompute": bool(self.force_recompute),
       "batch_size": self.batch_size}
@@ -94,7 +93,6 @@ class _CandidateMedia:
   fallback_thumb_path: str | None
   need_wd: bool = False
   need_rating: bool = False
-  need_face: bool = False
   prev_wd_model: str = ""
   prev_wd14_rating: dict[str, float] = field(default_factory=dict)
   prev_rating_level: str = ""
@@ -124,7 +122,7 @@ class PipelineProgress:
 
 @dataclass
 class PipelineResult:
-  """整次文件夹打标流水线的终态汇总。"""
+  """整次文件夹标注流水线的终态汇总。"""
 
   source: str
   creator_id: int | None = None
@@ -154,18 +152,18 @@ def _resolve_source_caps(db: Any, source: str) -> Any:
   return load_manifest_capabilities(source) if source else None
 
 def _build_candidate(db: MediaDatabase, mr: dict[str, Any], st: dict[str, Any], work_covers: dict[int, tuple[str, str]],
-  *, need_wd: bool, need_rating: bool, need_face: bool) -> _CandidateMedia:
+  *, need_wd: bool, need_rating: bool) -> _CandidateMedia:
   wid = int(mr["work_id"])
   rel_path = str(mr.get("rel_path") or "")
   cover_rel, cover_type = work_covers.get(wid, ("", ""))
   return _CandidateMedia(media_id=int(mr["id"]), work_id=wid, media_index=int(mr.get("media_index") or 0),
     media_type=str(mr.get("media_type") or "image").lower(), path=db._join_library_path(rel_path) if rel_path else "",
     fallback_thumb_path=(db._join_library_path(cover_rel) if (cover_rel and cover_type != "video") else None),
-    need_wd=need_wd, need_rating=need_rating, need_face=need_face, prev_wd_model=str(st.get("wd_model") or "").strip(),
+    need_wd=need_wd, need_rating=need_rating, prev_wd_model=str(st.get("wd_model") or "").strip(),
     prev_wd14_rating={str(k): float(v) for k, v in parse_json_dict(st.get("wd14_rating_json")).items()},
     prev_rating_level=str(st.get("rating_level") or "").strip().lower())
 
-def _load_candidates(db: MediaDatabase, options: TaggingJobOptions, *, active_wd_model: str, active_face_model: str,
+def _load_candidates(db: MediaDatabase, options: TaggingJobOptions, *, active_wd_model: str,
   effective_source: str = "", tag_zh_resolver: Callable[[str, str], str] | None = None) -> _LoadPlan:
   """加载候选媒体、模型版本增量待办与作品分级下限快照。"""
   conn = db._get_conn()
@@ -225,7 +223,7 @@ def _load_candidates(db: MediaDatabase, options: TaggingJobOptions, *, active_wd
   state_map = {
     int(r["media_id"]): dict(r)
     for r in conn.execute(
-      "SELECT media_id, work_id, wd_done, wd_model, wd14_rating_json, face_done, face_model, rating_level " "FROM media_ai_state WHERE work_id IN (SELECT value FROM json_each(?))",
+      "SELECT media_id, work_id, wd_done, wd_model, wd14_rating_json, rating_level " "FROM media_ai_state WHERE work_id IN (SELECT value FROM json_each(?))",
       (wids_json,)).fetchall()
   }
   pending: list[_CandidateMedia] = []
@@ -235,15 +233,12 @@ def _load_candidates(db: MediaDatabase, options: TaggingJobOptions, *, active_wd
     need_wd = bool(options.enable_wd14) and (
       options.force_recompute or int(st.get("wd_done") or 0) == 0 or str(st.get("wd_model") or "").strip() != active_wd_model
     )
-    need_face = bool(options.enable_face_extract) and (
-      options.force_recompute or int(st.get("face_done") or 0) == 0 or str(st.get("face_model") or "").strip() != active_face_model
-    )
     need_rating = bool(options.enable_rating) and (
       options.force_recompute or need_wd or not str(st.get("rating_level") or "").strip().lower())
-    if not (need_wd or need_face or need_rating):
+    if not (need_wd or need_rating):
       skipped += 1
       continue
-    pending.append(_build_candidate(db, mr, st, work_covers, need_wd=need_wd, need_rating=need_rating, need_face=need_face))
+    pending.append(_build_candidate(db, mr, st, work_covers, need_wd=need_wd, need_rating=need_rating))
   return _LoadPlan(pending, len(work_ids), skipped, is_gallery, rating_floors, by_work, work_covers, state_map)
 
 def _filter_live_work_ids(db: MediaDatabase, work_ids: list[int]) -> set[int]:
@@ -283,7 +278,7 @@ def _aggregate_wd14_work_tags(db: MediaDatabase, *, work_ids: list[int],
   return out
 
 def _fetch_work_rating_state(db: MediaDatabase, work_ids: list[int]) -> tuple[dict[int, str], dict[int, set[int]]]:
-  """查询指定作品在 DB 中已有的最高页分级与已打标页集合。"""
+  """查询指定作品在 DB 中已有的最高页分级与已标注页集合。"""
   if not work_ids:
     return {}, {}
   levels_by_work: dict[int, list[str]] = {}
@@ -300,13 +295,12 @@ def _fetch_work_rating_state(db: MediaDatabase, work_ids: list[int]) -> tuple[di
 async def run_folder_tagging_pipeline(*, db: MediaDatabase, worker_client: TaggerWorkerClient,
   options: TaggingJobOptions, ai_settings: dict[str, Any] | None = None, cancel_event: asyncio.Event | None = None,
   progress_cb: Callable[[PipelineProgress], None] | None = None) -> PipelineResult:
-  """执行单个文件夹的增量打标流水线（支持自适应二轮补扫、分级下限、断点续跑与安全取消）。"""
+  """执行单个文件夹的增量标注流水线（支持自适应二轮补扫、分级下限、断点续跑与安全取消）。"""
   t0, cfg = time.perf_counter(), (ai_settings or {})
   effective_source = options.source or str(getattr(db, "source", "") or "").strip().lower()
   allow_live_pacing_switch = bool(cfg.get("allow_live_pacing_switch", False))
   pacing_mode = str(cfg.get("pacing_mode") or "").strip().lower() if allow_live_pacing_switch else "balanced"
   active_wd_model = str(cfg.get("active_wd_model") or "wd-eva02-large-v3").strip()
-  active_face_model = str(cfg.get("active_face_model") or "buffalo_l").strip()
   questionable_as_r18 = bool(cfg.get("questionable_as_r18", False))
   tag_thresholds = resolve_ai_tag_thresholds(db, cfg.get("tag_thresholds"))
   _zh_fmt = default_tag_dict().format_translated_name
@@ -317,7 +311,7 @@ async def run_folder_tagging_pipeline(*, db: MediaDatabase, worker_client: Tagge
     wd_store_thresholds = dict(DEFAULT_STORE_THRESHOLDS)
 
   plan = await asyncio.to_thread(_load_candidates, db, options, active_wd_model=active_wd_model,
-    active_face_model=active_face_model, effective_source=effective_source, tag_zh_resolver=tag_zh_resolver)
+    effective_source=effective_source, tag_zh_resolver=tag_zh_resolver)
   pending, total_works, skipped_media = plan.pending, plan.total_works, plan.skipped_media
   total_media = len(pending) + skipped_media
   res = PipelineResult(source=effective_source, creator_id=options.creator_id, total_works=total_works,
@@ -372,26 +366,21 @@ async def run_folder_tagging_pipeline(*, db: MediaDatabase, worker_client: Tagge
         wd_map[int(item_res["media_id"])] = item_res
     return wd_map
 
-  async def _fetch_rpc(chunk: list[_CandidateMedia], cur_mode: str) -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]]]:
-    wd_map: dict[int, dict[str, Any]] = {}
-    face_map: dict[int, dict[str, Any]] = {}
-    wd_t, face_t = [c for c in chunk if c.need_wd], [c for c in chunk if c.need_face]
-    if wd_t:
-      kw: dict[str, Any] = {"model_id": active_wd_model, "store_thresholds": wd_store_thresholds,
-        "top_k": MAX_WORK_TAGS_STORED, "pacing_mode": cur_mode or None,
-        "items": [{"media_id": c.media_id, "path": c.path, "fallback_thumb_path": c.fallback_thumb_path} for c in wd_t]}
-      if not allow_live_pacing_switch:
-        kw["lock_pacing"] = True
-      elif cur_mode == "max":
-        kw["gpu_batch_size"] = 16
-      wd_map = await _run_tagger_with_split(kw)
-    if face_t:
-      f_items = [{"media_id": c.media_id, "path": c.path, "fallback_thumb_path": c.fallback_thumb_path} for c in face_t]
-      face_map = {int(x["media_id"]): x for x in (await worker_client.run_batch_face(model_id=active_face_model, items=f_items)).get("results") or []}
-    return wd_map, face_map
+  async def _fetch_rpc(chunk: list[_CandidateMedia], cur_mode: str) -> dict[int, dict[str, Any]]:
+    wd_t = [c for c in chunk if c.need_wd]
+    if not wd_t:
+      return {}
+    kw: dict[str, Any] = {"model_id": active_wd_model, "store_thresholds": wd_store_thresholds,
+      "top_k": MAX_WORK_TAGS_STORED, "pacing_mode": cur_mode or None,
+      "items": [{"media_id": c.media_id, "path": c.path, "fallback_thumb_path": c.fallback_thumb_path} for c in wd_t]}
+    if not allow_live_pacing_switch:
+      kw["lock_pacing"] = True
+    elif cur_mode == "max":
+      kw["gpu_batch_size"] = 16
+    return await _run_tagger_with_split(kw)
 
-  async def _process_and_commit(batch: list[_CandidateMedia], wd_by_mid: dict[int, dict[str, Any]],
-    face_by_mid: dict[int, dict[str, Any]]) -> tuple[list[int], set[int], str]:
+  async def _process_and_commit(batch: list[_CandidateMedia],
+    wd_by_mid: dict[int, dict[str, Any]]) -> tuple[list[int], set[int], str]:
     batch_wids = sorted({c.work_id for c in batch})
     live_wids = await asyncio.to_thread(_filter_live_work_ids, db, batch_wids)
     media_db_items: list[dict[str, Any]] = []
@@ -430,16 +419,6 @@ async def run_folder_tagging_pipeline(*, db: MediaDatabase, worker_client: Tagge
         if decision.rating_level:
           db_item["rating_level"], db_item["rating_scores"] = decision.rating_level, decision.fused_probs
           batch_levels.append(decision.rating_level)
-      if c.need_face:
-        fr = face_by_mid.get(c.media_id)
-        if fr and fr.get("ok"):
-          db_faces = [
-            {"face_index": int(fc.get("face_index", i)), "bbox": fc.get("bbox") or [], "score": float(fc.get("score") or 0.0), "model_name": active_face_model} for i,
-            fc in enumerate(fr.get("faces") or [])]
-          db_item.update({"face_done": 1, "face_model": active_face_model, "faces": db_faces})
-        else:
-          item_failed = True
-          res.errors.append(f"media {c.media_id} face: {(fr or {}).get('error') or 'face_missing_result'}")
       if len(db_item) > 2:
         media_db_items.append(db_item)
         if wd_failed:
@@ -499,11 +478,11 @@ async def run_folder_tagging_pipeline(*, db: MediaDatabase, worker_client: Tagge
       if next_task is None and _cur_mode() == "max" and idx < total_pending:
         next_batch, next_task = _spawn_next()
       batch = cur_batch
-      wd_by_mid, face_by_mid = await cur_task
+      wd_by_mid = await cur_task
       cur_batch, cur_task = [], None
       if next_task is None and not (cancel_event is not None and cancel_event.is_set()) and idx < total_pending:
         next_batch, next_task = _spawn_next()
-      batch_updated_wids, wd_touched, _ = await _process_and_commit(batch, wd_by_mid, face_by_mid)
+      batch_updated_wids, wd_touched, _ = await _process_and_commit(batch, wd_by_mid)
       r1_wd_touched_wids.update(wd_touched)
       batches_since_fts += 1
       if pending_fts_wids and batches_since_fts >= options.fts_flush_every_batches:
@@ -540,10 +519,10 @@ async def run_folder_tagging_pipeline(*, db: MediaDatabase, worker_client: Tagge
           res.cancelled = True
           break
         cand = _build_candidate(db, mr, plan.state_by_mid.get(int(mr["id"])) or {}, plan.work_covers, need_wd=True,
-          need_rating=True, need_face=bool(options.enable_face_extract))
+          need_rating=True)
         res.total_media += 1
-        wd_by_mid, face_by_mid = await _fetch_rpc([cand], _cur_mode())
-        batch_updated_wids, _, page_max_lv = await _process_and_commit([cand], wd_by_mid, face_by_mid)
+        wd_by_mid = await _fetch_rpc([cand], _cur_mode())
+        batch_updated_wids, _, page_max_lv = await _process_and_commit([cand], wd_by_mid)
         if progress_cb is not None:
           progress_cb(PipelineProgress(total_works, res.processed_works, res.total_media, res.processed_media, res.skipped_media, res.failed_media, batch_updated_wids))
         if RATING_SEVERITY.get(page_max_lv, -1) >= _R18_SEVERITY:

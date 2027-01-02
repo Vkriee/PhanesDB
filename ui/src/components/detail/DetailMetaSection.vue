@@ -10,6 +10,7 @@ import { getPluginManifest, getPluginWorkNoun } from '../../utils/pluginRegistry
 import { isDouyinFavoritesHandle, resolveWorkWebUrl } from '../../utils/workUrls'
 import { resolveDetailMetaText } from '../../utils/detailMetaText'
 import DetailAiTagsPanel from './DetailAiTagsPanel.vue'
+import DetailCollapsibleDesc from './longvideo/DetailCollapsibleDesc.vue'
 
 const props = defineProps<{
   detail: WorkDetail
@@ -129,17 +130,26 @@ watch(
       .then((res) => {
         if (gen !== metricsGen || ac.signal.aborted) return
         if (props.detail?.id !== targetId || props.detail?.source !== targetSource) return
-        if (!res?.ok || !res.metrics) return
+        if (!res?.ok) return
         const m = res.metrics
-        if (typeof m.like_count === 'number') props.detail.like_count = m.like_count
-        if (typeof m.view_count === 'number') props.detail.view_count = m.view_count
-        if (typeof m.bookmark_count === 'number') props.detail.bookmark_count = m.bookmark_count
-        if (typeof m.reply_count === 'number') props.detail.reply_count = m.reply_count
-        if (typeof m.retweet_count === 'number') props.detail.retweet_count = m.retweet_count
-        if (res.metrics_synced_at) {
+        if (m) {
+          if (typeof m.like_count === 'number') props.detail.like_count = m.like_count
+          if (typeof m.view_count === 'number') props.detail.view_count = m.view_count
+          if (typeof m.bookmark_count === 'number') props.detail.bookmark_count = m.bookmark_count
+          if (typeof m.reply_count === 'number') props.detail.reply_count = m.reply_count
+          if (typeof m.retweet_count === 'number') props.detail.retweet_count = m.retweet_count
+        }
+        if (res.metrics_synced_at || res.stats_extra) {
+          const prevExtra = props.detail.extra_metadata && typeof props.detail.extra_metadata === 'object' && !Array.isArray(props.detail.extra_metadata)
+            ? props.detail.extra_metadata
+            : {}
+          const prevStats = prevExtra.stats_extra && typeof prevExtra.stats_extra === 'object' && !Array.isArray(prevExtra.stats_extra)
+            ? (prevExtra.stats_extra as Record<string, unknown>)
+            : {}
           props.detail.extra_metadata = {
-            ...(props.detail.extra_metadata || {}),
-            metrics_synced_at: res.metrics_synced_at,
+            ...prevExtra,
+            ...(res.metrics_synced_at ? { metrics_synced_at: res.metrics_synced_at } : {}),
+            ...(res.stats_extra ? { stats_extra: { ...prevStats, ...res.stats_extra } } : {}),
           }
         }
       })
@@ -206,6 +216,22 @@ const formattedPublishTime = computed(() => {
 })
 
 const sourceManifest = computed(() => getPluginManifest(props.detail.source))
+const authorPrefix = computed(() => sourceManifest.value?.urls?.author_prefix || '')
+const metricsUi = computed(() => sourceManifest.value?.metrics_ui)
+const viewLabel = computed(() => metricsUi.value?.view_label || (props.detail.source === 'douyin' ? '播放' : '浏览'))
+const retweetLabel = computed(() => metricsUi.value?.retweet_label || (props.detail.source === 'douyin' ? '分享' : '转发'))
+const replyLabel = computed(() => metricsUi.value?.reply_label || (props.detail.source === 'douyin' ? '评论' : '回复'))
+const bookmarkLabel = computed(() => metricsUi.value?.bookmark_label || (props.detail.source === 'douyin' ? '收藏' : '书签'))
+const extraMetricItems = computed(() => {
+  const defs = metricsUi.value?.extra_metrics
+  const raw = (props.detail.extra_metadata as Record<string, unknown> | undefined)?.stats_extra
+  if (!defs?.length || !raw || typeof raw !== 'object' || Array.isArray(raw)) return []
+  const map = raw as Record<string, unknown>
+  return defs.flatMap((d) => {
+    const v = Number(map[d.key] ?? 0)
+    return Number.isFinite(v) && v > 0 ? [{ key: d.key, label: d.label, value: v }] : []
+  })
+})
 const isLikesFolder = computed(() => Boolean(props.detail.is_likes_folder))
 const supportsOnlineUnfav = computed(
   () => Boolean(props.detail.supports_online_unfavorite ?? sourceManifest.value?.supports_online_unfavorite))
@@ -319,12 +345,12 @@ async function onBookmarkClick() {
     {{ resolvedMeta.title }}
   </div>
 
-  <div v-if="resolvedMeta.contentText" class="meta-text selectable-text">
+  <DetailCollapsibleDesc v-if="resolvedMeta.contentText" :text="resolvedMeta.contentText">
     <template v-for="(seg, sIdx) in resolvedMeta.contentSegments" :key="sIdx">
       <a v-if="seg.isUrl" href="#" class="meta-link" @click.prevent="openUrl(seg.text)">{{ seg.text }}</a>
       <span v-else>{{ seg.text }}</span>
     </template>
-  </div>
+  </DetailCollapsibleDesc>
 
   <div v-if="detail.expanded_urls && detail.expanded_urls.length > 0" class="url-pills">
     <button v-for="u in detail.expanded_urls" :key="u.expanded_url" type="button" class="url-chip"
@@ -369,7 +395,7 @@ async function onBookmarkClick() {
         :data-tip="
           detail.rating_locked
             ? '分级已手动锁定，点击修改'
-            : '点击手动切换分级并锁定（后续自动打标不覆盖）'
+            : '点击手动切换分级并锁定（后续自动标注不覆盖）'
         "
         @click="toggleRatingMenu">
         <span>{{ currentRatingLabel }}</span>
@@ -386,19 +412,12 @@ async function onBookmarkClick() {
       </Transition>
     </div>
 
-    <span v-if="detail.retweet_count > 0">
-      ⇄ {{ formatNumber(detail.retweet_count) }} {{ detail.source === 'douyin' ? '分享' : '转发' }}
-    </span>
+    <span v-if="detail.retweet_count > 0">⇄ {{ formatNumber(detail.retweet_count) }} {{ retweetLabel }}</span>
     <span v-if="detail.like_count > 0">♥ {{ formatNumber(detail.like_count) }} 点赞</span>
-    <span v-if="detail.view_count > 0">
-      {{ formatNumber(detail.view_count) }} {{ detail.source === 'douyin' ? '播放' : '浏览' }}
-    </span>
-    <span v-if="detail.reply_count > 0">
-      {{ formatNumber(detail.reply_count) }} {{ detail.source === 'douyin' ? '评论' : '回复' }}
-    </span>
-    <span v-if="detail.bookmark_count > 0">
-      {{ formatNumber(detail.bookmark_count) }} {{ detail.source === 'douyin' ? '收藏' : '书签' }}
-    </span>
+    <span v-if="detail.view_count > 0">{{ formatNumber(detail.view_count) }} {{ viewLabel }}</span>
+    <span v-if="detail.reply_count > 0">{{ formatNumber(detail.reply_count) }} {{ replyLabel }}</span>
+    <span v-if="detail.bookmark_count > 0">{{ formatNumber(detail.bookmark_count) }} {{ bookmarkLabel }}</span>
+    <span v-for="em in extraMetricItems" :key="em.key">{{ formatNumber(em.value) }} {{ em.label }}</span>
     <span v-if="currentMedia">
       <template v-if="currentMedia.width > 0 && currentMedia.height > 0">
         {{ currentMedia.width }} × {{ currentMedia.height }} ·
@@ -421,12 +440,9 @@ async function onBookmarkClick() {
     </span>
     <span v-if="dualAuthorHandle && !isDouyinFavoritesHandle(dualAuthorHandle) && dualAuthorLabel" class="dual-attr"
       @click="onDualAuthorClick">
-      <template v-if="detail.source === 'douyin'">
-        原作者: {{ dualAuthorLabel }}
-      </template>
-      <span v-else :data-tip="`@${dualAuthorHandle}`">
-        @{{ dualAuthorLabel }}
-      </span>
+      <template v-if="authorPrefix">{{ authorPrefix }}{{ dualAuthorLabel }}</template>
+      <template v-else-if="detail.source === 'douyin'">原作者: {{ dualAuthorLabel }}</template>
+      <span v-else :data-tip="`@${dualAuthorHandle}`">@{{ dualAuthorLabel }}</span>
     </span>
     <span v-if="formattedPublishTime" class="date-line">{{ formattedPublishTime }}</span>
   </div>
@@ -444,7 +460,6 @@ async function onBookmarkClick() {
 .meta-icon-act.danger:hover { color: var(--status-danger); background: var(--status-danger-bg); border-color: var(--status-danger-border); }
 
 .meta-title { font-size: 23px; font-weight: 700; color: var(--text-primary); }
-.meta-text { font-size: 17px; color: var(--text-primary); line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 .meta-link { color: var(--text-link); text-decoration: none; }
 .meta-link:hover { text-decoration: underline; }
 

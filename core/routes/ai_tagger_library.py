@@ -1,15 +1,19 @@
-# @role: 全库一键 AI 打标与 0-GPU 内容分级重算 REST API 路由
-"""全库一键 AI 打标、模型删标与 0-GPU 内容分级重算控制面 REST API 路由（零私有直访）。"""
+# @role: 全库一键 AI 标注与 0-GPU 内容分级重算 REST API 路由
+"""全库一键 AI 标注、模型删标与 0-GPU 内容分级重算控制面 REST API 路由（零私有直访）。"""
 
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any
 
-from ..app_config import load_app_settings
+from ..app_config import PROJECT_ROOT, load_app_settings
 from ..db.ai_tag_purge import purge_ai_tags_by_model
 from ..tagger.library_job import AiLibraryTagConflictError
 from ..tagger.rating_recompute import AiRatingRecomputeConflictError
+from ..tagger.runtime_env import detect_installed_ort_metadata
+from ..tagger.worker_client import resolve_ai_python_executable
+from .ai_tagger_deps import is_ai_deps_busy
 from .context import RequestContext
 
 def _is_ai_pipeline_busy(srv: Any) -> bool:
@@ -27,27 +31,23 @@ def _is_ai_pipeline_busy(srv: Any) -> bool:
   return bool(getattr(refresher, "is_running", False))
 
 def _purge_all_dbs_sync(db_hub: Any, *, family: str, model_id: str, precision: str | None) -> dict[str, int]:
-  totals = {"deleted_media": 0, "affected_works": 0, "deleted_faces": 0}
+  totals = {"deleted_media": 0, "affected_works": 0}
   for _src, db in db_hub.all_dbs():
     res = purge_ai_tags_by_model(db, family=family, model_id=model_id, precision=precision)
     for k in totals:
       totals[k] += int(res.get(k) or 0)
   return totals
 
-def _load_effective_ai_settings(payload: dict[str, Any] | None) -> dict[str, Any]:
+def _load_effective_ai_settings(_payload: dict[str, Any] | None) -> dict[str, Any]:
   raw = load_app_settings()
-  ai_cfg = dict(raw.get("ai_tagging") or {}) if isinstance(raw, dict) else {}
-  if isinstance(payload, dict):
-    if "enable_face_extract" in payload and payload["enable_face_extract"] is not None:
-      ai_cfg["enable_face_extract"] = bool(payload["enable_face_extract"])
-  return ai_cfg
+  return dict(raw.get("ai_tagging") or {}) if isinstance(raw, dict) else {}
 
 async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path: str) -> bool:
   """分发 `/api/ai-tag/library-*`、`/api/ai-tag/models/purge` 与 `/api/ai-tag/ratings/recompute*`。"""
   if path == "/api/ai-tag/library-stats" and method == "GET":
     mgr = getattr(ctx.server, "ai_library_tagger", None)
     if mgr is None:
-      await ctx.send_json({"ok": False, "error": "全库 AI 打标服务尚未就绪"}, status=503)
+      await ctx.send_json({"ok": False, "error": "全库 AI 标注服务尚未就绪"}, status=503)
       return True
     status = await mgr.get_status_async()
     await ctx.send_json({"ok": True, **status})
@@ -56,7 +56,7 @@ async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path
   if path == "/api/ai-tag/library-failed" and method == "GET":
     mgr = getattr(ctx.server, "ai_library_tagger", None)
     if mgr is None:
-      await ctx.send_json({"ok": False, "error": "全库 AI 打标服务尚未就绪"}, status=503)
+      await ctx.send_json({"ok": False, "error": "全库 AI 标注服务尚未就绪"}, status=503)
       return True
     limit = max(1, min(200, ctx.q_int("limit", 60)))
     offset = max(0, ctx.q_int("offset", 0))
@@ -68,12 +68,12 @@ async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path
   if path == "/api/ai-tag/library-job" and method == "POST":
     mgr = getattr(ctx.server, "ai_library_tagger", None)
     if mgr is None:
-      await ctx.send_json({"ok": False, "error": "全库 AI 打标服务尚未就绪"}, status=503)
+      await ctx.send_json({"ok": False, "error": "全库 AI 标注服务尚未就绪"}, status=503)
       return True
     if mgr.is_busy():
       snap = mgr.get_job_snapshot()
       await ctx.send_json(
-        {"ok": False, "error": f"全库 AI 打标任务已在运行中：{snap.get('job_id', '')}", "active_job_id": snap.get("job_id", "")},
+        {"ok": False, "error": f"全库 AI 标注任务已在运行中：{snap.get('job_id', '')}", "active_job_id": snap.get("job_id", "")},
         status=409)
       return True
     recomputer = getattr(ctx.server, "ai_rating_recomputer", None)
@@ -86,7 +86,15 @@ async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path
       payload = ctx.json_body()
     except Exception:
       payload = {}
+    if is_ai_deps_busy(ctx.server):
+      await ctx.send_json({"ok": False, "error": "正在安装或卸载本地 AI 标注依赖，请等待完成后再开始全库标注"}, status=409)
+      return True
     eff_cfg = _load_effective_ai_settings(payload if isinstance(payload, dict) else {})
+    ai_py = resolve_ai_python_executable(eff_cfg.get("ai_venv_path"), project_root=PROJECT_ROOT)
+    ort_info = await asyncio.to_thread(detect_installed_ort_metadata, ai_py)
+    if not (os.path.isfile(ai_py) and ort_info.ready):
+      await ctx.send_json({"ok": False, "error": "尚未安装本地 AI 标注推理依赖，请前往「设置 → 本地 AI 标注」下载安装。"}, status=503)
+      return True
     stats = await mgr.get_stats_async()
     try:
       job = mgr.start_library_job(ai_settings=eff_cfg, initial_stats=stats)
@@ -99,7 +107,7 @@ async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path
   if path == "/api/ai-tag/library-job/cancel" and method == "POST":
     mgr = getattr(ctx.server, "ai_library_tagger", None)
     if mgr is None:
-      await ctx.send_json({"ok": False, "error": "全库 AI 打标服务尚未就绪"}, status=503)
+      await ctx.send_json({"ok": False, "error": "全库 AI 标注服务尚未就绪"}, status=503)
       return True
     job = mgr.cancel_library_job()
     await ctx.send_json({"ok": True, "job": job})
@@ -126,16 +134,14 @@ async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path
     else:
       precision = "__invalid__"
 
-    if family not in ("wd", "face") or not model_id or precision not in (None, "fp32", "fp16"):
-      await ctx.send_json({"ok": False, "error": "参数无效：需要 family(wd|face)、非空 model_id 与可选 precision(fp32|fp16|null)"},
+    if family != "wd" or not model_id or precision not in (None, "fp32", "fp16"):
+      await ctx.send_json({"ok": False, "error": "参数无效：需要 family(wd)、非空 model_id 与可选 precision(fp32|fp16|null)"},
         status=400)
       return True
-    if family == "face":
-      precision = None
 
     srv = ctx.server
     if _is_ai_pipeline_busy(srv):
-      await ctx.send_json({"ok": False, "error": "请先停止正在运行的打标或阈值刷新任务后再删除打标数据"}, status=409)
+      await ctx.send_json({"ok": False, "error": "请先停止正在运行的标注或阈值刷新任务后再删除标注数据"}, status=409)
       return True
 
     db_hub = getattr(srv, "db", None)
@@ -144,7 +150,7 @@ async def handle_ai_tagger_library_routes(ctx: RequestContext, method: str, path
       return True
 
     totals = await asyncio.to_thread(_purge_all_dbs_sync, db_hub, family=family, model_id=model_id, precision=precision)
-    if totals["deleted_media"] > 0 or totals["affected_works"] > 0 or totals["deleted_faces"] > 0:
+    if totals["deleted_media"] > 0 or totals["affected_works"] > 0:
       broadcast = getattr(srv, "broadcast_sync", None)
       if callable(broadcast):
         broadcast(

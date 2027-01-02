@@ -6,7 +6,10 @@ import asyncio
 import time
 from typing import Any
 
+from ..db.sidecars import merge_stats_extra, sanitize_stats_extra
 from .context import RequestContext
+
+_sanitize_stats_extra = sanitize_stats_extra
 
 _FAIL_COOLDOWN_SEC = 300.0
 _INFLIGHT: dict[tuple[str, str], asyncio.Task[dict[str, Any]]] = {}
@@ -75,6 +78,7 @@ async def handle_refresh_work_metrics(ctx: RequestContext, work_row_id: int) -> 
       "ok": True,
       "skipped": True,
       "metrics": _extract_current_metrics(detail),
+      "stats_extra": merge_stats_extra(extra_meta.get("stats_extra"), None),
       "metrics_synced_at": existing_synced_at,
     })
     return
@@ -128,12 +132,14 @@ async def handle_refresh_work_metrics(ctx: RequestContext, work_row_id: int) -> 
     return
 
   metrics = _sanitize_metrics_dict(res.get("metrics"))
+  stats_extra = _sanitize_stats_extra(res.get("stats_extra"))
   _RECENT_FAIL_AT.pop(key, None)
   now_ts = int(time.time())
   patched = await asyncio.to_thread(srv.db.patch_work_metrics, work_row_id, metrics, synced_at=now_ts,
-    source=eff_source)
+    stats_extra=stats_extra, source=eff_source)
   updated_meta = patched.get("extra_metadata") or {}
   applied_metrics = patched.get("metrics") or metrics
+  applied_stats_extra = patched.get("stats_extra") if isinstance(patched.get("stats_extra"), dict) else stats_extra
   srv.broadcast_sync({
     "type": "work_online_updated",
     "data": {
@@ -142,6 +148,12 @@ async def handle_refresh_work_metrics(ctx: RequestContext, work_row_id: int) -> 
       "work_id": work_id_str,
       "extra_metadata": updated_meta,
       "metrics": applied_metrics,
+      "stats_extra": applied_stats_extra,
     },
   })
-  await ctx.send_json({"ok": True, "metrics": applied_metrics, "metrics_synced_at": now_ts})
+  await ctx.send_json({
+    "ok": True,
+    "metrics": applied_metrics,
+    "stats_extra": applied_stats_extra,
+    "metrics_synced_at": now_ts,
+  })

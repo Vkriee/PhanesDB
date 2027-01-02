@@ -32,6 +32,19 @@ def _import_ort(ort_module: Any | None = None) -> Any:
     ) from exc
   return ort
 
+def preload_cuda_dlls(ort_module: Any) -> bool:
+  """在创建 CUDAExecutionProvider 会话前安全预加载 NVIDIA CUDA/cuDNN 运行库 DLL。"""
+  fn = getattr(ort_module, "preload_dlls", None)
+  if not callable(fn):
+    return False
+  try:
+    fn(cuda=True, cudnn=True, msvc=True)
+    return True
+  except Exception as exc:
+    logger.debug("onnxruntime.preload_dlls skipped: %s", exc)
+    return False
+
+
 def get_available_providers(ort_module: Any | None = None) -> list[str]:
   """返回当前环境可用的 ONNX Runtime Execution Providers。"""
   try:
@@ -92,6 +105,8 @@ def create_ort_session(model_path: str, *, provider: str = "CPUExecutionProvider
   """创建 ORT InferenceSession，并校验 session.get_providers() 防止静默回落 CPU。"""
   ort = _import_ort(ort_module)
   req_provider = str(provider or "CPUExecutionProvider").strip()
+  if req_provider == "CUDAExecutionProvider":
+    preload_cuda_dlls(ort)
   sess_options = ort_session_options(req_provider, ort_module=ort, intra_op_threads=intra_op_threads)
   provider_specs = build_provider_specs(req_provider, device_id=device_id)
   session = ort.InferenceSession(model_path, sess_options=sess_options, providers=provider_specs)

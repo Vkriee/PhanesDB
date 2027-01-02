@@ -1,4 +1,4 @@
-"""WD14 / Face 无痛换模型增量升级与旧标签原子替换验收测试。"""
+"""WD14 无痛换模型增量升级与旧标签原子替换验收测试。"""
 
 from __future__ import annotations
 
@@ -49,11 +49,10 @@ def _seed_two_works(db: MediaDatabase, lib_root: str) -> tuple[int, list[int], d
   return cid, wids, mmap
 
 class _ModelAwareMockWorker:
-  """按 model_id 产出不同标签与人脸框的模拟推理客户端。"""
+  """按 model_id 产出不同标签的模拟推理客户端。"""
 
   def __init__(self) -> None:
     self.tagger_invocations: list[tuple[str, list[int]]] = []
-    self.face_invocations: list[tuple[str, list[int]]] = []
 
   async def run_batch_tagger(self, *, model_id: str, items: list[dict[str, Any]], **kwargs) -> dict[str, Any]:
     mids = [int(it["media_id"]) for it in items]
@@ -64,14 +63,6 @@ class _ModelAwareMockWorker:
       results.append({"media_id": mid, "ok": True, "slice_count": 1,
         "tags": [{"name": f"{prefix}_only_tag", "namespace": "general", "score": 0.92}, {"name": f"{prefix}_char", "namespace": "character", "score": 0.90}],
         "rating_probs": {"general": 0.9, "sensitive": 0.06, "questionable": 0.02, "explicit": 0.02}})
-    return {"model_id": model_id, "results": results, "pacing_ms": 0.0}
-
-  async def run_batch_face(self, *, model_id: str, items: list[dict[str, Any]], **kwargs) -> dict[str, Any]:
-    mids = [int(it["media_id"]) for it in items]
-    self.face_invocations.append((model_id, mids))
-    results = []
-    for mid in mids:
-      results.append({"media_id": mid, "ok": True, "faces": [{"face_index": 0, "bbox": [5, 5, 50, 50], "score": 0.95}]})
     return {"model_id": model_id, "results": results, "pacing_ms": 0.0}
 
 class TestModelSwitchingIncrementalUpgrade(unittest.TestCase):
@@ -92,7 +83,7 @@ class TestModelSwitchingIncrementalUpgrade(unittest.TestCase):
     worker = _ModelAwareMockWorker()
     opts = TaggingJobOptions(source="demo", creator_id=cid, gallery_sampling="all_images", batch_size=2)
 
-    # 阶段 A：轻量档首次打标（wd-swinv2-tagger-v3）
+    # 阶段 A：轻量档首次标注（wd-swinv2-tagger-v3）
     cfg_light = {"active_wd_model": "wd-swinv2-tagger-v3"}
     r1 = asyncio.run(
       run_folder_tagging_pipeline(
@@ -139,50 +130,6 @@ class TestModelSwitchingIncrementalUpgrade(unittest.TestCase):
     self.assertEqual(old_wt, 0)
     self.assertEqual(old_mt, 0)
     self.assertEqual(new_wt, 4)  # 2 个作品 × 2 个新标签
-
-  def test_face_model_switch_incremental(self) -> None:
-    # 注入图集能力以验证 cover_only 抽样语义（非图集按方案 A 始终全量打标）
-    self.db.set_capabilities(SourceCapabilities(work_as_folder=True))
-    cid, _wids, _mmap = _seed_two_works(self.db, self.lib_root)
-    worker = _ModelAwareMockWorker()
-    opts = TaggingJobOptions(source="demo", creator_id=cid, enable_wd14=False, enable_rating=False,
-      enable_face_extract=True, gallery_sampling="cover_only")
-    r1 = asyncio.run(
-      run_folder_tagging_pipeline(
-        db=self.db,
-        worker_client=worker,  # type: ignore[arg-type]
-        options=opts,
-        ai_settings={"active_face_model": "buffalo_l"},
-      )
-    )
-    self.assertEqual(r1.processed_media, 2)
-
-    # 同模型再跑全量跳过
-    worker.face_invocations.clear()
-    r_skip = asyncio.run(
-      run_folder_tagging_pipeline(
-        db=self.db,
-        worker_client=worker,  # type: ignore[arg-type]
-        options=opts,
-        ai_settings={"active_face_model": "buffalo_l"},
-      )
-    )
-    self.assertEqual(r_skip.processed_media, 0)
-    self.assertEqual(r_skip.skipped_media, 2)
-
-    # 换人脸检测模型 -> 自动识别 face_model != active_face_model 增量重跑
-    r2 = asyncio.run(
-      run_folder_tagging_pipeline(
-        db=self.db,
-        worker_client=worker,  # type: ignore[arg-type]
-        options=opts,
-        ai_settings={"active_face_model": "buffalo_s"},
-      )
-    )
-    self.assertEqual(r2.processed_media, 2)
-    conn = self.db._get_conn()
-    models = {r[0] for r in conn.execute("SELECT DISTINCT model_name FROM media_faces").fetchall()}
-    self.assertEqual(models, {"buffalo_s"})
 
 if __name__ == "__main__":
   unittest.main()

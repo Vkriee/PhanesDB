@@ -1,4 +1,4 @@
-<!-- @role: 文件夹打标配置气泡，记忆上次勾选与环境就绪引导 -->
+<!-- @role: 文件夹标注配置气泡，记忆上次勾选与环境就绪引导 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, formatNumber } from '../../api'
@@ -31,7 +31,7 @@ function persistPopoverOptions(opts: SavedAiTagOptions, mode: PopoverSamplingMod
     localStorage.setItem(
       AI_TAG_OPTIONS_STORAGE_KEY,
       JSON.stringify({ enable_wd14: opts.enable_wd14, enable_rating: opts.enable_rating,
-        enable_face_extract: opts.enable_face_extract, gallery_sampling: mode, sample_k: opts.sample_k }),
+        gallery_sampling: mode, sample_k: opts.sample_k }),
     )
   } catch {
     // 忽略隐私模式或配额限制
@@ -72,14 +72,11 @@ const envIssue = computed<string | null>(() => {
   const rt = runtime.value
   if (!rt) return null
   if (!rt.ai_venv_ready) {
-    return 'AI 推理环境（默认 .venv）尚未就绪'
+    return '尚未安装本地 AI 标注推理依赖，请前往设置下载'
   }
   const missing: string[] = []
   if (form.enable_wd14 && !installedMap.value.get(rt.config.active_wd_model)) {
     missing.push(rt.config.active_wd_model)
-  }
-  if (form.enable_face_extract && !installedMap.value.get(rt.config.active_face_model)) {
-    missing.push(rt.config.active_face_model)
   }
   if (missing.length > 0) {
     return `所选阶段缺少模型：${missing.join('、')}`
@@ -87,7 +84,7 @@ const envIssue = computed<string | null>(() => {
   return null
 })
 
-const anyStageSelected = computed(() => form.enable_wd14 || form.enable_rating || form.enable_face_extract)
+const anyStageSelected = computed(() => form.enable_wd14 || form.enable_rating)
 
 const canSubmit = computed(() => !props.disabled && !runtimeLoading.value && anyStageSelected.value && !envIssue.value)
 
@@ -96,7 +93,6 @@ function buildOptions(): AiTaggingOptions {
   return {
     enable_wd14: form.enable_wd14,
     enable_rating: form.enable_rating,
-    enable_face_extract: form.enable_face_extract,
     // 注：待 AiGallerySampling / useAiTagging 与后端 VALID_GALLERY_SAMPLING 同步支持 'adaptive' | 'all'
     gallery_sampling: samplingMode.value as unknown as AiTaggingOptions['gallery_sampling'],
     sample_k: form.sample_k || 5,
@@ -140,12 +136,12 @@ onMounted(async () => {
     <div class="ai-pop-head">
       <div class="ai-pop-title">
         <span class="ai-pop-ico" v-html="ICONS.sparkle"></span>
-        <span>AI 自动打标</span>
+        <span>AI 自动标注</span>
       </div>
       <div class="ai-pop-stats">
         <template v-if="statsLoading && !stats">统计中…</template>
         <template v-else-if="stats">
-          未打标 <strong>{{ formatNumber(stats.untagged_works) }}</strong> 项
+          未标注 <strong>{{ formatNumber(stats.untagged_works) }}</strong> 项
           <span class="ai-stat-sep">/</span>
           可升级至当前模型 <strong>{{ formatNumber(stats.upgradeable_works) }}</strong> 项
         </template>
@@ -163,18 +159,11 @@ onMounted(async () => {
     <div class="ai-pop-section">
       <label class="ai-check-row">
         <input v-model="form.enable_wd14" type="checkbox" />
-        <span class="ai-check-label">WD14 自动打标</span>
+        <span class="ai-check-label">WD14 自动标注</span>
       </label>
       <label class="ai-check-row">
         <input v-model="form.enable_rating" type="checkbox" />
         <span class="ai-check-label">WD14 自动分级</span>
-      </label>
-      <label class="ai-check-row" data-tip="真人照片 / Cosplay 推荐">
-        <input v-model="form.enable_face_extract" type="checkbox" />
-        <span class="ai-check-label">
-          人脸检测
-          <span class="ai-check-hint info-detail-only">真人照片 / Cosplay 推荐</span>
-        </span>
       </label>
     </div>
 
@@ -205,7 +194,7 @@ onMounted(async () => {
       </template>
       <template v-else>
         <button type="button" class="ai-btn-primary full" :disabled="!canSubmit" @click="submit('folder')">
-          开始打标
+          开始标注
         </button>
       </template>
     </div>

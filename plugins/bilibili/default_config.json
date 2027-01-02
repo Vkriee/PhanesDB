@@ -1,0 +1,43 @@
+{
+  "run_mode": "update",
+  "paths": {
+    "library_path": ""
+  },
+  "targets": {
+    "creators": []
+  },
+  "auth": {
+    "uid": "",
+    "account_name": "",
+    "account_status": "未登录",
+    "cookies": "",
+    "cookie_updated_at": 0
+  },
+  "crawler": {
+    "auto_run_update_on_startup": false,
+    "crawl_favorites": true,
+    "traverse_skip_favorites": false,
+    "enable_local_favorites": false,
+    "disabled_collects_ids": [],
+    "known_collects": [],
+    "download_danmaku": true,
+    "download_subtitles": true,
+    "download_comments": true,
+    "comments_max_pages": 3,
+    "video_quality": "4k",
+    "video_codec": "avc",
+    "allow_quality_downgrade": true,
+    "api_impersonate": "chrome136",
+    "api_delay": 1.0,
+    "update_stop_consecutive": 5
+  },
+  "downloader": {
+    "concurrency": 2,
+    "mux_concurrency": 2,
+    "connect_timeout": null,
+    "read_timeout": null,
+    "retry_times": null,
+    "use_system_proxy": null,
+    "proxy": null
+  }
+}

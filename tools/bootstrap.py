@@ -60,7 +60,8 @@ except ImportError:
   )
 
 REQUIRED_MODULES: tuple[str, ...] = ("websockets", "PIL", "httpx")
-RETIRED_PACKAGES: tuple[str, ...] = ("aiofiles", "lxml", "sympy", "mpmath", "protobuf", "packaging", "flatbuffers")
+# 仅清理确认已退役且不会被设置页按需安装的 onnxruntime-gpu[cuda,cudnn] 依赖的包，避免一键更新破坏本地 AI 环境
+RETIRED_PACKAGES: tuple[str, ...] = ("aiofiles", "lxml")
 BOOTSTRAP_STAMP_REL = os.path.join("data", ".bootstrap_state.json")
 
 def get_venv_dir(project_root: str) -> str:

@@ -20,6 +20,8 @@ export interface EdgeScrollDecision {
   edgeFactor: number
 }
 
+export type MarqueeTriggerMode = 'add' | 'invert' | null
+
 export const MARQUEE_DRAG_ACTIVATE_PX = 6
 export const MARQUEE_EDGE_ZONE_PX = 84
 export const MARQUEE_CLICK_SUPPRESS_MS = 120
@@ -54,6 +56,19 @@ export function isMarqueeIgnoredElement(
   return Boolean(el.closest(ignoreSelector))
 }
 
+export function resolveMarqueeTriggerMode(ev: {
+  button: number
+  pointerType?: string
+  shiftKey?: boolean
+  ctrlKey?: boolean
+  metaKey?: boolean
+  altKey?: boolean
+}): MarqueeTriggerMode {
+  if (ev.button !== 0 || ev.pointerType === 'touch') return null
+  if (!ev.shiftKey || ev.altKey) return null
+  return ev.ctrlKey || ev.metaKey ? 'invert' : 'add'
+}
+
 export function shouldActivateMarqueeDrag(
   dx: number,
   dy: number,
@@ -85,8 +100,8 @@ export function rectsIntersectInclusive(
 
 /**
  * 基于框选开始时的快照计算最新选中集合：
- * - 普通框选 (invert=false)：矩形内一律选中，矩形外保持快照原状（支持多次累加框选）
- * - Ctrl 反选框选 (invert=true)：矩形内按快照取反，矩形外保持快照原状
+ * - Shift+左键框选 (invert=false)：矩形内一律选中，矩形外保持快照原状（支持多次累加框选）
+ * - Ctrl+Shift+左键反选框选 (invert=true)：矩形内按快照取反，矩形外保持快照原状
  */
 export function computeMarqueeSelection<TItem, TKey>(
   cards: readonly MarqueeCardBox<TItem>[],

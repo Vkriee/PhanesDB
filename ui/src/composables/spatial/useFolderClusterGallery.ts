@@ -80,42 +80,11 @@ function isMatchingSnapshot(snap: ClusterGallerySessionSnapshot | null, source: 
   return snap !== null && snap.source === source && snap.sortBy === sortBy
 }
 
+function shouldFallbackToAllSource(tabs: ReadonlyArray<ClusterSiteTab>, source: string): boolean {
+  return tabs.length > 0 && Boolean(source) && !tabs.some((t) => t.source === source)
+}
+
 export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions) {
-  const initialPersistedSource = String(options.initialSource?.value || '').trim().toLowerCase()
-  const initialPersistedSort = normalizeClusterGallerySortBy(options.initialSortBy?.value)
-  const selectedSource = ref<string>(sessionSnapshot?.source ?? initialPersistedSource)
-  const sortBy = ref<ClusterGallerySortBy>(
-    sessionSnapshot ? normalizeClusterGallerySortBy(sessionSnapshot.sortBy) : initialPersistedSort)
-  const initialSnap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value)
-    ? sessionSnapshot
-    : null
-  const items = ref<CreatorItem[]>(initialSnap ? [...initialSnap.items] : [])
-  const total = ref<number>(initialSnap ? initialSnap.total : 0)
-  const loading = ref(false)
-  const loadingMore = ref(false)
-  const errorMessage = ref('')
-  const scrollTop = ref<number>(initialSnap?.scrollTop ?? 0)
-  const restoreTargetScrollTop = ref<number | null>(
-    initialSnap && initialSnap.scrollTop > 0 ? initialSnap.scrollTop : null)
-  const isRestoringScroll = computed(() => restoreTargetScrollTop.value !== null && restoreTargetScrollTop.value > 0)
-
-  let activeAbort: AbortController | null = null
-  let deltaAbort: AbortController | null = null
-  let deltaTimer: ReturnType<typeof setTimeout> | null = null
-  let requestGen = 0
-  let restoreAutoPagesUsed = 0
-  let instanceEpoch = sessionResetEpoch
-  let lastNewCreatorRefreshAt = 0
-  let lastDeltaHandledAt = 0
-  const pendingDeltaBySource = new Map<string, Set<number>>()
-  const pendingFileSavedSources = new Set<string>()
-  const thumbBustVersion = ref<number>(globalThumbCacheBustVersion)
-  const clusterThumbVersions = ref<Record<string, number>>({})
-
-  function getClusterThumbVersion(clusterKey: string): number {
-    return clusterThumbVersions.value[clusterKey] ?? thumbBustVersion.value
-  }
-
   const siteTabs = computed<ClusterSiteTab[]>(() => {
     const tree = options.creatorsTree.value || {}
     const sourceMeta = getAllSourceMeta()
@@ -152,13 +121,51 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
       })
     }
 
-    extraTabs.sort((a, b) => a.sortOrder - b.sortOrder || a.idx - b.idx)
+    extraTabs.sort((a, b) => a.sortOrder - a.sortOrder || a.idx - b.idx)
     for (const entry of extraTabs) {
       tabs.push(entry.tab)
     }
 
     return tabs
   })
+
+  const initialPersistedSource = String(options.initialSource?.value || '').trim().toLowerCase()
+  const initialPersistedSort = normalizeClusterGallerySortBy(options.initialSortBy?.value)
+  const rawInitialSource = sessionSnapshot?.source ?? initialPersistedSource
+  const selectedSource = ref<string>(
+    shouldFallbackToAllSource(siteTabs.value, rawInitialSource) ? '' : rawInitialSource,
+  )
+  const sortBy = ref<ClusterGallerySortBy>(
+    sessionSnapshot ? normalizeClusterGallerySortBy(sessionSnapshot.sortBy) : initialPersistedSort)
+  const initialSnap = isMatchingSnapshot(sessionSnapshot, selectedSource.value, sortBy.value)
+    ? sessionSnapshot
+    : null
+  const items = ref<CreatorItem[]>(initialSnap ? [...initialSnap.items] : [])
+  const total = ref<number>(initialSnap ? initialSnap.total : 0)
+  const loading = ref(false)
+  const loadingMore = ref(false)
+  const errorMessage = ref('')
+  const scrollTop = ref<number>(initialSnap?.scrollTop ?? 0)
+  const restoreTargetScrollTop = ref<number | null>(
+    initialSnap && initialSnap.scrollTop > 0 ? initialSnap.scrollTop : null)
+  const isRestoringScroll = computed(() => restoreTargetScrollTop.value !== null && restoreTargetScrollTop.value > 0)
+
+  let activeAbort: AbortController | null = null
+  let deltaAbort: AbortController | null = null
+  let deltaTimer: ReturnType<typeof setTimeout> | null = null
+  let requestGen = 0
+  let restoreAutoPagesUsed = 0
+  let instanceEpoch = sessionResetEpoch
+  let lastNewCreatorRefreshAt = 0
+  let lastDeltaHandledAt = 0
+  const pendingDeltaBySource = new Map<string, Set<number>>()
+  const pendingFileSavedSources = new Set<string>()
+  const thumbBustVersion = ref<number>(globalThumbCacheBustVersion)
+  const clusterThumbVersions = ref<Record<string, number>>({})
+
+  function getClusterThumbVersion(clusterKey: string): number {
+    return clusterThumbVersions.value[clusterKey] ?? thumbBustVersion.value
+  }
 
   const totalAcrossSites = computed(() => siteTabs.value.reduce((sum, tab) => sum + tab.count, 0))
 
@@ -491,9 +498,9 @@ export function useFolderClusterGallery(options: UseFolderClusterGalleryOptions)
     void fetchPage(true, false, Math.max(CLUSTER_PAGE_SIZE, items.value.length))
   }
 
-  // 若选中的站点被隐藏/移除则仅内存回退到全部（空列表时不擦除记住的插件偏好）
+  // 若选中的站点被隐藏/移除（或因青少年模式/分级过滤为空）则仅内存回退到全部（空列表时不擦除记住的插件偏好）
   watch(siteTabs, (tabs) => {
-    if (tabs.length > 0 && selectedSource.value && !tabs.some((t) => t.source === selectedSource.value)) {
+    if (shouldFallbackToAllSource(tabs, selectedSource.value)) {
       applySource('', false)
     }
   })

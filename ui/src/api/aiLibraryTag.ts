@@ -1,4 +1,4 @@
-// @role: 全库一键 AI 打标统计、启动与取消接口封装
+// @role: 全库一键 AI 标注统计、启动与取消接口封装
 import { apiGet, apiPost } from '../api'
 import type {
   AiLibraryFailedWorksResponse,
@@ -7,14 +7,14 @@ import type {
 } from '../types'
 
 /**
- * 获取全库 AI 打标覆盖统计与当前/最近一次任务快照。
+ * 获取全库 AI 标注覆盖统计与当前/最近一次任务快照。
  */
 export function getAiLibraryTagStats(signal?: AbortSignal): Promise<AiLibraryTagStatusResponse> {
   return apiGet<AiLibraryTagStatusResponse>('/api/ai-tag/library-stats', signal)
 }
 
 /**
- * 分页获取跨分库 WD14 打标失败作品明细。
+ * 分页获取跨分库 WD14 标注失败作品明细。
  */
 export function getAiLibraryFailedWorks(limit = 60, offset = 0, signal?: AbortSignal,
   source?: string): Promise<AiLibraryFailedWorksResponse> {
@@ -26,7 +26,7 @@ export function getAiLibraryFailedWorks(limit = 60, offset = 0, signal?: AbortSi
 }
 
 /**
- * 启动全库增量 AI 打标任务（仅处理待打标图片）。
+ * 启动全库增量 AI 标注任务（仅处理待标注图片）。
  */
 export function startAiLibraryTagJob(payload: Record<string, unknown> = {},
   signal?: AbortSignal): Promise<AiLibraryTagStatusResponse> {
@@ -34,7 +34,7 @@ export function startAiLibraryTagJob(payload: Record<string, unknown> = {},
 }
 
 /**
- * 请求取消当前运行中的全库 AI 打标任务。
+ * 请求取消当前运行中的全库 AI 标注任务。
  */
 export function cancelAiLibraryTagJob(
   signal?: AbortSignal): Promise<{ ok?: boolean; job: AiLibraryTagJobState | null }> {

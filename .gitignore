@@ -27,6 +27,13 @@ host/*_PhanesDBHost.exe
 host/PhanesHubHost.exe
 host/phanesdb.ico
 
+# 7. 正式发布打包产物与发行元信息（仅随 Release 资产分发）
+release.json
+release_manifest.json
+release-meta.json
+SHA256SUMS.txt
+dist-release/
+
 # 6. Python / 测试 / 系统临时文件
 __pycache__/
 *.py[cod]

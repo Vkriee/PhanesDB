@@ -1,14 +1,11 @@
-"""PhanesDB 发布包打包工具 (tools/build_release.py)。
+"""PhanesDB 正式版双包打包工具 (tools/build_release.py)。
 
-仅使用 Python 标准库：从当前已正常运行的项目环境构建最小化、可直接解压运行且支持
-Git 在线更新的 ZIP 发布包：
-- 严格以运行时目录的 origin 远程仓库为准，生成单提交、单分支的纯净浅克隆 + 稀疏检出
-  （动态遵循 .gitattributes 中的 export-ignore 目录，工作区与仓库对象库均不留存）
-- 从当前基础 Python 提取纯净便携运行环境放入 .venv/（含解释器、动态库、精简标准库、
-  tkinter/tcl 进度窗口组件与 pip，不含任何第三方包与本机路径），第三方依赖仍在首次启动时安装
-- 保留已构建的前端产物 (ui/dist) 与桌面外壳 (host/PhanesDBHost.exe、host/phanesdb.ico)
-  并校验时间戳，严格排除个人数据、插件配置与数据库、缓存、日志与开发历史
-- 原子落盘生成 ZIP，并自动解压自检泄露、纯净 Git 状态与脱离系统 Python 的独立运行能力
+仅使用 Python 标准库：从当前已正常运行的项目环境构建脱离 Git、无需 Node.js
+即可安装与在线更新的双包发布资产：
+- PhanesDB-<tag>-full.zip（完整包：含纯净便携 Python 运行环境，供首次安装）
+- PhanesDB-<tag>-patch.zip（轻量更新包：不含 Python 环境，供老版本在线升级）
+- SHA256SUMS.txt（两包完整性校验清单）
+- release-meta.json（发布资产与运行环境兼容元数据）
 """
 
 from __future__ import annotations
@@ -26,11 +23,39 @@ from typing import Any, Callable
 import zipfile
 
 try:
-  from .build_release_verify import check_forbidden_arcnames as _check_forbidden_arcnames, verify_release_zip
+  from core.release_meta import (
+    extract_github_repo_from_url,
+    is_valid_github_repo,
+    normalize_tag,
+    normalize_version,
+  )
+except ImportError:
+  sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+  from core.release_meta import (  # type: ignore[no-redef]
+    extract_github_repo_from_url,
+    is_valid_github_repo,
+    normalize_tag,
+    normalize_version,
+  )
+
+try:
+  from .build_release_verify import check_forbidden_arcnames as _check_forbidden_arcnames, verify_release_bundle
+  from .release_bundle import (
+    export_clean_snapshot,
+    resolve_release_asset_names,
+    write_checksums_and_meta,
+    write_release_metadata_files,
+  )
 except ImportError:
   from build_release_verify import (  # type: ignore[no-redef]
     check_forbidden_arcnames as _check_forbidden_arcnames,
-    verify_release_zip,
+    verify_release_bundle,
+  )
+  from release_bundle import (  # type: ignore[no-redef]
+    export_clean_snapshot,
+    resolve_release_asset_names,
+    write_checksums_and_meta,
+    write_release_metadata_files,
   )
 
 _WIN_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -103,13 +128,11 @@ def _run_git(
   args: list[str],
   *,
   cwd: Path,
-  env: dict[str, str] | None = None,
   check: bool = True,
 ) -> subprocess.CompletedProcess[str]:
   proc = subprocess.run(
     [git_bin, *args],
     cwd=str(cwd),
-    env=env,
     capture_output=True,
     text=True,
     encoding="utf-8",
@@ -121,17 +144,6 @@ def _run_git(
     detail = (proc.stderr or proc.stdout or "").strip()
     raise RuntimeError(f"Git 命令失败: git {' '.join(args)}\n{detail}")
   return proc
-
-
-def _is_valid_remote_url(url: str, *, allow_local_remote: bool) -> bool:
-  low = url.strip().lower()
-  if not low:
-    return False
-  if low.startswith(("https://", "http://", "ssh://", "git://", "git@")):
-    return True
-  if allow_local_remote and (low.startswith("file://") or os.path.isdir(url)):
-    return True
-  return False
 
 
 def parse_export_ignore_patterns(root: Path) -> list[str]:
@@ -146,13 +158,9 @@ def parse_export_ignore_patterns(root: Path) -> list[str]:
     if not line or line.startswith("#"):
       continue
     parts = line.split()
-    if len(parts) < 2:
+    if len(parts) < 2 or "export-ignore" not in parts[1:]:
       continue
-    pattern = parts[0]
-    attrs = parts[1:]
-    if "export-ignore" not in attrs:
-      continue
-    cleaned = pattern.removeprefix("./")
+    cleaned = parts[0].removeprefix("./")
     if cleaned and cleaned not in seen:
       seen.add(cleaned)
       patterns.append(cleaned)
@@ -163,19 +171,13 @@ def check_source_repo(
   root: Path,
   git_bin: str,
   *,
+  version: str | None = None,
+  repo: str | None = None,
   allow_dirty: bool = False,
-  allow_unpushed: bool = False,
-  allow_local_remote: bool = False,
 ) -> dict[str, Any]:
-  """校验源仓库状态、分支、远端地址与必备预构建产物。"""
+  """校验源仓库状态、公开分发仓标识、版本号与必备预构建产物。"""
   if not (root / ".git").exists():
     raise RuntimeError(f"目录不是 Git 仓库: {root}")
-  branch = _run_git(git_bin, ["rev-parse", "--abbrev-ref", "HEAD"], cwd=root).stdout.strip()
-  if not branch or branch == "HEAD":
-    raise RuntimeError("当前处于游离 HEAD 状态，请先切换到正式发布分支后再打包。")
-  origin_url = _run_git(git_bin, ["remote", "get-url", "origin"], cwd=root).stdout.strip()
-  if not _is_valid_remote_url(origin_url, allow_local_remote=allow_local_remote):
-    raise RuntimeError(f"origin 远程仓库地址无效或为本地路径: {origin_url or '(空)'}")
   head_full = _run_git(git_bin, ["rev-parse", "HEAD"], cwd=root).stdout.strip()
   head_short = _run_git(git_bin, ["rev-parse", "--short", "HEAD"], cwd=root).stdout.strip()
 
@@ -186,119 +188,39 @@ def check_source_repo(
       + status_out[:400]
     )
 
-  remote_ref = _run_git(git_bin, ["rev-parse", "--verify", f"refs/remotes/origin/{branch}"], cwd=root, check=False)
-  if remote_ref.returncode == 0:
-    remote_sha = remote_ref.stdout.strip()
-    if remote_sha and remote_sha != head_full and not allow_unpushed:
-      raise RuntimeError(
-        f"本地 HEAD ({head_short}) 与 origin/{branch} ({remote_sha[:7]}) 不一致，请先推送或同步后再打包"
-        "（或显式传入 --allow-unpushed）。"
-      )
+  origin_proc = _run_git(git_bin, ["remote", "get-url", "origin"], cwd=root, check=False)
+  origin_url = origin_proc.stdout.strip() if origin_proc.returncode == 0 else ""
+  origin_repo = extract_github_repo_from_url(origin_url) or ""
+
+  raw_repo = (repo or os.environ.get("GITHUB_REPOSITORY") or origin_repo).strip()
+  if not is_valid_github_repo(raw_repo):
+    raise RuntimeError(
+      "未能确定有效的公开分发仓库（格式应为 owner/repo），请显式传入 --repo <owner/repo>。"
+    )
+
+  raw_ver = (version or "").strip()
+  if not raw_ver:
+    tag_proc = _run_git(git_bin, ["describe", "--tags", "--exact-match", "HEAD"], cwd=root, check=False)
+    if tag_proc.returncode == 0 and tag_proc.stdout.strip():
+      raw_ver = tag_proc.stdout.strip()
+    else:
+      raw_ver = f"0.0.0-dev.{head_short}"
+  clean_ver = normalize_version(raw_ver)
+  clean_tag = normalize_tag(raw_ver)
 
   missing = [rel for rel in _REQUIRED_PREBUILT_RELS if not (root / rel).is_file()]
   if missing:
-    raise RuntimeError(f"缺少必备运行文件或预构建产物，请先在当前环境成功启动一次: {', '.join(missing)}")
+    raise RuntimeError(f"缺少必备运行文件或预构建产物，请先构建后再打包: {', '.join(missing)}")
 
   return {
-    "branch": branch,
-    "origin_url": origin_url,
     "head_full": head_full,
     "head_short": head_short,
+    "version": clean_ver,
+    "tag": clean_tag,
+    "repo": raw_repo,
+    "origin_repo": origin_repo,
     "export_ignore": parse_export_ignore_patterns(root),
   }
-
-
-_LOCAL_FILTER_UPLOAD_PACK = (
-  "git -c uploadpack.allowFilter=true -c uploadpack.allowAnySHA1InWant=true upload-pack"
-)
-
-
-def _build_sparse_rules(export_ignore: list[str]) -> str:
-  lines = ["/*"]
-  for pat in export_ignore:
-    lines.append(f"!{pat}")
-  return "\n".join(lines) + "\n"
-
-
-def _cleanup_git_metadata(stage_repo: Path) -> None:
-  git_dir = stage_repo / ".git"
-  for name in ("logs", "worktrees"):
-    target = git_dir / name
-    if target.exists():
-      _rmtree_force(target)
-  for name in ("COMMIT_EDITMSG", "ORIG_HEAD", "FETCH_HEAD", "description"):
-    target = git_dir / name
-    if target.is_file():
-      target.unlink()
-  hooks_dir = git_dir / "hooks"
-  if hooks_dir.is_dir():
-    for sample in hooks_dir.glob("*.sample"):
-      sample.unlink()
-  alternates = git_dir / "objects" / "info" / "alternates"
-  if alternates.exists():
-    raise RuntimeError("检测到异常的 Git alternates 本地引用，已中止打包。")
-
-
-def build_minimal_repo(
-  root: Path,
-  stage_repo: Path,
-  git_bin: str,
-  info: dict[str, Any],
-  *,
-  log_cb: Callable[[str], None] = _default_log,
-) -> None:
-  """构建单提交、单分支、按 .gitattributes 稀疏裁减且保留 blob:none 更新能力的纯净仓库。"""
-  branch = info["branch"]
-  origin_url = info["origin_url"]
-  export_ignore: list[str] = info["export_ignore"]
-  log_cb(f"正在生成单提交纯净仓库（分支 {branch}，忽略导出: {', '.join(export_ignore) or '无'}）...")
-
-  file_uri = root.resolve().as_uri()
-  _run_git(
-    git_bin,
-    [
-      "-c",
-      "core.longpaths=true",
-      "-c",
-      "core.logAllRefUpdates=false",
-      "clone",
-      "--no-local",
-      "--depth",
-      "1",
-      "--single-branch",
-      "--no-tags",
-      "--branch",
-      branch,
-      "--filter=blob:none",
-      "--no-checkout",
-      "--upload-pack",
-      _LOCAL_FILTER_UPLOAD_PACK,
-      file_uri,
-      str(stage_repo),
-    ],
-    cwd=root,
-  )
-
-  _run_git(git_bin, ["config", "core.sparseCheckout", "true"], cwd=stage_repo)
-  _run_git(git_bin, ["config", "core.sparseCheckoutCone", "false"], cwd=stage_repo)
-  _run_git(git_bin, ["config", "core.quotepath", "false"], cwd=stage_repo)
-  sparse_path = stage_repo / ".git" / "info" / "sparse-checkout"
-  sparse_path.parent.mkdir(parents=True, exist_ok=True)
-  sparse_path.write_text(_build_sparse_rules(export_ignore), encoding="utf-8", newline="\n")
-
-  # 先从本地 file:// 源仅拉取非忽略目录的 blob，确保 export-ignore 目录的对象不进入打包仓库
-  _run_git(git_bin, ["checkout", branch], cwd=stage_repo)
-
-  # 切换回运行时目录的真实 origin 远端地址，清除所有本地路径与临时 uploadpack 配置
-  _run_git(git_bin, ["config", "--unset-all", "remote.origin.uploadpack"], cwd=stage_repo, check=False)
-  _run_git(git_bin, ["config", "remote.origin.url", origin_url], cwd=stage_repo)
-  _run_git(git_bin, ["config", "remote.origin.fetch", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], cwd=stage_repo)
-  _run_git(git_bin, ["config", "remote.origin.promisor", "true"], cwd=stage_repo)
-  _run_git(git_bin, ["config", "remote.origin.partialclonefilter", "blob:none"], cwd=stage_repo)
-  _run_git(git_bin, ["config", f"branch.{branch}.remote", "origin"], cwd=stage_repo)
-  _run_git(git_bin, ["config", f"branch.{branch}.merge", f"refs/heads/{branch}"], cwd=stage_repo)
-
-  _cleanup_git_metadata(stage_repo)
 
 
 def _ceil_dos_even_second(ts: float) -> float:
@@ -307,12 +229,15 @@ def _ceil_dos_even_second(ts: float) -> float:
 
 
 def copy_prebuilt_artifacts(root: Path, stage_repo: Path, *, log_cb: Callable[[str], None] = _default_log) -> None:
-  """仅按白名单复制已构建的前端成品界面与桌面外壳（含图标），并对齐 DOS 精度时间戳。"""
-  log_cb("正在复制已构建的前端界面与桌面外壳...")
+  """复制已构建的前端成品界面、根目录启动器与桌面外壳（含图标），并对齐 DOS 精度时间戳。"""
+  log_cb("正在复制已构建的前端界面、启动器与桌面外壳...")
   dst_ui_dist = stage_repo / "ui" / "dist"
   if dst_ui_dist.exists():
     _rmtree_force(dst_ui_dist)
   shutil.copytree(root / "ui" / "dist", dst_ui_dist)
+
+  launcher_dst = stage_repo / "PhanesDB.exe"
+  shutil.copy2(root / "PhanesDB.exe", launcher_dst)
 
   ico_dst = stage_repo / "host" / "phanesdb.ico"
   exe_dst = stage_repo / "host" / "PhanesDBHost.exe"
@@ -363,7 +288,6 @@ def build_portable_python(
   dlls_dst.mkdir(parents=True, exist_ok=True)
   site_dst.mkdir(parents=True, exist_ok=True)
 
-  # 1. 解释器本体与运行时 DLL（置于 Scripts/ 下，脱离系统 Python 与 VC++ 运行库亦可启动）
   py_dll = f"python{sys.version_info.major}{sys.version_info.minor}.dll"
   for name in ("python.exe", "pythonw.exe", "python3.dll", py_dll):
     src = src_base / name
@@ -376,7 +300,6 @@ def build_portable_python(
   if license_src.is_file():
     shutil.copy2(license_src, venv_dir / "LICENSE.txt")
 
-  # 2. DLLs 扩展模块（保留 _tkinter 与 ssl/sqlite3 等必备模块，剔除测试与调试符号）
   for item in (src_base / "DLLs").iterdir():
     if not item.is_file():
       continue
@@ -386,7 +309,6 @@ def build_portable_python(
     if low.endswith((".pyd", ".dll")):
       shutil.copy2(item, dlls_dst / item.name)
 
-  # 3. 精简标准库（跳过测试、IDLE、ensurepip、site-packages 与 .pyc）
   src_lib = src_base / "Lib"
   for dirpath, dirnames, filenames in os.walk(src_lib):
     rel_dir = Path(dirpath).relative_to(src_lib)
@@ -401,7 +323,6 @@ def build_portable_python(
         continue
       shutil.copy2(Path(dirpath) / fn, target_dir / fn)
 
-  # 4. Tcl/Tk 运行库（供启动/更新图形进度窗口使用）
   src_tcl = src_base / "tcl"
   if src_tcl.is_dir():
     tcl_dst = venv_dir / "tcl"
@@ -416,19 +337,13 @@ def build_portable_python(
           continue
         shutil.copy2(Path(dirpath) / fn, target_dir / fn)
 
-  # 5. 从官方 ensurepip 内置 wheel 解压纯净版 pip（不从开发机 site-packages 复制任何包）
   pip_whl = _find_bundled_pip_wheel(src_base)
   with zipfile.ZipFile(pip_whl, "r") as zf:
     zf.extractall(site_dst)
 
 
 def write_release_zip(stage_repo: Path, output_zip: Path, *, folder_name: str = _DEFAULT_FOLDER_NAME) -> dict[str, int]:
-  """原子写入高压缩率 ZIP，并返回按顶层目录聚合的未压缩字节统计。
-
-  将 host/phanesdb.ico 与 host/PhanesDBHost.exe 置于归档末尾写入，
-  确保即使是不保留 ZIP 时间戳的解压器（如 Python zipfile.extractall），
-  解压后外壳与图标的时间戳也不旧于其源码依赖，避免首启误触重编。
-  """
+  """原子写入高压缩率 ZIP，并将外壳与图标置于归档末尾以保障时间戳安全。"""
   output_zip.parent.mkdir(parents=True, exist_ok=True)
   tmp_zip = output_zip.with_name(output_zip.name + ".tmp")
   if tmp_zip.exists():
@@ -457,9 +372,7 @@ def write_release_zip(stage_repo: Path, output_zip: Path, *, folder_name: str = 
     for fp, rel in entries:
       arcname = f"{folder_name}/{rel}"
       st = fp.stat()
-      top = rel.split("/", 1)[0]
-      if rel.startswith("ui/dist/"):
-        top = "ui/dist"
+      top = "ui/dist" if rel.startswith("ui/dist/") else rel.split("/", 1)[0]
       part_bytes[top] = part_bytes.get(top, 0) + st.st_size
       zinfo = zipfile.ZipInfo.from_file(fp, arcname=arcname)
       zinfo.compress_type = zipfile.ZIP_DEFLATED
@@ -472,76 +385,101 @@ def write_release_zip(stage_repo: Path, output_zip: Path, *, folder_name: str = 
 def build_release(
   *,
   root: Path | None = None,
-  output_zip: Path | None = None,
+  output_dir: Path | None = None,
+  version: str | None = None,
+  repo: str | None = None,
   folder_name: str = _DEFAULT_FOLDER_NAME,
   allow_dirty: bool = False,
-  allow_unpushed: bool = False,
-  allow_local_remote: bool = False,
   log_cb: Callable[[str], None] = _default_log,
 ) -> dict[str, Any]:
-  """端到端构建并自检 PhanesDB 发布 ZIP 包。"""
+  """端到端构建并自检 PhanesDB 双包正式发布资产（full + patch + SHA256SUMS + meta）。"""
   t0 = time.monotonic()
   src_root = (Path(__file__).resolve().parent.parent if root is None else Path(root)).resolve()
   git_bin = _find_git()
-  info = check_source_repo(
-    src_root,
-    git_bin,
-    allow_dirty=allow_dirty,
-    allow_unpushed=allow_unpushed,
-    allow_local_remote=allow_local_remote,
-  )
-  out_path = (
-    src_root.parent / f"{folder_name}-release-{info['head_short']}.zip"
-    if output_zip is None
-    else Path(output_zip).resolve()
-  )
+  info = check_source_repo(src_root, git_bin, version=version, repo=repo, allow_dirty=allow_dirty)
+  out_dir = (src_root.parent / f"{folder_name}-release-{info['tag']}" if output_dir is None else Path(output_dir).resolve())
+  out_dir.mkdir(parents=True, exist_ok=True)
+  asset_names = resolve_release_asset_names(info["tag"], folder_name=folder_name)
+  patch_zip = out_dir / asset_names["patch"]
+  full_zip = out_dir / asset_names["full"]
 
   with tempfile.TemporaryDirectory(prefix="phanes_rel_stage_") as td:
     stage_repo = Path(td) / folder_name
-    build_minimal_repo(src_root, stage_repo, git_bin, info, log_cb=log_cb)
+    export_clean_snapshot(src_root, stage_repo, git_bin, log_cb=log_cb)
     copy_prebuilt_artifacts(src_root, stage_repo, log_cb=log_cb)
-    build_portable_python(stage_repo, log_cb=log_cb)
-    log_cb(f"正在生成高压缩率 ZIP: {out_path} ...")
-    part_bytes = write_release_zip(stage_repo, out_path, folder_name=folder_name)
+    _, asset_meta = write_release_metadata_files(
+      stage_repo,
+      version=info["version"],
+      tag=info["tag"],
+      repo=info["repo"],
+      commit=info["head_full"],
+      asset_names=asset_names,
+    )
+    log_cb(f"正在生成轻量更新包: {patch_zip.name} ...")
+    patch_parts = write_release_zip(stage_repo, patch_zip, folder_name=folder_name)
 
-  log_cb("正在解压自检发布包安全性、Git 纯净度与独立运行能力...")
-  verify_info = verify_release_zip(out_path, src_root, info, git_bin, folder_name=folder_name)
-  zip_bytes = out_path.stat().st_size
-  raw_bytes = sum(part_bytes.values())
-  elapsed = time.monotonic() - t0
-  log_cb(
-    f"打包完成：{out_path}（压缩后 {zip_bytes / 1024 / 1024:.2f} MiB，未压缩 {raw_bytes / 1024 / 1024:.2f} MiB，"
-    f"共 {verify_info['file_count']} 个文件，耗时 {elapsed:.1f}s）"
+    build_portable_python(stage_repo, log_cb=log_cb)
+    log_cb(f"正在生成完整安装包: {full_zip.name} ...")
+    full_parts = write_release_zip(stage_repo, full_zip, folder_name=folder_name)
+
+  checksums_path, meta_path, hashes = write_checksums_and_meta(
+    out_dir, full_zip=full_zip, patch_zip=patch_zip, asset_meta=asset_meta
   )
-  for name, sz in sorted(part_bytes.items(), key=lambda kv: kv[1], reverse=True)[:10]:
-    log_cb(f"  - {name}: {sz / 1024 / 1024:.2f} MiB（未压缩）")
+  log_cb("正在解压自检双包安全性、零 Git 残留、校验清单与便携运行能力...")
+  verify_info = verify_release_bundle(
+    full_zip=full_zip,
+    patch_zip=patch_zip,
+    checksums_path=checksums_path,
+    expected_hashes=hashes,
+    source_root=src_root,
+    info=info,
+    folder_name=folder_name,
+  )
+  elapsed = time.monotonic() - t0
+  full_sz = full_zip.stat().st_size
+  patch_sz = patch_zip.stat().st_size
+  log_cb(
+    f"打包完成（耗时 {elapsed:.1f}s）：\n"
+    f"  - 完整包: {full_zip.name}（{full_sz / 1024 / 1024:.2f} MiB，{verify_info['full']['file_count']} 个文件）\n"
+    f"  - 更新包: {patch_zip.name}（{patch_sz / 1024 / 1024:.2f} MiB，{verify_info['patch']['file_count']} 个文件）\n"
+    f"  - 校验清单: {checksums_path.name} / {meta_path.name}"
+  )
   return {
-    "output_zip": str(out_path),
-    "zip_bytes": zip_bytes,
-    "raw_bytes": raw_bytes,
-    "file_count": verify_info["file_count"],
+    "output_dir": str(out_dir),
+    "full_zip": str(full_zip),
+    "patch_zip": str(patch_zip),
+    "checksums": str(checksums_path),
+    "meta": str(meta_path),
+    "full_bytes": full_sz,
+    "patch_bytes": patch_sz,
+    "version": info["version"],
+    "tag": info["tag"],
+    "repo": info["repo"],
     "head": info["head_full"],
-    "branch": info["branch"],
-    "origin_url": info["origin_url"],
-    "part_bytes": part_bytes,
+    "hashes": hashes,
+    "part_bytes": full_parts,
+    "patch_part_bytes": patch_parts,
+    "verify": verify_info,
   }
 
 
 def main(argv: list[str] | None = None) -> int:
-  parser = argparse.ArgumentParser(description="将 PhanesDB 基础运行环境打包为可 Git 更新的最小化 ZIP 发布包。")
+  parser = argparse.ArgumentParser(description="构建 PhanesDB 脱离 Git 的正式版双包发布资产（full + patch）。")
   parser.add_argument("--root", default=None, help="项目根目录（默认为脚本所在仓库根目录）")
-  parser.add_argument("--output", default=None, help="输出 ZIP 文件路径（默认输出至父目录）")
+  parser.add_argument("--output-dir", default=None, help="输出目录（默认输出至父目录）")
+  parser.add_argument("--version", default=None, help="发布版本号或标签（如 v1.2.2；默认读取当前提交标签）")
+  parser.add_argument("--repo", default=None, help="公开分发仓库 owner/repo（默认读 GITHUB_REPOSITORY 或 origin）")
   parser.add_argument("--folder-name", default=_DEFAULT_FOLDER_NAME, help="压缩包内顶层目录名（默认 PhanesDB）")
   parser.add_argument("--allow-dirty", action="store_true", help="允许工作区存在未提交改动（仅打包最新提交）")
-  parser.add_argument("--allow-unpushed", action="store_true", help="允许本地 HEAD 与 origin/<branch> 不一致")
   args = parser.parse_args(argv)
   try:
     build_release(
       root=Path(args.root) if args.root else None,
-      output_zip=Path(args.output) if args.output else None,
+      output_dir=Path(args.output_dir) if args.output_dir else None,
+      version=args.version,
+      repo=args.repo,
       folder_name=args.folder_name,
       allow_dirty=args.allow_dirty,
-      allow_unpushed=args.allow_unpushed,
     )
     return 0
   except Exception as ex:

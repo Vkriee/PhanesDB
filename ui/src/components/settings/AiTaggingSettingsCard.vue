@@ -1,4 +1,4 @@
-<!-- @role: 设置页本地 AI 打标运行环境、模型下载与阈值即时调节卡片 -->
+<!-- @role: 设置页本地 AI 标注运行环境、模型下载与阈值即时调节卡片 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, formatNumber } from '../../api'
@@ -16,6 +16,7 @@ import type {
 } from '../../types'
 import FluentSelect from '../FluentSelect.vue'
 import AiLibraryTaggingPanel from './AiLibraryTaggingPanel.vue'
+import AiHardwareDepsSection from './AiHardwareDepsSection.vue'
 import AiRatingRecomputeSection from './AiRatingRecomputeSection.vue'
 import AiTagDataPurgeSection from './AiTagDataPurgeSection.vue'
 
@@ -61,35 +62,10 @@ const wdSelectOptions = computed(() =>
     .map((p) => ({ value: p.model_id, label: formatProfileOption(p, runtime.value?.hardware.recommended_wd_model) })),
 )
 
-const faceSelectOptions = computed(() =>
-  (runtime.value?.profiles || [])
-    .filter((p) => p.family === 'face_detector')
-    .map((p) => ({ value: p.model_id, label: formatProfileOption(p, runtime.value?.hardware.recommended_face_model) })),
-)
-
-const hardwareSummary = computed(() => {
-  const hw = runtime.value?.hardware
-  if (!hw) return '尚未探测硬件'
-  const gpuName = hw.selected_gpu?.name || 'CPU 模式'
-  const vram = hw.vram_gb > 0 ? `${hw.vram_gb.toFixed(1)} GB` : '共享/无独显'
-  const tierText = hw.tier === 'quality' || hw.tier === 'high' ? '高质量档' : '轻量档'
-  return `${gpuName} · ${vram} · 推荐${tierText}`
-})
-
-const hardwareDetail = computed(() => {
-  const hw = runtime.value?.hardware
-  if (!hw) return ''
-  const threshold = hw.tier === 'quality' || hw.tier === 'high' ? '≥8 GB 显存' : '<8 GB 显存'
-  return `执行后端 ${hw.provider} · 档位门槛 ${threshold}`
-})
-
-const hardwareTooltip = computed(
-  () => hardwareDetail.value ? `${hardwareSummary.value} · ${hardwareDetail.value}` : hardwareSummary.value)
-
 const coverageSummary = computed(() => {
   const g = coverage.value?.global
   if (!g) return ''
-  return `全库已打标 ${formatNumber(g.tagged_works)} / ${formatNumber(g.total_works)} 个作品 · 已检测人脸 ${formatNumber(g.faced_works)} 个作品`
+  return `全库已标注 ${formatNumber(g.tagged_works)} / ${formatNumber(g.total_works)} 个作品`
 })
 
 const COVERAGE_PROGRESS_THROTTLE_MS = 15_000
@@ -149,7 +125,7 @@ async function onDataPurged() {
       lastCoverageProgressRefreshAt = Date.now()
     }
   } catch (e: any) {
-    emit('notify', `刷新打标统计失败：${e?.message || e}`)
+    emit('notify', `刷新标注统计失败：${e?.message || e}`)
   }
 }
 
@@ -221,7 +197,7 @@ async function patchSwitch(payload: Parameters<typeof api.aiTagSwitchModels>[0],
     if (runtime.value && res.config) {
       runtime.value.config = res.config
     }
-    if ('active_wd_model' in payload || 'active_face_model' in payload) {
+    if ('active_wd_model' in payload) {
       coverage.value = await api.aiTagModelsCoverage()
     }
     if (toastMsg) emit('notify', toastMsg)
@@ -298,31 +274,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <div class="s-group-title">本地 AI 自动打标</div>
+    <div class="s-group-title">本地 AI 自动标注</div>
     <div class="s-list">
-      <div class="s-card" :data-tip="loading && !runtime ? undefined : hardwareTooltip">
-        <div class="s-left">
-          <div class="s-ico" v-html="ICONS.sparkle"></div>
-          <div class="s-info">
-            <div class="s-name">
-              推理环境与硬件探测
-              <span v-if="runtime" class="ai-pill" :class="runtime.ai_venv_ready ? 'ok' : 'warn'">
-                {{ runtime.ai_venv_ready ? '已就绪' : '未就绪' }}
-              </span>
-            </div>
-            <div class="s-hint">
-              <template v-if="loading && !runtime">正在检测硬件与环境…</template>
-              <template v-else>
-                <span>{{ hardwareSummary }}</span>
-                <span v-if="hardwareDetail" class="info-detail-only"> · {{ hardwareDetail }}</span>
-              </template>
-            </div>
-          </div>
-        </div>
-        <button type="button" class="act-btn" :disabled="checking" @click="loadAll(true)">
-          {{ checking ? '自检中…' : '一键自检' }}
-        </button>
-      </div>
+      <AiHardwareDepsSection :initial-deps="runtime?.deps || null" @notify="emit('notify', $event)"
+        @changed="loadAll(false)" />
 
       <AiLibraryTaggingPanel :auto-tag-on-ingest="Boolean(runtime?.config.auto_tag_on_ingest)"
         :pacing-mode="runtime?.config.pacing_mode || 'balanced'" :runtime-ready="Boolean(runtime?.ai_venv_ready)"
@@ -330,7 +285,7 @@ onBeforeUnmount(() => {
         @toggle-auto-tag="
           patchAiConfig(
             { auto_tag_on_ingest: $event },
-            $event ? '已开启新入库自动打标' : '已关闭新入库自动打标',
+            $event ? '已开启新入库自动标注' : '已关闭新入库自动标注',
           )
         "
         @open-failed-works-folder="emit('openFailedWorksFolder')" @notify="emit('notify', $event)" />
@@ -371,20 +326,20 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="s-card s-card-col">
-        <div class="s-left" data-tip="支持断点下载与按文件夹升级打标模型">
+        <div class="s-left" data-tip="支持断点下载与按文件夹升级标注模型">
           <div class="s-ico" v-html="ICONS.sliders"></div>
           <div class="s-info">
             <div class="s-name">模型配置与下载</div>
             <div v-if="coverageSummary" class="s-hint">{{ coverageSummary }}</div>
-            <div v-else class="s-hint info-detail-only">支持断点下载与按文件夹升级打标模型</div>
+            <div v-else class="s-hint info-detail-only">支持断点下载与按文件夹升级标注模型</div>
           </div>
         </div>
         <div class="ai-stack">
           <div class="ai-row spread">
-            <span class="ai-label">打标模型</span>
+            <span class="ai-label">标注模型</span>
             <div class="ai-ctrl-inline">
               <FluentSelect :model-value="runtime?.config.active_wd_model || ''" :options="wdSelectOptions"
-                min-width="240px" @update:model-value="patchSwitch({ active_wd_model: String($event) }, '已切换打标模型')" />
+                min-width="240px" @update:model-value="patchSwitch({ active_wd_model: String($event) }, '已切换标注模型')" />
               <template v-if="runtime && modelDownloads[runtime.config.active_wd_model]?.status === 'downloading'">
                 <button type="button" class="act-btn" @click="cancelDownload(runtime.config.active_wd_model)">
                   取消 {{ Math.round(modelDownloads[runtime.config.active_wd_model]?.percent || 0) }}%
@@ -392,23 +347,6 @@ onBeforeUnmount(() => {
               </template>
               <button v-else-if="runtime && !installedMap.get(runtime.config.active_wd_model)?.installed" type="button"
                 class="act-btn act-btn-primary" @click="startDownload(runtime.config.active_wd_model)">
-                下载模型
-              </button>
-            </div>
-          </div>
-          <div class="ai-row spread">
-            <span class="ai-label">人脸检测模型</span>
-            <div class="ai-ctrl-inline">
-              <FluentSelect :model-value="runtime?.config.active_face_model || ''" :options="faceSelectOptions"
-                min-width="240px"
-                @update:model-value="patchSwitch({ active_face_model: String($event) }, '已切换人脸检测模型')" />
-              <template v-if="runtime && modelDownloads[runtime.config.active_face_model]?.status === 'downloading'">
-                <button type="button" class="act-btn" @click="cancelDownload(runtime.config.active_face_model)">
-                  取消 {{ Math.round(modelDownloads[runtime.config.active_face_model]?.percent || 0) }}%
-                </button>
-              </template>
-              <button v-else-if="runtime && !installedMap.get(runtime.config.active_face_model)?.installed"
-                type="button" class="act-btn act-btn-primary" @click="startDownload(runtime.config.active_face_model)">
                 下载模型
               </button>
             </div>

@@ -1,3 +1,6 @@
+import type { LongVideoPreferences } from './longVideo'
+export type { LongVideoPreferences }
+
 export type ActiveViewType =
   | 'gallery'
   | 'favorites'
@@ -112,11 +115,21 @@ export interface UpdateCommitItem {
 }
 
 export interface UpdateStatus {
+  update_mode?: 'release' | 'git' | 'none'
+  can_update?: boolean
   is_git_repo: boolean
   git_available: boolean
   branch: string
   local_commit: string
   local_subject: string
+  local_version?: string
+  local_tag?: string
+  remote_version?: string
+  remote_tag?: string
+  release_url?: string
+  release_notes?: string[]
+  requires_full_package?: boolean
+  patch_size_bytes?: number
   dirty: boolean
   has_update: boolean
   behind_count: number
@@ -213,6 +226,7 @@ export interface AppSettings {
     folder_cluster_wide_canvas?: boolean
     spatial_rail?: SpatialRailPreferences
     wallpaper?: WallpaperPreferences
+    long_video?: LongVideoPreferences
     bg_opacity?: number
     transparency_mode?: 'clear' | 'blur'
     accent_color?: string
@@ -288,7 +302,7 @@ export interface AiTaggingConfig {
   tag_language: AiTagLanguage
   auto_tag_on_ingest: boolean
   active_wd_model: string
-  active_face_model: string
+  hardware_backend?: AiHardwareBackend
   tag_thresholds: {
     general: number
     character: number
@@ -375,7 +389,7 @@ export interface ModelProfileFileSpec {
 export interface ModelProfileInfo {
   model_id: string
   display_name: string
-  family: 'tagger_danbooru' | 'face_detector' | string
+  family: 'tagger_danbooru' | string
   tier: 'quality' | 'balanced' | 'lite' | string
   min_vram_gb: number
   input_size: number | number[]
@@ -393,7 +407,7 @@ export interface ModelProfileInfo {
 }
 
 export interface AiModelCoverageBucket {
-  family: 'wd' | 'face'
+  family: 'wd'
   model_id: string
   precision: 'fp32' | 'fp16' | null
   works: number
@@ -401,34 +415,30 @@ export interface AiModelCoverageBucket {
 }
 
 export interface AiModelPurgePayload {
-  family: 'wd' | 'face'
+  family: 'wd'
   model_id: string
   precision?: 'fp32' | 'fp16' | null
 }
 
 export interface AiModelPurgeResponse {
   ok: boolean
-  family: 'wd' | 'face'
+  family: 'wd'
   model_id: string
   precision: 'fp32' | 'fp16' | null
   deleted_media: number
   affected_works: number
-  deleted_faces?: number
   error?: string
 }
 
 export interface AiModelsCoverageResponse {
   active: {
     active_wd_model: string
-    active_face_model: string
   }
   global: {
     total_works: number
     total_media: number
     tagged_works: number
-    faced_works: number
     wd_models: Record<string, { works: number; media: number }>
-    face_models: Record<string, { works: number; media: number }>
     buckets?: AiModelCoverageBucket[]
   }
   profiles: ModelProfileInfo[]
@@ -463,9 +473,72 @@ export interface AiHardwareInfo {
   tier: string
   safe_batch_size: number
   recommended_wd_model: string
-  recommended_face_model: string
   vram_gb: number
   cpu_count: number
+}
+
+export type AiHardwareBackend = 'auto' | 'cpu' | 'nvidia' | 'amd'
+
+export interface AiDepsInstalledInfo {
+  variant: 'none' | 'cpu' | 'directml' | 'nvidia' | string
+  package_name: string
+  version: string
+  numpy_version: string
+  ready: boolean
+  installed_ort_packages: string[]
+  nvidia_cuda_packages: string[]
+}
+
+export interface AiCudaRuntimeInfo {
+  system_cuda_ready: boolean
+  venv_cuda_ready: boolean
+  ready: boolean
+  matched_dlls: string[]
+  system_cuda_major?: number
+  venv_cuda_major?: number
+}
+
+export interface AiDepsOptionInfo {
+  id: 'cpu' | 'nvidia' | 'amd'
+  label: string
+  short_label: string
+  available: boolean
+  recommended: boolean
+  selected: boolean
+  installed: boolean
+  compatible: boolean
+  device_name: string
+  vram_gb: number
+  package_spec: string
+  provider: string
+  needs_cuda_download: boolean
+  note: string
+}
+
+export interface AiDepsTaskState {
+  task_id: string
+  action: '' | 'install' | 'uninstall' | string
+  target_backend: string
+  status: 'idle' | 'stopping' | 'uninstalling' | 'installing' | 'verifying' | 'completed' | 'failed' | 'cancelled' | string
+  stage_label: string
+  error: string
+  started_at: number
+  updated_at: number
+  logs: string[]
+}
+
+export interface AiDepsStatusResponse {
+  ok?: boolean
+  ready: boolean
+  python_exists?: boolean
+  selected_backend: AiHardwareBackend
+  recommended_backend?: 'cpu' | 'nvidia' | 'amd'
+  installed: AiDepsInstalledInfo
+  cuda: AiCudaRuntimeInfo
+  hardware?: AiHardwareInfo
+  options: AiDepsOptionInfo[]
+  runtime_state?: Record<string, any>
+  task: AiDepsTaskState
 }
 
 export interface AiRuntimeStatus {
@@ -474,6 +547,7 @@ export interface AiRuntimeStatus {
   ai_venv_ready: boolean
   models_dir: string
   hardware: AiHardwareInfo
+  deps?: AiDepsStatusResponse
   config: AiTaggingConfig
   profiles: ModelProfileInfo[]
   active_jobs_count: number
@@ -486,7 +560,6 @@ export interface AiTaggingOptions {
   work_ids?: number[]
   enable_wd14: boolean
   enable_rating: boolean
-  enable_face_extract: boolean
   gallery_sampling: AiGallerySampling
   sample_k?: number
   include_video_keyframes?: boolean
@@ -507,7 +580,6 @@ export interface AiTagJobStatus {
   skipped_media: number
   failed_media: number
   active_wd_model: string
-  active_face_model: string
   updated_works_count: number
   errors: string[]
   error: string

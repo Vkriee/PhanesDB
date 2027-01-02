@@ -1,7 +1,7 @@
 # Cats 插件协议契约 (Core ↔ Plugins)
 
 > **对应实现**：[core/plugin_manager/](../../core/plugin_manager/)、[core/ratelimit.py](../../core/ratelimit.py)、[core/plugin_sdk.py](../../core/plugin_sdk.py)、[core/cookie_sync/](../../core/cookie_sync/)、[core/creeper/](../../core/creeper/)  
-> **当前已实现插件**：`twitter`、`pixiv`、`ehentai`、`hunter`、`douyin`、`jmcomic`
+> **当前已实现插件**：`twitter`、`pixiv`、`ehentai`、`hunter`、`douyin`、`jmcomic`、`bilibili`
 
 ---
 
@@ -27,7 +27,7 @@ plugins/<plugin_id>/
 
 | 字段 | 类型 | 必填 | 默认值 / 说明 |
 | :--- | :--- | :--- | :--- |
-| `id` | `string` | 是 | 插件唯一标识（如 `"twitter"`、`"pixiv"`、`"ehentai"`、`"hunter"`、`"douyin"`、`"jmcomic"`） |
+| `id` | `string` | 是 | 插件唯一标识（如 `"twitter"`、`"pixiv"`、`"ehentai"`、`"hunter"`、`"douyin"`、`"jmcomic"`、`"bilibili"`） |
 | `source` | `string` | 否 | 数据源标识（默认同 `id`），决定 DB 路由与作品 `source` 字段 |
 | `name` / `short_name` / `badge` | `string` | 是 | 侧栏与工作台显示名称、简称与徽标标识（文本如 `𝕏` / `🅿` / `EH` / `DY` / `JM`，或 `svg:<iconName>` 引用 `ui/src/icons.ts` 单色 SVG 图标，如 `svg:paw`） |
 | `badge_tone` | `string` | 否 | 站点徽标语义角色枚举（仅允许 `"accent"` / `"info"` / `"warning"` / `"danger"` / `"purple"`，缺省 `"accent"`），由 UI 映射到对应 `--accent*` / `--status-*` Token；严禁写入字面量色 |
@@ -40,16 +40,19 @@ plugins/<plugin_id>/
 | `library_path_key` | `string` | 否 | 配置中媒体库根目录的点分键名，默认 `"paths.library_path"` |
 | `default_library_dir` | `string` | 否 | 当插件配置 `library_path_key` 与全局 `plugins_global.paths.library_root` 均留空时的默认库目录（相对于项目根目录，各插件统一配置为 `"PhanesDBDB/<id>"`），由 `core.plugin_sdk.resolve_plugin_library_path()` 按「插件自定义 → `<全局 library_root>/<id>` → `default_library_dir`」顺序统一解析 |
 | `supports_single_creator_crawl` | `bool` | 否 | 是否支持单画师/单目标增量触发 |
-| `supports_browser_probe` | `bool` | 否 | 是否需要后台被动探测 Chrome 调试端口（当前 `twitter` / `douyin` / `hunter` 为 `true`；`jmcomic` 等不依赖 Chrome 9222 的插件为 `false`） |
-| `supports_cookie_sync` | `bool` | 否 | 是否在配置页「账号与登录态」区块显示「更新 Cookies」按钮（当前 `twitter` / `pixiv` / `ehentai` / `douyin` / `hunter` 支持；`jmcomic` 不使用 Chrome Cookies 同步） |
-| `supports_collects_sync` | `bool` | 否 | 是否支持手动获取收藏夹分组列表（`POST /api/plugins/{id}/sync-collects`，当前 `douyin` 按模式经调试 Chrome 或接口模式 API、`jmcomic` 经账号 API 登录均为 `true`） |
-| `supports_online_unfavorite` | `bool` | 否 | 是否支持在线取消收藏（`twitter` / `pixiv` / `ehentai` / `douyin` / `jmcomic` 为 `true`，`hunter` 为 `false`）；供详情页实心上色书签、右键菜单与收藏文件夹按插件动态显隐 |
-| `supports_move_favorite` | `bool` | 否 | 是否支持跨收藏夹分组移动作品（`ehentai` / `douyin` / `jmcomic` 为 `true`，其余默认 `false`）；需配套实现 `list_favorite_folders` 与 `move_favorite_work` Hook |
+| `supports_browser_probe` | `bool` | 否 | 是否需要后台被动探测 Chrome 调试端口（当前 `twitter` / `douyin` / `hunter` 为 `true`；`jmcomic` / `bilibili` 等纯接口插件为 `false`） |
+| `supports_cookie_sync` | `bool` | 否 | 是否在配置页「账号与登录态」区块显示「更新 Cookies」按钮（当前 `twitter` / `pixiv` / `ehentai` / `douyin` / `hunter` / `bilibili` 支持；`jmcomic` 不使用 Chrome Cookies 同步） |
+| `supports_collects_sync` | `bool` | 否 | 是否支持手动获取收藏夹分组列表（`POST /api/plugins/{id}/sync-collects`，当前 `douyin` 按模式经调试 Chrome 或接口模式 API、`jmcomic` 经账号 API 登录、`bilibili` 经 Web API 均为 `true`） |
+| `supports_online_unfavorite` | `bool` | 否 | 是否支持在线取消收藏（`twitter` / `pixiv` / `ehentai` / `douyin` / `jmcomic` / `bilibili` 为 `true`，`hunter` 为 `false`）；供详情页实心上色书签、右键菜单与收藏文件夹按插件动态显隐 |
+| `supports_move_favorite` | `bool` | 否 | 是否支持跨收藏夹分组移动作品（`ehentai` / `douyin` / `jmcomic` / `bilibili` 为 `true`，其余默认 `false`）；需配套实现 `list_favorite_folders` 与 `move_favorite_work` Hook |
+| `supports_work_metrics_refresh` | `bool` | 否 | 是否支持详情页按需刷新互动计数与扩展指标（`pixiv` / `bilibili` 为 `true`，默认 `false`）；需配套实现 `fetch_work_metrics` Hook |
+| `supports_video_sidecars` | `bool` | 否 | 是否启用通用视频伴随资产 `{creator_folder}/.sidecars/{work_id}/`（伴随封面缩略图优先、分 P 弹幕/字幕、评论归档、标准扫盘保留稀疏 `media_index` 槽位及总时长聚合；`bilibili` 为 `true`，默认 `false`） |
+| `supports_long_video_ui` | `bool` | 否 | 是否默认启用详情页自适应长视频播放器（Canvas 2D 弹幕、外挂字幕、多 P 分集栏、简介折叠与懒加载热评；`bilibili` 为 `true`，默认 `false`） |
 | `unfavorite_cascades_favorite_folders` | `bool` | 否 | 在线取消收藏入回收站/清除时是否联动同 `work_id` 全部收藏夹副本（`douyin` 为 `true`，默认 `false`） |
 | `supports_subnav` | `bool` | 否 | 是否在侧栏 Cats 区展开二级导航树（`hunter` 为 `true`，默认 `false`） |
 | `hide_generic_controls` | `bool` | 否 | 是否隐藏通用爬虫控制栏改用专用工作台视图（`hunter` 为 `true`，默认 `false`） |
 | `work_as_folder` | `bool` | 否 | 点击该插件作品条目时是否视作进入“图集/多图文件夹”（`WorkFolderView`，支持单话直进页网格与多话章节→页两态钻取），并在删除或拉黑整本图集后按由深到浅顺序自动清理空章节/图集子目录（不误删收藏夹与媒体库根目录；当前 `ehentai` / `jmcomic` 为 `true`） |
-| `sort_order` | `int` | 否 | 插件发现与展示排序权重，默认 `100`（当前 `twitter=0`、`pixiv=1`、`ehentai=2`、`hunter=3`、`douyin=4`、`jmcomic=5`） |
+| `sort_order` | `int` | 否 | 插件发现与展示排序权重，默认 `100`（当前 `twitter=0`、`pixiv=1`、`ehentai=2`、`hunter=3`、`douyin=4`、`jmcomic=5`、`bilibili=6`） |
 | `work_noun` | `string` | 否 | 入库统计日志中使用的作品量词，默认 `"作品"`（如 `twitter` 为 `"推文"`、`ehentai` 为 `"图集页"`、`jmcomic` 为 `"漫画页"`） |
 | `cookie_domains` | `string[]` | 否 | `supports_cookie_sync=true` 时提取的 Cookie 域名列表 |
 | `scan_mode` | `string` | 否 | 本地库扫描策略：`"standard"`（默认）/ `"flat"`（Pixiv）/ `"two_level_gallery"`（EHentai 两级收藏夹图集目录）/ `"nested_gallery"`（通用 2/3 级单话/多话可变深度图集目录，当前 `jmcomic` 使用） |
@@ -57,12 +60,13 @@ plugins/<plugin_id>/
 | `work_url_templates` | `object` | 否 | 扫盘/入库缺省外链拼接模板（如 `{"default": "https://x.com/{author_handle}/status/{work_id}"}` 或按 `video`/`note` 区分并声明 `"numeric_id_only": true`），默认 `{}` |
 | `supports_sidecar_audio` | `bool` | 否 | 是否支持伴随音频对账与 `post_type` 细粒度筛选（`douyin` 为 `true`），默认 `false` |
 | `work_moves_across_creators` | `bool` | 否 | 作品在收藏夹/目录间移动时是否原地迁移既有 `works.creator_id` 避免重复建行（`ehentai` / `jmcomic` 为 `true`），默认 `false` |
-| `match_favorites_by_folder` | `bool` | 否 | 收藏夹型创作者是否按 `folder_rel_path` 反查复用既有记录并在空 `handles` 时按收藏夹类型查询（`douyin` / `jmcomic` 为 `true`），默认 `false` |
-| `favorites_subdir_name` | `string` | 否 | 标准扫盘下需要深入扫描二级收藏夹的子目录名（`douyin` 为 `"收藏夹"`），默认 `""` |
+| `match_favorites_by_folder` | `bool` | 否 | 收藏夹型创作者是否按 `folder_rel_path` 反查复用既有记录并在空 `handles` 时按收藏夹类型查询（`douyin` / `jmcomic` / `bilibili` 为 `true`），默认 `false` |
+| `favorites_subdir_name` | `string` | 否 | 标准扫盘下需要深入扫描二级收藏夹的子目录名（`douyin` / `bilibili` 为 `"收藏夹"`），默认 `""` |
 | `gallery_order_by_favcat` | `bool` | 否 | 图库列表、目录树与空 `handles` 查询是否按 `favcat >= 0` 升序排列、跨源查询无截断拉取并注入 `favcat_<n>` 索引键（`ehentai` 为 `true`），默认 `false` |
 | `skip_eager_dimension_probe` | `bool` | 否 | 启动后台补齐时是否跳过该库主动全量尺寸探测（`pixiv=true`） |
 | `rating_hints` | `object` | 否 | 站点内容分级下限声明（`{"default_min_rating"?: "all_ages"\|"r15"\|"r18"\|"r18g", "category_overrides"?: Record<string, string\|null>}`，当前 `ehentai` / `jmcomic` 声明），供 `core/tagger/gallery_strategy.py:evaluate_work_rating_floor` 结合作品 `extra_metadata.category` 计算只升不降的分级下限 |
-| `urls` | `object` | 否 | 前端声明式外链模板配置（`creator_url`、`favorites_url`、`work_url`、`work_url_by_kind`、`author_url`、`author_id_field`、`author_numeric_only`、`author_reject_numeric`、`prefer_creator_external_url`、`author_tag_search`），驱动 `workUrls.ts` 与右键菜单预判（注：`workUrls.ts` 对 `hunter` 多源聚合作品保留 `pixiv.net`/`danbooru.donmai.us` 外链兜底及兼容别名 `isDouyinFavorites*`） |
+| `urls` | `object` | 否 | 前端声明式外链模板配置（`creator_url`、`favorites_url`、`work_url`、`work_url_by_kind`、`author_url`、`author_id_field`、`author_numeric_only`、`author_reject_numeric`、`prefer_creator_external_url`、`author_tag_search`、`author_prefix`），驱动 `workUrls.ts`、详情作者标签前缀（如 `"UP主: "`）与右键菜单预判（注：`workUrls.ts` 对 `hunter` 多源聚合作品保留 `pixiv.net`/`danbooru.donmai.us` 外链兜底及兼容别名 `isDouyinFavorites*`） |
+| `metrics_ui` | `object` | 否 | 前端声明式互动计数配置（`view_label`、`retweet_label`、`reply_label`、`bookmark_label`、`extra_metrics: Array<{key, label}>`），将核心指标文案本地化并从 `extra_metadata.stats_extra[key]` 渲染扩展计数（如 `danmaku_count`、`coin_count`） |
 | `online_unfav_ui` | `object` | 否 | 前端在线取消收藏弹窗与提示配置（`title`、`button_tip`、`batch_item_label`、`queued_hint`、`default_actions`、`options: [{id, label, default_checked}]`），驱动 `OnlineUnfavModal.vue`、`AppModalsHost.vue` 与详情页入口 |
 | `target_ui` | `object` | 否 | 前端目标画师列表展示配置（`id_prefix`、`case_insensitive`、`compact_long_id`、`preview_limit`、`thumb_height`），驱动 `TargetListsCard.vue` 与 `targetExtractor.ts` |
 | `modes` | `Array<{id, title, description}>` | 是 | 可用运行模式列表（如 `update`、`traverse`），按数组顺序渲染按钮 |
@@ -109,8 +113,8 @@ plugins/<plugin_id>/
 - 环境变量：强制注入 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`、`PHANES_PLUGIN_ID`、`PHANES_INSTANCE_ID`；父进程 `PhanesDBCoreServer` 启动后还会自动注入 `PHANES_RATELIMIT_URL` / `PHANES_RATELIMIT_TOKEN`（跨子进程域名限速与 429 冷却协调）以及 `PHANES_CDP_HUB_URL` / `PHANES_CDP_HUB_TOKEN`（供 `core.cdp_hub.open_cdp_connection` 通过主后端 `CDPHub` 复用唯一上游 Chrome 调试连接，首包以 `PhanesHub.connect` 声明目标地址与客户端标识，独立脚本无环境变量时平滑回退直连 Chrome）
 - 进程标志：Windows 下设置 `CREATE_NO_WINDOW`（无黑框）
 - `stdout` 管道行缓冲上限：`limit = 16 * 1024 * 1024`（16 MiB），避免大批量 `works_batch` 触发 `StreamReader` 64 KiB 限制
-- **Cookies 与收藏夹同步策略**：`PluginManager.start_plugin()` 启动子进程前**不再**额外发起 Chrome 9222 Cookies 同步请求（Pixiv / EHentai / Hunter / Douyin 等保留配置页手动「更新 Cookies」入口）；Twitter 插件在浏览器模式爬取中复用已建立的爬虫 CDP 连接顺便通过 `Storage.getCookies`（降级 `Network.getAllCookies`）刷新本地 Cookies 并广播 `cookies_synced`，接口模式（`crawler.crawl_mode="api"`）基于 `plugins/twitter/twifork/` 协议包（参考 `PawiX25/twifork` v2.5.0）运行，优先复用已保存 Cookies（兼容 Cookie 头字符串、JSON 字典与 JSON 列表），缺失或过期且配置了 `auth_info_1` + `password` 时尝试一次 `LoginFlow` 自动登录并回写新 Cookies（遇 code 326 / `/account/access` / Cloudflare 403 暂停发 `verification_required` 等待人工验证后 `RESUME`）；Douyin 插件浏览器模式沿用调试 Chrome 登录态，接口模式（`crawler.crawl_mode="api"`）支持 `supports_cookie_sync=true` 同步/保存 `auth.cookies`（`mask_in_response: true` 脱敏），同时保留手动「获取收藏夹分组」（`POST /api/plugins/douyin/sync-collects`）及启动爬虫时自动同步收藏夹分组并广播 `collects_synced`；JMComic 插件完全不依赖 Chrome 9222，主推移动端 API 账号密码登录（脱敏 `secret_text` 存储，预留网页端 `AVS` Cookie 备用），同样支持手动「获取收藏夹分组」（`POST /api/plugins/jmcomic/sync-collects`）与爬取期自动同步收藏夹分组并广播 `collects_synced`。
-- **每天第一次打开自动运行增量模式**：支持 `modes[].id == "update"` 的插件（当前为 `twitter` / `pixiv` / `ehentai` / `douyin` / `jmcomic`）在 `default_config.json` 与 `config_schema.json` 中提供开关 `crawler.auto_run_update_on_startup`（默认 `false`，界面文案「每天第一次打开时运行增量模式」）。开启后，核心后端 `PhanesDBCoreServer._startup_maintenance_pipeline` 在完成冷启动 15 秒保护与本地目录对账后，调用 `PluginManager.start_startup_incremental_plugins()` 错峰以 `mode="update", persist_mode=False` 自动启动一次增量抓取（不覆盖用户已保存的 `run_mode`，跳过已运行槽位，副窗口接入不重复触发）；成功拉起后按插件维度将本地自然日（`YYYY-MM-DD`）原子落盘至 `plugins/<id>/data/startup_incremental_state.json`，同一自然日内再次启动自动跳过，启动失败时不落盘以便下次重试，跨日后自动恢复触发。
+- **Cookies 与收藏夹同步策略**：`PluginManager.start_plugin()` 启动子进程前**不再**额外发起 Chrome 9222 Cookies 同步请求（Pixiv / EHentai / Hunter / Douyin / Bilibili 等保留配置页手动「更新 Cookies」入口）；Twitter 插件在浏览器模式爬取中复用已建立的爬虫 CDP 连接顺便通过 `Storage.getCookies`（降级 `Network.getAllCookies`）刷新本地 Cookies 并广播 `cookies_synced`，接口模式（`crawler.crawl_mode="api"`）基于 `plugins/twitter/twifork/` 协议包（参考 `PawiX25/twifork` v2.5.0）运行，优先复用已保存 Cookies（兼容 Cookie 头字符串、JSON 字典与 JSON 列表），缺失或过期且配置了 `auth_info_1` + `password` 时尝试一次 `LoginFlow` 自动登录并回写新 Cookies（遇 code 326 / `/account/access` / Cloudflare 403 暂停发 `verification_required` 等待人工验证后 `RESUME`）；Douyin 插件浏览器模式沿用调试 Chrome 登录态，接口模式（`crawler.crawl_mode="api"`）支持 `supports_cookie_sync=true` 同步/保存 `auth.cookies`（`mask_in_response: true` 脱敏），同时保留手动「获取收藏夹分组」（`POST /api/plugins/douyin/sync-collects`）及启动爬虫时自动同步收藏夹分组并广播 `collects_synced`；JMComic 插件完全不依赖 Chrome 9222，主推移动端 API 账号密码登录（脱敏 `secret_text` 存储，预留网页端 `AVS` Cookie 备用），同样支持手动「获取收藏夹分组」（`POST /api/plugins/jmcomic/sync-collects`）与爬取期自动同步收藏夹分组并广播 `collects_synced`；Bilibili 插件采用纯 Web API（`curl_cffi` TLS 指纹伪装 + WBI 签名 + 独立持久化 `web_device.json`），不依赖 Chrome 9222，支持配置页「更新 Cookies」与 `/x/web-interface/nav` 在线校验、仅通过配置页手动「获取收藏夹分组」（`POST /api/plugins/bilibili/sync-collects`）同步自定义收藏夹（Bilibili 爬虫子进程不广播 `collects_synced`），遇风控码（`-352`/`-412`/`v_voucher`）或 POST 写入风控时零重试触发主机端点冷却并暂停发出 `verification_required`。
+- **每天第一次打开自动运行增量模式**：支持 `modes[].id == "update"` 的插件（当前为 `twitter` / `pixiv` / `ehentai` / `douyin` / `jmcomic` / `bilibili`）在 `default_config.json` 与 `config_schema.json` 中提供开关 `crawler.auto_run_update_on_startup`（默认 `false`，界面文案「每天第一次打开时运行增量模式」）。开启后，核心后端 `PhanesDBCoreServer._startup_maintenance_pipeline` 在完成冷启动 15 秒保护与本地目录对账后，调用 `PluginManager.start_startup_incremental_plugins()` 错峰以 `mode="update", persist_mode=False` 自动启动一次增量抓取（不覆盖用户已保存的 `run_mode`，跳过已运行槽位，副窗口接入不重复触发）；成功拉起后按插件维度将本地自然日（`YYYY-MM-DD`）原子落盘至 `plugins/<id>/data/startup_incremental_state.json`，同一自然日内再次启动自动跳过，启动失败时不落盘以便下次重试，跨日后自动恢复触发。
   - **依赖调试浏览器的无打扰等待**：`PluginManager` 通过 `manifest.supports_browser_probe` 与 `core_hooks.inspect_crawl_readiness(cfg, cdp_connected=False, chrome_probed=False/True)` 敏感度对比判定插件当前配置是否依赖调试浏览器（零站点硬编码；如 `crawl_mode="api"` 不依赖浏览器，不等待直接按原流程执行）。依赖调试浏览器且尚未连接/就绪时，仅执行零 WS 握手的被动端口探测（`probe_chrome_port_passive`），未就绪则按归一化 `(addr, user_data_dir)` 去重放入后台等待队列，期间不刷屏报错、**不提前写当日日期**；一旦检测到浏览器就绪或 `CDPHub` 建连唤醒 watcher，错峰调用 `start_plugin(mode="update", persist_mode=False)` 真正启动成功后才落盘当日日期。手动启停对应插件默认槽位会自动移除其等待项。
 - **单目标串行去重队列与异常熔断（`core/plugin_manager/queue_ops.py`）**：每插件默认槽位维护 `active_task` 与 `task_queue`（按 `dedup_key` 幂等去重；排队中同目标从 `update` 收到 `traverse` 请求时原地升级）；空闲时直接以 `persist_mode=False` 拉起子进程（不修改 `config.json`），忙碌时入队等待前序进程退出后串行出队；不同插件仍并行执行。若子进程发出 `auth_error` 事件或在非零退出前输出认证失效 / CDP 断连信号，父进程自动熔断清空该插件剩余队列并广播 WS `plugin_queue_halted`（单目标 404/无权限等非认证错误继续出队下一项）。`ehentai` 的 `--single-creator` 同步兼容 `favcat_<0-9>`（临时限定单收藏夹增量/遍历扫描）与原单图集 URL/gid。
 
@@ -177,6 +181,7 @@ plugins/<plugin_id>/
 | `async unfavorite_work(work_detail: dict, config: dict, ctx: UnfavoriteContext) -> dict` | 单条与批量在线取消收藏路由 | 执行站点在线取消收藏，可抛出 `OnlineActionError` 或通过 `ctx.request_rpc(...)` 复用运行中子进程 |
 | `list_favorite_folders(config: dict, db_creators: list[dict]) -> list[dict]` | `GET /api/plugins/{id}/favorite-folders` 与移动收藏夹路由 | 零网络阻塞合并配置与本地分库创作者记录，返回可选目标收藏夹列表（含 `folder_id`、`name`、`handle`、`folder_rel_path`、`can_be_target` 等） |
 | `async move_favorite_work(work_detail: dict, target_folder: dict, config: dict, ctx: MoveFavoriteContext) -> dict` | `POST /api/works/move-favorite` | 执行远端移动收藏夹（或原子入队待办），返回 `mode`/`queued`/`extra_metadata_patch`，失败抛出脱敏 `OnlineActionError`；可选通过 `ctx.batch_stack` / `ctx.batch_state` 在单次批量请求作用域内复用会话并在批次结束时自动释放 |
+| `async fetch_work_metrics(work_detail: dict, config: dict) -> dict` | `POST /api/works/{id}/refresh-metrics` | 仅对 `supports_work_metrics_refresh=true` 插件调用；返回 `{"ok": bool, "metrics"?: dict[str, int], "stats_extra"?: dict[str, int], "error"?: str}`（`stats_extra` 由路由层清洗并写回 `extra_metadata.stats_extra`） |
 | `async run_action(action: str, payload: dict, config: dict, ctx: dict) -> Any` | `POST /api/plugins/{id}/actions/{action}` | 通用动作分发入口（兼容同步与 `async` 函数）；`ctx` 含 `plugin_id`、`source`、`plugin_dir`、`db_path`、`library_path`、`project_root`；参数校验失败抛 `ValueError`（映射 `400`），不支持的动作抛 `KeyError`（映射 `404`）；返回值挂载于响应 `data` 字段（如 JMComic `preview_author_dedup` 返回 `target`、`llm_error`、`summary`、`items`） |
 | `inspect_crawl_readiness(cfg: dict, *, cdp_connected: bool = False, chrome_probed: bool = False, target_kind: str = "") -> dict` | `PluginManager.evaluate_plugin_readiness`（`/api/plugins`、`crawl-target`、CDP 状态变更） | 纯本地/内存零网络延迟返回 `{"ready": bool, "auth_kind": "cookies"\|"browser"\|"credentials"\|"public"\|"none", "reason": str}`；按插件认证方式判定是否可直接触发单目标爬取（如 Cookie/凭据存在、CDP 已连接或被动探测就绪、公开目标免登录等），绝不输出敏感明文 |
 | `resolve_single_crawl_target(cfg: dict, target_ref: dict, *, creator_row: dict \| None = None) -> dict \| None` | `POST /api/plugins/{id}/crawl-target`（经 `PluginManager.resolve_single_crawl_target`） | 将前端结构化目标引用（`kind="creator"\|"config_target"\|"collection"`；`creator` 已按 `(source, creator_id)` 查库传入 `creator_row`）翻译为 `{"cli_token": str, "dedup_key": str, "display_label": str, "target_kind": str}`；无效目标返回 `None` 或抛 `ValueError` |
